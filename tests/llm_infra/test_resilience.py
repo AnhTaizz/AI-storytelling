@@ -34,6 +34,7 @@ from tools.ops_dashboard.quota_reader import read_resilience_state
 from tools.story_pipeline.llm import CallLog, GeminiLLMClient, run_json_stage
 from tools.story_pipeline.profile import load_profile
 from tools.story_pipeline.run_pipeline import DEFAULT_MANIFEST, DEFAULT_PROFILE_PATH, _provider_attempts, load_scope, run as run_pipeline_run
+from tools.story_pipeline.run_story import episode_dir
 
 
 class ResilienceTests(unittest.TestCase):
@@ -434,16 +435,22 @@ class ResilienceTests(unittest.TestCase):
             #    and is rejected on locked runs.
             scope = load_scope(DEFAULT_MANIFEST, (1, 1))
             profile = load_profile(DEFAULT_PROFILE_PATH)
-            out_dir = root / "run-f1"
+            out_dir = root / "run-f1-reset"
             with self.assertRaisesRegex(ValueError, "Cannot reset resilience budget on a locked run"):
                 run_pipeline_run(ok_client, scope, profile, out_dir, locked=True,
                                  reset_resilience_budget=True, stop_after="brief", memory=None)
+            fail_manifest = run_pipeline_run(
+                client, scope, profile, out_dir, stop_after="brief", memory=None, max_repairs=4,
+            )
+            self.assertEqual(fail_manifest["status"], "FAILED")
+            self.assertIn("execution_id", fail_manifest)
             manifest = run_pipeline_run(
                 ok_client, scope, profile, out_dir, stop_after="brief", memory=None,
-                reset_resilience_budget=True, max_repairs=0,
+                resume=True, reset_resilience_budget=True, max_repairs=0,
             )
+            self.assertEqual(manifest["execution_id"], fail_manifest["execution_id"])
             self.assertIn("resilience_budget_reset", manifest)
-            self.assertGreaterEqual(manifest["resilience_budget_reset"]["budgets_cleared"], 1)
+            self.assertEqual(manifest["resilience_budget_reset"]["budgets_cleared"], 1)
 
     def test_f2_physical_dispatch_boundary_rate_probe_stale_and_scope_isolation(self):
         clock = _Clock(8000.0)
@@ -612,7 +619,7 @@ class ResilienceTests(unittest.TestCase):
                 ("gemini", "gemini-3.8-flash"), ("gemini", "gemini-3.8-flash"), ("gemini", "gemini-3.8-flash"),
                 ("groq", "openai/gpt-oss-20b"), ("groq", "openai/gpt-oss-20b"),
             ])
-            recorded = store.list_dispatch_attempts(run_id="run-five")
+            recorded = store.list_dispatch_attempts(run_id=manifest["execution_id"])
             self.assertEqual(len(recorded), 5)
             self.assertTrue(all(r["status"] == "FAILED" for r in recorded))
             self.assertEqual(manifest["dispatch_journal"],
@@ -696,6 +703,175 @@ class ResilienceTests(unittest.TestCase):
             self.assertEqual(dst_store.blocked_until("gemini", "gemini-3.8-flash", "p1", 4000.0), 5000.0)
             self.assertIsNone(dst_store.blocked_until("gemini", "gemini-3.6-flash", "p1", 4000.0))
             self.assertEqual(dst_store.blocked_until("groq", "openai/gpt-oss-20b", "org1", 4000.0), 6000.0)
+
+    def test_task_a_durable_run_identity_isolation_and_escaped_reset(self):
+        clock = _Clock(10000.0)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / "shared_quota.sqlite3"
+            store = QuotaStateStore(db_path, clock=clock)
+            scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+            profile = load_profile(DEFAULT_PROFILE_PATH)
+
+            # Two separate season directories producing the EXACT SAME episode basename ("ep01_ch1").
+            ep_a = episode_dir(root / "season_a", 1, (1, 1))
+            ep_b = episode_dir(root / "season_b", 1, (1, 1))
+            self.assertEqual(ep_a.name, "ep01_ch1")
+            self.assertEqual(ep_b.name, "ep01_ch1")
+            self.assertNotEqual(ep_a, ep_b)
+
+            dispatches = {"a": 0, "b": 0}
+            limits = ResilienceLimits(max_logical_requests=6, max_repair_attempts=5,
+                                      max_candidate_attempts=6, max_physical_dispatches=2)
+
+            def make_bad_client(label):
+                def factory(_key):
+                    def generate(**_kw):
+                        dispatches[label] += 1
+                        return SimpleNamespace(text='{"wrong": 1}', usage_metadata=None,
+                                               candidates=[SimpleNamespace(finish_reason="STOP")])
+                    return SimpleNamespace(generate=generate)
+                return ObservedGeminiClient(
+                    GeminiLLMClient(
+                        "gemini-3.8-flash", environ=settings("p1"), quota_state_path=db_path,
+                        max_transport_retries=0, client_factory=factory, clock=clock,
+                        sleep=lambda _s: None, enable_resilience=True, resilience_limits=limits,
+                    ),
+                    telemetry=None,
+                )
+
+            # 1. Run A exhausts its physical dispatch budget (exact 2 dispatches).
+            m_a = run_pipeline_run(make_bad_client("a"), scope, profile, ep_a,
+                                   stop_after="brief", memory=None, max_repairs=4)
+            self.assertEqual(m_a["status"], "FAILED")
+            self.assertEqual(m_a["run_id"], "ep01_ch1")
+            exec_a = m_a["execution_id"]
+            self.assertTrue(exec_a.startswith("exec-"))
+            self.assertEqual(dispatches["a"], 2)
+            self.assertEqual(m_a["dispatch_journal"],
+                             {"total": 2, "succeeded": 2, "failed": 0, "uncertain": 0})
+
+            # 2. Run B (identical basename "ep01_ch1", shared SQLite DB) gets a DISTINCT execution_id
+            #    and is NOT exhausted by Run A!
+            m_b = run_pipeline_run(make_bad_client("b"), scope, profile, ep_b,
+                                   stop_after="brief", memory=None, max_repairs=4)
+            self.assertEqual(m_b["status"], "FAILED")
+            self.assertEqual(m_b["run_id"], "ep01_ch1")
+            exec_b = m_b["execution_id"]
+            self.assertTrue(exec_b.startswith("exec-"))
+            self.assertNotEqual(exec_a, exec_b)
+            self.assertEqual(dispatches["b"], 2)
+            # Independent dispatch counts per run!
+            self.assertEqual(m_b["dispatch_journal"],
+                             {"total": 2, "succeeded": 2, "failed": 0, "uncertain": 0})
+            self.assertEqual(len(store.list_dispatch_attempts(run_id=exec_a)), 2)
+            self.assertEqual(len(store.list_dispatch_attempts(run_id=exec_b)), 2)
+
+            # 3. Resume of Run A preserves exec_a and keeps its exhausted budget (0 extra dispatches).
+            m_a_resume = run_pipeline_run(make_bad_client("a"), scope, profile, ep_a,
+                                          stop_after="brief", memory=None, resume=True, max_repairs=4)
+            self.assertEqual(m_a_resume["execution_id"], exec_a)
+            self.assertEqual(dispatches["a"], 2)
+
+            # 4. Reset of Run A clears ONLY Run A's budget and does NOT affect Run B's exhausted budget!
+            m_a_reset = run_pipeline_run(make_bad_client("a"), scope, profile, ep_a,
+                                         stop_after="brief", memory=None, resume=True,
+                                         reset_resilience_budget=True, max_repairs=4)
+            self.assertEqual(m_a_reset["execution_id"], exec_a)
+            self.assertEqual(m_a_reset["resilience_budget_reset"]["budgets_cleared"], 1)
+            self.assertEqual(dispatches["a"], 4)  # +2 fresh dispatches after reset
+            # Run B is still exhausted (0 extra dispatches on resume)!
+            m_b_resume = run_pipeline_run(make_bad_client("b"), scope, profile, ep_b,
+                                          stop_after="brief", memory=None, resume=True, max_repairs=4)
+            self.assertEqual(m_b_resume["execution_id"], exec_b)
+            self.assertEqual(dispatches["b"], 2)
+
+            # 5. Literal '_' and '%' characters in reset_run_budgets() MUST NOT act as SQL LIKE wildcards.
+            for key in ("run_a:brief:ch1", "runXa:brief:ch1", "run%a:brief:ch1", "runXXa:brief:ch1"):
+                store.consume_budget_atomic(key, column="logical_requests", delta=1, limit=5,
+                                            exhausted_reason="x", now=clock.now)
+            self.assertEqual(store.reset_run_budgets("run_a"), 1)
+            self.assertIsNone(store.load_budget("run_a:brief:ch1"))
+            self.assertIsNotNone(store.load_budget("runXa:brief:ch1"))
+            self.assertEqual(store.reset_run_budgets("run%a"), 1)
+            self.assertIsNone(store.load_budget("run%a:brief:ch1"))
+            self.assertIsNotNone(store.load_budget("runXXa:brief:ch1"))
+
+            # 6. Legacy pre-execution_id manifest does NOT silently attribute old ambiguous basename rows.
+            store.reserve_dispatch_attempt(
+                attempt_id="att-legacy-ambig", run_id="ep01_ch1", stage="brief",
+                request_id="brief:ch1:attempt1", provider="gemini", model="gemini-3.8-flash",
+                scope="p1", now=clock.now,
+            )
+            legacy_dir = episode_dir(root / "season_legacy", 1, (1, 1))
+            legacy_dir.mkdir(parents=True, exist_ok=True)
+            (legacy_dir / "run_manifest.json").write_text(json.dumps({
+                "run_id": "ep01_ch1", "status": "FAILED", "model_calls": 0, "seconds": 0.0,
+                "scope": {"story_id": scope.story_id, "chapters": [1], "document_ids": [scope.chapters[0].document_id]},
+                "background_chapters": [],
+            }), encoding="utf-8")
+            m_legacy = run_pipeline_run(make_bad_client("a"), scope, profile, legacy_dir,
+                                        stop_after="brief", memory=None, resume=True, max_repairs=0)
+            self.assertTrue(m_legacy["execution_id"].startswith("exec-"))
+            # Only its own 1 new dispatch — never the old ambiguous "ep01_ch1" row!
+            self.assertEqual(m_legacy["dispatch_journal"]["total"], 1)
+            self.assertEqual(len(store.list_dispatch_attempts(run_id="ep01_ch1")), 1)
+
+            # 7. Provider-level quota blocks remain shared across run A and run B.
+            store.block("gemini", "gemini-3.8-flash", "p1", clock.now + 600.0, "RPD", clock.now)
+            self.assertEqual(store.blocked_until("gemini", "gemini-3.8-flash", "p1", clock.now), clock.now + 600.0)
+
+    def test_task_b_strict_stale_probe_guard_after_open_and_closed_transitions(self):
+        clock = _Clock(11000.0)
+        with TemporaryDirectory() as tmp:
+            store = QuotaStateStore(Path(tmp) / "quota.sqlite3", clock=clock)
+            cb = CircuitBreaker(store, failure_threshold=2, cooldown_seconds=30.0,
+                                probe_lease_seconds=20.0, clock=clock)
+
+            # Open circuit with 2 normal non-probe failures.
+            cb.record_failure("groq", "openai/gpt-oss-20b", "SERVER_FAILURE", "org1")
+            opened = cb.record_failure("groq", "openai/gpt-oss-20b", "SERVER_FAILURE", "org1")
+            self.assertEqual(opened["state"], "OPEN")
+
+            # Case 1: Probe A expires -> Probe B acquires -> Probe B fails & reopens to OPEN
+            #         -> Stale Probe A completes successfully -> Circuit MUST remain OPEN!
+            clock.now = 11035.0
+            probe_a = cb.acquire("groq", "openai/gpt-oss-20b", "org1")
+            self.assertTrue(probe_a.allowed and probe_a.is_probe and probe_a.probe_id)
+            clock.now = 11060.0  # Probe A lease expired (20s)
+            probe_b = cb.acquire("groq", "openai/gpt-oss-20b", "org1")
+            self.assertTrue(probe_b.allowed and probe_b.is_probe and probe_b.probe_id != probe_a.probe_id)
+            reopened = cb.record_failure("groq", "openai/gpt-oss-20b", "SERVER_FAILURE", "org1",
+                                         probe_id=probe_b.probe_id)
+            self.assertEqual(reopened["state"], "OPEN")
+            # Stale Probe A now reports success -> MUST be rejected!
+            self.assertFalse(cb.record_success("groq", "openai/gpt-oss-20b", "org1", probe_id=probe_a.probe_id))
+            row_after_stale_ok = store.get_circuit("groq", "openai/gpt-oss-20b", "org1")
+            self.assertEqual(row_after_stale_ok["state"], "OPEN")
+            self.assertEqual(row_after_stale_ok["cooldown_until"], reopened["cooldown_until"])
+
+            # Case 2: Probe C expires -> Probe D acquires -> Probe D succeeds & closes to CLOSED
+            #         -> Stale Probe C arrives with failure -> Circuit MUST remain CLOSED!
+            clock.now = 11095.0  # past reopened cooldown (11060 + 30)
+            probe_c = cb.acquire("groq", "openai/gpt-oss-20b", "org1")
+            self.assertTrue(probe_c.allowed and probe_c.is_probe and probe_c.probe_id)
+            clock.now = 11120.0  # Probe C lease expired
+            probe_d = cb.acquire("groq", "openai/gpt-oss-20b", "org1")
+            self.assertTrue(probe_d.allowed and probe_d.is_probe and probe_d.probe_id != probe_c.probe_id)
+            self.assertTrue(cb.record_success("groq", "openai/gpt-oss-20b", "org1", probe_id=probe_d.probe_id))
+            self.assertEqual(store.get_circuit("groq", "openai/gpt-oss-20b", "org1")["state"], "CLOSED")
+            # Stale Probe C now reports failure -> MUST be rejected!
+            self.assertIsNone(cb.record_failure("groq", "openai/gpt-oss-20b", "SERVER_FAILURE", "org1",
+                                                probe_id=probe_c.probe_id))
+            row_after_stale_fail = store.get_circuit("groq", "openai/gpt-oss-20b", "org1")
+            self.assertEqual(row_after_stale_fail["state"], "CLOSED")
+            self.assertEqual(row_after_stale_fail["consecutive_failures"], 0)
+
+            # Case 3: Normal non-probe failures (probe_id=None) still work cleanly.
+            f1 = cb.record_failure("groq", "openai/gpt-oss-20b", "SERVER_FAILURE", "org1")
+            self.assertEqual((f1["state"], f1["consecutive_failures"]), ("CLOSED", 1))
+            f2 = cb.record_failure("groq", "openai/gpt-oss-20b", "SERVER_FAILURE", "org1")
+            self.assertEqual((f2["state"], f2["consecutive_failures"]), ("OPEN", 2))
 
 
 if __name__ == "__main__":

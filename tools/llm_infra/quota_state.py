@@ -31,6 +31,10 @@ def validate_scope(*fields):
         raise ValueError("Invalid quota scope")
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _ensure_v2_tables(db: sqlite3.Connection) -> None:
     db.execute("""CREATE TABLE IF NOT EXISTS quota (
         provider TEXT, model TEXT, project_alias TEXT, blocked_until REAL,
@@ -240,16 +244,16 @@ class QuotaStateStore:
         self, provider: str, model: str, scope: str, now: float,
         *, probe_id: Optional[str] = None,
     ) -> bool:
-        """Close the circuit unless a stale HALF_OPEN probe completion tries to overwrite a newer state."""
+        """Close the circuit unless a stale probe completion tries to overwrite a newer state."""
         validate_scope(provider, model, scope)
         with self._connection(create=True, write=True) as db:
             row = db.execute(
                 "SELECT state, half_open_probe_id FROM circuit_breakers WHERE provider=? AND model=? AND scope=?",
                 (provider, model, scope),
             ).fetchone()
-            if (row is not None and probe_id is not None and row["state"] == "HALF_OPEN"
-                    and row["half_open_probe_id"] not in (None, probe_id)):
-                return False
+            if probe_id is not None:
+                if row is None or row["state"] != "HALF_OPEN" or row["half_open_probe_id"] != probe_id:
+                    return False
             db.execute(
                 """INSERT INTO circuit_breakers
                    (provider, model, scope, state, consecutive_failures, opened_at, cooldown_until,
@@ -286,9 +290,9 @@ class QuotaStateStore:
                 "SELECT * FROM circuit_breakers WHERE provider=? AND model=? AND scope=?",
                 (provider, model, scope),
             ).fetchone()
-            if (row is not None and probe_id is not None and row["state"] == "HALF_OPEN"
-                    and row["half_open_probe_id"] not in (None, probe_id)):
-                return None
+            if probe_id is not None:
+                if row is None or row["state"] != "HALF_OPEN" or row["half_open_probe_id"] != probe_id:
+                    return None
             prev_state = row["state"] if row is not None else "CLOSED"
             failures = (int(row["consecutive_failures"]) if row is not None else 0) + 1
             if prev_state == "HALF_OPEN" or failures >= failure_threshold:
@@ -392,20 +396,28 @@ class QuotaStateStore:
             return True, data
 
     def reset_run_budgets(self, run_prefix: str) -> int:
-        """Explicit owner-authorized recovery: clear persisted retry budgets for a run prefix."""
+        """Explicit owner-authorized recovery: clear persisted retry budgets for one exact run identity."""
         validate_scope(run_prefix)
+        escaped = _escape_like(run_prefix)
         with self._connection(write=True) as db:
             if db and self._has_table(db, "retry_budgets"):
-                cur = db.execute("DELETE FROM retry_budgets WHERE budget_key LIKE ?", (f"{run_prefix}:%",))
+                cur = db.execute(
+                    "DELETE FROM retry_budgets WHERE budget_key = ? OR budget_key LIKE ? ESCAPE '\\'",
+                    (run_prefix, f"{escaped}:%"),
+                )
                 return cur.rowcount
             return 0
 
     def release_rate_reservation(self, reservation_id: str) -> None:
         if not reservation_id:
             return
+        escaped = _escape_like(reservation_id)
         with self._connection(write=True) as db:
             if db and self._has_table(db, "rate_reservations"):
-                db.execute("DELETE FROM rate_reservations WHERE reservation_id LIKE ?", (f"{reservation_id}:%",))
+                db.execute(
+                    "DELETE FROM rate_reservations WHERE reservation_id = ? OR reservation_id LIKE ? ESCAPE '\\'",
+                    (reservation_id, f"{escaped}:%"),
+                )
 
     # ------------------------------------------------------------------ rate limit reservations
 
@@ -446,11 +458,12 @@ class QuotaStateStore:
     def reconcile_rate_reservation(self, reservation_id: str, actual_tokens: int) -> None:
         if type(actual_tokens) is not int or actual_tokens < 0:
             return
+        escaped = _escape_like(reservation_id)
         with self._connection(write=True) as db:
             if db and self._has_table(db, "rate_reservations"):
                 db.execute(
-                    "UPDATE rate_reservations SET tokens_actual=?, is_estimated=0 WHERE reservation_id LIKE ?",
-                    (actual_tokens, f"{reservation_id}:%"),
+                    "UPDATE rate_reservations SET tokens_actual=?, is_estimated=0 WHERE reservation_id = ? OR reservation_id LIKE ? ESCAPE '\\'",
+                    (actual_tokens, reservation_id, f"{escaped}:%"),
                 )
 
     # ------------------------------------------------------------------ physical dispatch attempts

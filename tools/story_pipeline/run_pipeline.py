@@ -1264,6 +1264,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
     """`scope` is the episode. `background` are earlier chapters, summarised from memory as a
     recap (never later chapters). With `memory`, chapter briefs are reused across runs."""
     from contextlib import nullcontext
+    from uuid import uuid4
     from tools.llm_infra.quota_state import QuotaStateStore
     from tools.llm_infra.resilience import dispatch_context_scope
 
@@ -1314,8 +1315,16 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             unlogged_checkpoints = sorted(set(unlogged_checkpoints + detected_unlogged))
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    saved_execution_id = (saved or {}).get("execution_id") if resume else None
+    execution_id: Optional[str] = None
+    if not locked:
+        execution_id = (
+            saved_execution_id.strip()
+            if isinstance(saved_execution_id, str) and saved_execution_id.strip()
+            else f"exec-{uuid4().hex}"
+        )
     if hasattr(client, "for_run"):
-        client = client.for_run(out_dir.name)
+        client = client.for_run(execution_id if execution_id is not None else out_dir.name)
     started = time.time()
     invocation_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -1383,13 +1392,19 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
     if not locked and (saved is None or "source_identity" in saved):
         manifest["source_identity"] = _source_identity(scope, background)
     if not locked:
+        manifest["execution_id"] = execution_id
         manifest["settings"]["brief_normalization"] = brief_normalization_mode(brief_normalization)
         manifest["brief_fingerprint"] = fingerprint
         if reset_resilience_budget:
             res_store = getattr(client, "resilience_store", None)
-            cleared = res_store.reset_run_budgets(out_dir.name) if isinstance(res_store, QuotaStateStore) else 0
+            cleared = (
+                res_store.reset_run_budgets(execution_id)
+                if isinstance(res_store, QuotaStateStore) and execution_id is not None
+                else 0
+            )
             manifest["resilience_budget_reset"] = {
                 "reset_utc": invocation_started,
+                "execution_id": execution_id,
                 "budgets_cleared": cleared,
             }
     if deps:
@@ -1482,10 +1497,10 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         all_failed = prior_failed + log.failed_entries
         if all_failed:
             manifest["failed_dispatches"] = all_failed
-        if not locked:
+        if not locked and execution_id is not None:
             res_store = getattr(client, "resilience_store", None)
             if isinstance(res_store, QuotaStateStore):
-                attempts = res_store.list_dispatch_attempts(run_id=out_dir.name)
+                attempts = res_store.list_dispatch_attempts(run_id=execution_id)
                 if attempts:
                     manifest["dispatch_journal"] = {
                         "total": len(attempts),
@@ -1501,7 +1516,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         write_json(manifest_path, manifest)
         return manifest
 
-    run_scope = nullcontext() if locked else dispatch_context_scope(run_id=out_dir.name)
+    run_scope = nullcontext() if (locked or execution_id is None) else dispatch_context_scope(run_id=execution_id)
     run_scope.__enter__()
     try:
         if locked and resume:

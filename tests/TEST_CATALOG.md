@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 151 — test functions: 1554
+Suites: 13 — test files: 151 — test functions: 1556
 
 ## canonical_story
 
@@ -397,8 +397,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_state`, `
 
 - `StoreTests.test_lifecycle_and_validation`
 
-### test_resilience (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.ops_dashboard.quota_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`
+### test_resilience (12)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.ops_dashboard.quota_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
 
 - `ResilienceTests.test_circuit_breaker_lifecycle_restart_and_non_transient_exclusions`
 - `ResilienceTests.test_shared_resilience_budget_prevents_cascading_retries_and_survives_restart`
@@ -410,6 +410,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`
 - `ResilienceTests.test_f2_physical_dispatch_boundary_rate_probe_stale_and_scope_isolation`
 - `ResilienceTests.test_f3_unlocked_gemini_dispatch_journal_and_exact_five_failed_attempts`
 - `ResilienceTests.test_f4_migrate_quota_state_does_not_mutate_source_db_and_preserves_stricter_target`
+- `ResilienceTests.test_task_a_durable_run_identity_isolation_and_escaped_reset`
+- `ResilienceTests.test_task_b_strict_stale_probe_guard_after_open_and_closed_transitions`
 
 ### test_routing_policy (2)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.routing_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
