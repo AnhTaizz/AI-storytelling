@@ -15,7 +15,7 @@ from .contract import FIELDS, LIVE_WINDOW_DAYS
 from .data_source import utc_stamp
 from .privacy import configured_secrets, label, scrub
 from .provider_reader import configuration_counts, provider_summaries
-from .quota_reader import read_quota
+from .quota_reader import read_resilience_state
 from .run_reader import read_result, read_runs
 from .sqlite_reader import SourceUnavailable
 from .telemetry_reader import AGGREGATE_LIMIT, read_history, read_requests
@@ -178,10 +178,10 @@ class _LiveSnapshot:
 
     @cached_property
     def providers(self):
-        blocks, neurons = self._sqlite("quota_state", ([], None), read_quota, self.now)
+        blocks, neurons, circuits = self._sqlite("quota_state", ([], None, []), read_resilience_state, self.now)
         if "quota_state" not in self.states:
             self._mtime(self.paths.quota_state)
-        return list(provider_summaries(self.config, self.requests, blocks, neurons))
+        return list(provider_summaries(self.config, self.requests, blocks, neurons, circuits=circuits))
 
     @cached_property
     def routing_policy(self):

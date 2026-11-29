@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 150 — test functions: 1544
+Suites: 13 — test files: 151 — test functions: 1550
 
 ## canonical_story
 
@@ -396,6 +396,16 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_policy`, 
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `StoreTests.test_lifecycle_and_validation`
+
+### test_resilience (6)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.ops_dashboard.quota_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`
+
+- `ResilienceTests.test_circuit_breaker_lifecycle_restart_and_non_transient_exclusions`
+- `ResilienceTests.test_shared_resilience_budget_prevents_cascading_retries_and_survives_restart`
+- `ResilienceTests.test_proactive_rate_limiter_atomic_concurrency_and_reconciliation`
+- `ResilienceTests.test_legacy_v1_migration_preserves_cooldowns_and_rejects_corrupt_db`
+- `ResilienceTests.test_complete_physical_attempt_accounting_on_all_fail_crash_and_validation_repair`
+- `ResilienceTests.test_unlocked_gemini_client_uses_circuit_breaker_while_locked_stays_isolated`
 
 ### test_routing_policy (2)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.routing_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

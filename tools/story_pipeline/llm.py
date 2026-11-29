@@ -112,10 +112,12 @@ class GeminiLLMClient:
         environ: Optional[Dict[str, str]] = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.time,
+        enable_resilience: bool = False,
     ) -> None:
         from tools.llm_infra.gemini_config import load_routing_config
         from tools.llm_infra.gemini_router import GeminiRouter
         from tools.llm_infra.quota_state import QuotaStateStore
+        from tools.llm_infra.resilience import CircuitBreaker
         from tools.story_extraction.gemini_key_pool_v1 import GeminiKeyPool
         from tools.story_extraction.gemini_transport_v1 import GeminiTransportError, official_client_factory
 
@@ -130,8 +132,11 @@ class GeminiLLMClient:
         self._transport_error = GeminiTransportError
         factory = client_factory or official_client_factory
         self.attempt_failures: List[Dict[str, Any]] = []
+        self._store = QuotaStateStore(quota_state_path, clock=clock)
+        self._enable_resilience = enable_resilience
+        self._circuit_breaker = CircuitBreaker(self._store, clock=clock) if enable_resilience else None
         self._transport = GeminiRouter(
-            pool, QuotaStateStore(quota_state_path, clock=clock),
+            pool, self._store,
             lambda api_key: _ObservedClient(factory(api_key), self.attempt_failures, pool.redact),
             max_transport_retries=max_transport_retries,
             max_rate_limit_hops=config.max_rate_limit_hops if max_rate_limit_hops is None else max_rate_limit_hops,
@@ -141,9 +146,21 @@ class GeminiLLMClient:
         )
 
     def complete(self, *, system: str, user: str, request_id: str) -> Dict[str, Any]:
+        from tools.llm_infra.resilience import active_resilience_budget
+
         failed: List[Dict[str, Any]] = []
         self.attempt_failures.clear()
+        budget = active_resilience_budget() if self._enable_resilience else None
         for index, model in enumerate(self.models):
+            if self._circuit_breaker is not None:
+                circuit = self._circuit_breaker.acquire("gemini", model)
+                if not circuit.allowed:
+                    failed.append({"model": model, "code": "CIRCUIT_OPEN", "attempts": 0})
+                    if index == len(self.models) - 1:
+                        raise RuntimeError(f"CIRCUIT_OPEN for gemini:{model}") from None
+                    continue
+            if budget is not None:
+                budget.consume_candidate()
             try:
                 record = self._transport.generate(
                     system_instruction=system,
@@ -153,6 +170,8 @@ class GeminiLLMClient:
                     request_id=request_id,
                 )
             except self._transport_error as error:
+                if self._circuit_breaker is not None:
+                    self._circuit_breaker.record_failure("gemini", model, error.code)
                 # After a retry the model was already failing transiently, so whatever its last
                 # error was (live run 4: three 503s, then an unclassified failure), move on.
                 # A request refused on its first attempt is not sent to another model.
@@ -162,6 +181,8 @@ class GeminiLLMClient:
                     raise RuntimeError(f"{error} [attempt errors: {seen or 'none recorded'}]") from None
                 failed.append({"model": model, "code": error.code, "attempts": error.attempts})
                 continue
+            if self._circuit_breaker is not None:
+                self._circuit_breaker.record_success("gemini", model)
             reasons = (record.get("provider_response_metadata") or {}).get("finish_reasons") or []
             if "MAX_TOKENS" in reasons and index < len(self.models) - 1:
                 # Season S2: a fallback model spent ~63k tokens thinking and cut its JSON off
@@ -234,6 +255,7 @@ class CallLog:
     """Collects every model call of a run so it can be written to disk."""
 
     entries: List[Dict[str, Any]] = field(default_factory=list)
+    failed_entries: List[Dict[str, Any]] = field(default_factory=list)
     include_provider: bool = True
     on_add: Optional[Callable[[Dict[str, Any]], None]] = None
 
@@ -241,6 +263,9 @@ class CallLog:
         self.entries.append(entry)
         if self.on_add is not None:
             self.on_add(entry)
+
+    def add_failed(self, entry: Dict[str, Any]) -> None:
+        self.failed_entries.append(entry)
 
 
 def run_json_stage(
@@ -267,14 +292,41 @@ def run_json_stage(
     has hard errors, the latest attempt that had only soft errors is returned instead.
     """
     # Only the first candidate is eligible. Repair responses use the original validators directly.
+    from tools.llm_infra.resilience import active_resilience_budget
+
     prompt = user
     errors: List[str] = []
     best_soft: Any = None
     last_attempt = max_repairs + 1
+    budget = active_resilience_budget()
     for attempt in range(1, last_attempt + 1):
         request_id = f"{stage}:{request_suffix}:attempt{attempt}"
+        if budget is not None:
+            if attempt > 1:
+                budget.consume_repair()
+            budget.consume_logical_request()
         started = time.time()
-        record = client.complete(system=system, user=prompt, request_id=request_id)
+        try:
+            record = client.complete(system=system, user=prompt, request_id=request_id)
+        except Exception as exc:
+            if log is not None and log.include_provider:
+                attempts_count = getattr(exc, "attempts", None)
+                log.add_failed({
+                    "stage": stage,
+                    "request_id": request_id,
+                    "attempt": attempt,
+                    "client": getattr(client, "name", "unknown"),
+                    "outcome": "FAILED",
+                    "error_code": getattr(exc, "code", None) or type(exc).__name__,
+                    "seconds": round(time.time() - started, 3),
+                    "usage": None,
+                    "valid": False,
+                    "soft_errors_only": False,
+                    "errors": [str(exc)[:300]],
+                    **({"physical_attempts": attempts_count}
+                       if type(attempts_count) is int and attempts_count >= 0 else {}),
+                })
+            raise
         raw = str(record.get("raw_content", ""))
         errors = []
         obj: Any = None

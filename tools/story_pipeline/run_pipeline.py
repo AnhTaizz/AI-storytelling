@@ -638,6 +638,8 @@ def _nonneg_int(value: Any) -> int:
 
 def _provider_attempts(entry: Dict[str, Any]) -> int:
     """Physical provider attempts represented by one logged logical response."""
+    if "physical_attempts" in entry and type(entry["physical_attempts"]) is int and entry["physical_attempts"] >= 0:
+        return entry["physical_attempts"]
     transport = _nonneg_int(entry.get("transport_attempts"))
     attempt_failures = entry.get("attempt_failures")
     fallback_from = entry.get("fallback_from")
@@ -1462,6 +1464,10 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         }
         if deps:
             manifest["artifact_dependencies"] = deps
+        prior_failed = list((saved or {}).get("failed_dispatches") or []) if resume else []
+        all_failed = prior_failed + log.failed_entries
+        if all_failed:
+            manifest["failed_dispatches"] = all_failed
         if preserve_locked_files:
             return manifest
         if log.entries or (not calls_path.exists() and legacy_baseline is None):
@@ -2198,7 +2204,7 @@ def make_client(args: argparse.Namespace) -> Optional[LLMClient]:
         telemetry = Telemetry(settings.get("LLM_TELEMETRY_PATH") or DEFAULT_TELEMETRY, secrets=secrets)
         if args.provider == "gemini":
             client = GeminiLLMClient(args.model, dotenv_path=args.dotenv, temperature=args.temperature,
-                                     quota_state_path=path, environ=settings)
+                                     quota_state_path=path, environ=settings, enable_resilience=not args.locked)
             return client if args.locked else ObservedGeminiClient(client, telemetry)
         if any(secret in str(path) for secret in secrets):
             raise GeminiConfigError("Quota state path contains credential material")

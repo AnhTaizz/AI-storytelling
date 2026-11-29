@@ -7,12 +7,17 @@ from tools.llm_infra.model_capabilities_v1 import CAPABILITIES, check_context_ad
 from tools.llm_infra.pipeline_clients import (
     JSON_PROMPT, ProviderAdapter, ProviderFailure, normalized_record, transport_budget,
 )
+from tools.llm_infra.resilience import (
+    ResilienceBudget, ResilienceBudgetExhausted, active_resilience_budget,
+    dispatch_context_scope, resilience_budget_scope,
+)
 from tools.llm_infra.telemetry import record_event
 
 
 MAX_PROVIDER_CALLS = 12
 _TRANSIENT = frozenset({"SERVER_FAILURE", "TRANSPORT_FAILURE", "TIMEOUT", "NETWORK_FAILURE"})
-_FALLBACK = _TRANSIENT | {"QUOTA_EXHAUSTED", "MODEL_UNAVAILABLE"}
+_FALLBACK = _TRANSIENT | {"QUOTA_EXHAUSTED", "MODEL_UNAVAILABLE", "CIRCUIT_OPEN",
+                          "LOCAL_RPM_LIMIT", "LOCAL_TPM_LIMIT", "LOCAL_RPD_LIMIT"}
 _LEGACY_CODE = re.compile(r"transport failed(?: safely)?: ([A-Z_]+)", re.IGNORECASE)
 
 
@@ -117,12 +122,13 @@ class UnifiedLLMClient(_TelemetryClient):
         return reason, resume, estimated, admission
 
     def complete(self, *, system, user, request_id):
-        with transport_budget():
+        with transport_budget(), resilience_budget_scope(None if active_resilience_budget() else ResilienceBudget()):
             return self._complete(system, user, request_id)
 
     def _complete(self, system, user, request_id):
         stage = self.stage_resolver(request_id)
         tier = self.policy.tier_for(stage)
+        budget = active_resilience_budget()
         candidate_list = list(self.candidates(tier))
         skips, resumes, fallback, rejections = [], [], [], []
         blocked_providers: set[str] = set()
@@ -134,6 +140,11 @@ class UnifiedLLMClient(_TelemetryClient):
             if reason is None and calls >= MAX_PROVIDER_CALLS:
                 reason = "DISPATCH_LIMIT"
             if reason is None:
+                if budget is not None:
+                    try:
+                        budget.consume_candidate()
+                    except ResilienceBudgetExhausted as exc:
+                        raise ProviderFailure(exc.code, metadata={"budget": exc.snapshot}) from None
                 calls += 1
                 start = time.monotonic()
                 try:
@@ -141,7 +152,9 @@ class UnifiedLLMClient(_TelemetryClient):
                                   max_output_tokens=tier.max_output_tokens)
                     if isinstance(adapter, ProviderAdapter):
                         kwargs["capabilities"] = self.capabilities
-                    record = adapter.complete(**kwargs)
+                    with dispatch_context_scope(run_id=self.run_id, stage=stage, request_id=request_id,
+                                                candidate_index=index):
+                        record = adapter.complete(**kwargs)
                 except ProviderFailure as error:
                     reason, resume = error.code, error.resume_after
                     # A failed transport has no trustworthy usage. The estimates on

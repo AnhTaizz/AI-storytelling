@@ -10,14 +10,15 @@ from .privacy import label, number
 from .sqlite_reader import SourceUnavailable, read_database
 
 
-def read_quota(path, now):
+def _read_quota_db(path, now, *, include_circuits=False):
     with read_database(path) as db:
         db.execute("BEGIN")
         tables = {row[0] for row in db.execute(
-            "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('quota', 'estimated_neurons')")}
+            "SELECT name FROM sqlite_schema WHERE type='table' "
+            "AND name IN ('quota', 'estimated_neurons', 'circuit_breakers')")}
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        # The Neuron writer can create the file before the quota writer sets v1.
-        if version != 1 and not (version == 0 and tables == {"estimated_neurons"}):
+        # The Neuron writer can create the file before the quota writer sets v1/v2.
+        if version not in (1, 2) and not (version == 0 and tables == {"estimated_neurons"}):
             raise SourceUnavailable("schema_mismatch")
         blocks = []
         scopes = {}
@@ -43,4 +44,32 @@ def read_quota(path, now):
                 "SELECT SUM(neurons) FROM estimated_neurons WHERE provider=? AND day=?",
                 ("cloudflare", now.date().isoformat()),
             ).fetchone()[0]
-        return blocks, number(neurons)
+        if not include_circuits:
+            return blocks, number(neurons)
+        circuits = []
+        if "circuit_breakers" in tables:
+            for provider, model, state, failures, until, err_code in db.execute(
+                    "SELECT provider, model, state, consecutive_failures, cooldown_until, last_error_code "
+                    "FROM circuit_breakers WHERE state != 'CLOSED' ORDER BY provider, model LIMIT 500"):
+                if provider not in PROVIDERS or state not in ("OPEN", "HALF_OPEN"):
+                    continue
+                until_utc = None
+                if number(until) is not None:
+                    try:
+                        until_utc = utc_stamp(datetime.fromtimestamp(until, timezone.utc))
+                    except (ValueError, OverflowError, OSError):
+                        until_utc = None
+                circuits.append({
+                    "provider": provider, "model": label(model), "state": state,
+                    "consecutive_failures": number(failures) or 0,
+                    "cooldown_until": until_utc, "last_error_code": label(err_code),
+                })
+        return blocks, number(neurons), circuits
+
+
+def read_quota(path, now):
+    return _read_quota_db(path, now, include_circuits=False)
+
+
+def read_resilience_state(path, now):
+    return _read_quota_db(path, now, include_circuits=True)

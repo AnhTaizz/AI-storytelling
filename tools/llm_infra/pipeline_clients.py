@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import partial
 import time
+from uuid import uuid4
 
 from tools.llm_infra.cloudflare_config import CREDENTIAL_PATTERN, inspect_cloudflare_settings
 from tools.llm_infra.cloudflare_router import CloudflareRouter, CloudflareTransportError
@@ -17,6 +18,10 @@ from tools.llm_infra.neuron_ledger import estimate_prompt_neurons
 from tools.llm_infra.openrouter_config import OPENROUTER_KEY_PATTERN, inspect_openrouter_settings
 from tools.llm_infra.openrouter_router import OpenRouterRouter, OpenRouterTransportError
 from tools.llm_infra.openrouter_transport import OpenRouterClient, OpenRouterHTTPError
+from tools.llm_infra.resilience import (
+    CircuitBreaker, ProactiveRateLimiter, ResilienceBudgetExhausted,
+    active_dispatch_context, active_resilience_budget, dispatch_context_scope,
+)
 from tools.llm_infra.routing_policy import DEFAULT_OUTPUT_TOKENS
 from tools.llm_infra.telemetry import public_counters, usage_counts
 from tools.llm_infra.token_estimate import estimate_input_tokens
@@ -28,10 +33,12 @@ JSON_PROMPT = "\nReply with one JSON object only."
 MAX_TRANSPORT_CALLS = 24
 _TRANSPORT_ERRORS = (GroqTransportError, OpenRouterTransportError, CloudflareTransportError, GeminiTransportError)
 _ERROR_CODES = frozenset({
-    "ACCOUNT_BLOCKED", "AUTH_FAILURE", "EDGE_BLOCKED", "FORBIDDEN", "MALFORMED_RESPONSE",
+    "ACCOUNT_BLOCKED", "AUTH_FAILURE", "CIRCUIT_OPEN", "EDGE_BLOCKED", "FORBIDDEN",
+    "LOCAL_RPM_LIMIT", "LOCAL_RPD_LIMIT", "LOCAL_TPM_LIMIT", "MALFORMED_RESPONSE",
     "MODEL_NOT_FREE", "MODEL_REQUIRES_PAID", "MODEL_UNAVAILABLE", "NETWORK_FAILURE",
     "NO_USABLE_CREDENTIAL", "PAID_USAGE_DETECTED", "PAYMENT_REQUIRED", "POOL_EXHAUSTED",
-    "REQUEST_FAILURE", "REQUEST_TOO_LARGE", "SERVER_FAILURE", "TIMEOUT", "TRANSPORT_FAILURE",
+    "REQUEST_FAILURE", "REQUEST_TOO_LARGE", "RESILIENCE_BUDGET_EXHAUSTED",
+    "SERVER_FAILURE", "TIMEOUT", "TRANSPORT_FAILURE",
 })
 _QUOTA_SCOPES = {"gemini": "project_model", "groq": "organization_model",
                  "openrouter": "account", "cloudflare": "account_neurons"}
@@ -71,9 +78,12 @@ def configured_secrets(settings):
 
 
 class _ObservedTransport:
-    def __init__(self, factory, credentials):
+    def __init__(self, factory, credentials, *, store=None, provider=None, clock=time.time):
         self.factory = factory
         self.credentials = credentials
+        self.store = store
+        self.provider = provider
+        self.clock = clock
 
     def generate(self, **kwargs):
         budget = _BUDGET.get()
@@ -81,14 +91,41 @@ class _ObservedTransport:
             if budget[0] == 0:
                 raise _DispatchLimit()
             budget[0] -= 1
-        response = self.factory(*self.credentials).generate(**kwargs)
+        res_budget = active_resilience_budget()
+        if res_budget is not None:
+            res_budget.consume_physical_dispatch()
+        attempt_id = None
+        ctx = active_dispatch_context() or {}
+        if self.store is not None and self.provider is not None:
+            attempt_id = f"att-{uuid4().hex[:12]}"
+            self.store.reserve_dispatch_attempt(
+                attempt_id=attempt_id,
+                run_id=ctx.get("run_id"),
+                stage=str(ctx.get("stage") or "unknown"),
+                request_id=str(ctx.get("request_id") or "unknown"),
+                provider=self.provider,
+                model=str(kwargs.get("model") or ctx.get("model") or "unknown"),
+                scope=str(ctx.get("scope") or "default"),
+                logical_attempt=int(ctx.get("logical_attempt") or 1),
+                candidate_index=int(ctx.get("candidate_index") or 0),
+                now=self.clock(),
+            )
+        try:
+            response = self.factory(*self.credentials).generate(**kwargs)
+        except Exception as exc:
+            if attempt_id is not None and self.store is not None:
+                code = getattr(exc, "kind", None) or getattr(exc, "code", None) or type(exc).__name__
+                self.store.complete_dispatch_attempt(attempt_id, status="FAILED", error_code=str(code), now=self.clock())
+            raise
+        if attempt_id is not None and self.store is not None:
+            self.store.complete_dispatch_attempt(attempt_id, status="SUCCESS", now=self.clock())
         counters = public_counters(getattr(response, "headers", None) or {})
         _COUNTERS.set(counters)
         return response
 
 
-def _observe(factory):
-    return lambda *credentials: _ObservedTransport(factory, credentials)
+def _observe(factory, *, store=None, provider=None, clock=time.time):
+    return lambda *credentials: _ObservedTransport(factory, credentials, store=store, provider=provider, clock=clock)
 
 
 def normalized_record(provider, record, counters=None):
@@ -145,7 +182,7 @@ def _failure_diagnostics(error):
 
 class ProviderAdapter:
     def __init__(self, provider, router, models, check_models, *, temperature=0.4, clock=time.time,
-                 secrets=(), capabilities=None):
+                 secrets=(), capabilities=None, store=None):
         self.provider = provider
         self.router = router
         self.models = tuple(models)
@@ -155,6 +192,9 @@ class ProviderAdapter:
         self.clock = clock
         self._secrets = secrets
         self.capabilities = capabilities
+        self.store = store if store is not None else getattr(router, "store", None) or getattr(router, "_store", None)
+        self.circuit_breaker = CircuitBreaker(self.store, clock=clock) if self.store is not None else None
+        self.rate_limiter = ProactiveRateLimiter(self.store, clock=clock) if self.store is not None else None
 
     def allows(self, model):
         if any(secret in model for secret in self._secrets):
@@ -166,7 +206,11 @@ class ProviderAdapter:
         return True
 
     def availability(self, model, system="", user=""):
-        """Return (skip code, earliest resume) using the provider's existing quota state."""
+        """Return (skip code, earliest resume) using the provider's existing quota and circuit state."""
+        if self.circuit_breaker is not None:
+            decision = self.circuit_breaker.inspect(self.provider, model)
+            if not decision.allowed:
+                return "CIRCUIT_OPEN", decision.cooldown_until
         now = self.clock()
         router = self.router
         if self.provider == "gemini":
@@ -204,6 +248,19 @@ class ProviderAdapter:
         )
         if not admission.admitted:
             raise ProviderFailure("REQUEST_TOO_LARGE", metadata={"admission": admission.to_metadata()})
+        if self.circuit_breaker is not None:
+            circuit = self.circuit_breaker.acquire(self.provider, model)
+            if not circuit.allowed:
+                raise ProviderFailure("CIRCUIT_OPEN", circuit.cooldown_until,
+                                      metadata={"circuit_state": circuit.state})
+        reservation_id = None
+        if self.rate_limiter is not None:
+            rate = self.rate_limiter.try_admit(
+                self.provider, model, "default", estimated_tokens=admission.estimated_total_tokens,
+            )
+            if not rate.admitted:
+                raise ProviderFailure(rate.reason or "QUOTA_EXHAUSTED", rate.resume_after)
+            reservation_id = rate.reservation_id
         config = {"temperature": self.temperature, "max_output_tokens": max_output_tokens}
         if self.provider == "cloudflare":
             system += JSON_PROMPT
@@ -211,8 +268,18 @@ class ProviderAdapter:
             config["response_mime_type"] = "application/json"
         token = _COUNTERS.set({})
         try:
-            record = self.router.generate(system, user, model, config, request_id)
-            return normalized_record(self.provider, record, _COUNTERS.get())
+            with dispatch_context_scope(provider=self.provider, model=model, request_id=request_id):
+                record = self.router.generate(system, user, model, config, request_id)
+            normalized = normalized_record(self.provider, record, _COUNTERS.get())
+            if self.circuit_breaker is not None:
+                self.circuit_breaker.record_success(self.provider, model)
+            if self.rate_limiter is not None and reservation_id is not None:
+                u = normalized.get("usage") or {}
+                if u.get("input_tokens") is not None or u.get("output_tokens") is not None:
+                    self.rate_limiter.reconcile(
+                        reservation_id, (u.get("input_tokens") or 0) + (u.get("output_tokens") or 0),
+                    )
+            return normalized
         except _TRANSPORT_ERRORS as error:
             code = error.code
             # Only deliberate quota errors match the pipeline's message-based pause contract.
@@ -220,11 +287,15 @@ class ProviderAdapter:
                 code = "QUOTA_EXHAUSTED"
             elif code not in _ERROR_CODES:
                 code = "PROVIDER_FAILURE"
+            if self.circuit_breaker is not None:
+                self.circuit_breaker.record_failure(self.provider, model, code)
             metadata = {"quota_scope": _QUOTA_SCOPES[self.provider]}
             if diagnostics := _failure_diagnostics(error.__cause__):
                 metadata["provider_diagnostics"] = diagnostics
             raise ProviderFailure(code, getattr(error, "resume_after", None),
                                   metadata=metadata, attempts=getattr(error, "attempts", None)) from None
+        except ResilienceBudgetExhausted as error:
+            raise ProviderFailure(error.code, metadata={"budget": error.snapshot}) from None
         except _DispatchLimit:
             raise ProviderFailure("DISPATCH_LIMIT") from None
         finally:
@@ -241,21 +312,21 @@ def build_adapter(provider, settings, store, *, model=None, temperature=0.4, clo
         check_models = config.policy.check_models
         models = tuple(item.strip() for item in config.model.split(",") if item.strip())
         router = GeminiRouter(GeminiKeyPool(credentials, clock=clock), store,
-                              _observe(client_factory or official_client_factory),
+                              _observe(client_factory or official_client_factory, store=store, provider="gemini", clock=clock),
                               max_rate_limit_hops=config.max_rate_limit_hops, clock=clock)
     else:
         config = _INSPECTORS[provider](settings, model, validate_models=False)
         config.check_eligible()
         check_models, models = config.check_models, config.model_chain
         if provider == "groq":
-            router = GroqRouter(config, store, _observe(client_factory or GroqClient), clock=clock)
+            router = GroqRouter(config, store, _observe(client_factory or GroqClient, store=store, provider="groq", clock=clock), clock=clock)
         elif provider == "openrouter":
             factory = client_factory or partial(OpenRouterClient, data_collection=config.data_collection)
-            router = OpenRouterRouter(config, store, _observe(factory), clock=clock)
+            router = OpenRouterRouter(config, store, _observe(factory, store=store, provider="openrouter", clock=clock), clock=clock)
         else:
-            router = CloudflareRouter(config, store, _observe(client_factory or CloudflareClient), clock=clock)
+            router = CloudflareRouter(config, store, _observe(client_factory or CloudflareClient, store=store, provider="cloudflare", clock=clock), clock=clock)
     adapter = ProviderAdapter(provider, router, models, check_models, temperature=temperature, clock=clock,
-                              secrets=secrets, capabilities=capabilities)
+                              secrets=secrets, capabilities=capabilities, store=store)
     if strict and (not models or not all(adapter.allows(item) for item in models)):
         raise GeminiConfigError("MODEL_NOT_FREE_TIER: use a model on the provider's free list")
     return adapter

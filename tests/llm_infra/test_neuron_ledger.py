@@ -6,7 +6,7 @@ import unittest
 
 from fixtures import CF_MODEL
 from tools.llm_infra.neuron_ledger import NeuronLedger, estimate_neurons, estimate_prompt_neurons, utc_day
-from tools.llm_infra.quota_state import QuotaStateError, QuotaStateStore
+from tools.llm_infra.quota_state import SCHEMA_VERSION, QuotaStateError, QuotaStateStore
 
 
 class NeuronLedgerTests(unittest.TestCase):
@@ -23,13 +23,14 @@ class NeuronLedgerTests(unittest.TestCase):
                     store.block("cloudflare", "*", "account", 86400, "RPD", 1)
                 ledger.add("cloudflare", "account", "1970-01-01", 2, 1)
                 with closing(sqlite3.connect(path)) as db:
-                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], int(quota_first))
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],
+                                     SCHEMA_VERSION if quota_first else 0)
                 if not quota_first:
                     store.block("cloudflare", "*", "account", 86400, "RPD", 1)
                 self.assertEqual(NeuronLedger(path).add("cloudflare", "account", "1970-01-01", 3, 2), 5)
                 self.assertEqual(store.blocked_until("cloudflare", "*", "account", 2), 86400)
                 with closing(sqlite3.connect(path)) as db, db:
-                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
                     db.execute("PRAGMA user_version=77")
                 self.assertEqual(ledger.used("cloudflare", "account", "1970-01-01"), 5)
                 with closing(sqlite3.connect(path)) as db:
