@@ -21,6 +21,7 @@ _TIER = {
             "items": {"type": "string", "pattern": r"^(gemini|groq|openrouter|cloudflare):(?:\*|[A-Za-z0-9@._:/-]+)$"},
         },
         "cross_provider_fallback": {"type": "boolean"},
+        "same_provider_fallback": {"type": "boolean"},
         "max_output_tokens": {"type": "integer", "minimum": 1},
     },
 }
@@ -41,6 +42,7 @@ class Tier:
     candidates: tuple[str, ...]
     cross_provider_fallback: bool
     max_output_tokens: int
+    same_provider_fallback: bool = True
 
     def selectors(self):
         primary = self.candidates[0].split(":", 1)[0]
@@ -75,6 +77,7 @@ def load_policy(path):
         raise ValueError("Invalid routing policy v1 schema")
     if any(tier not in data["tiers"] for tier in data["stages"].values()):
         raise ValueError("Routing policy stage refers to an unknown tier")
-    tiers = {name: Tier(tuple(tier["candidates"]), tier["cross_provider_fallback"], tier["max_output_tokens"])
+    tiers = {name: Tier(tuple(tier["candidates"]), tier["cross_provider_fallback"], tier["max_output_tokens"],
+                        same_provider_fallback=tier.get("same_provider_fallback", True))
              for name, tier in data["tiers"].items()}
     return RoutingPolicy(data["stages"], tiers, hashlib.sha256(content).hexdigest())

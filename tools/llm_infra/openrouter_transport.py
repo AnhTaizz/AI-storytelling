@@ -87,13 +87,17 @@ def _json_object(body):
 
 
 def _response_error(status, data):
-    if status == 403 and not isinstance(data.get("error"), dict):
+    error = data.get("error")
+    if status == 403 and not isinstance(error, dict):
         # A CDN edge refusal (no API error body) says nothing about the key.
         return "EDGE_BLOCKED"
+    if status == 400 and isinstance(error, dict) and isinstance(error.get("message"), str):
+        msg = error["message"].casefold()
+        if any(marker in msg for marker in ("context length", "request too large", "maximum context", "too many tokens")):
+            return "REQUEST_TOO_LARGE"
     if not 200 <= status < 300:
         return _ERROR_KINDS.get(status, "REQUEST_FAILURE")
     if "error" in data:
-        error = data["error"]
         code = error.get("code") if isinstance(error, dict) else None
         if type(code) is int and 400 <= code < 600:
             return _ERROR_KINDS.get(code, "REQUEST_FAILURE")

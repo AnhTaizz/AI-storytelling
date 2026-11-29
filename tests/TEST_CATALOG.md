@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 150 — test functions: 1537
+Suites: 13 — test files: 150 — test functions: 1542
 
 ## canonical_story
 
@@ -248,7 +248,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`,
 
 - `ConfigTests.test_merge_then_deduplicate_and_keep_unlabeled_keys_separate`
 
-### test_gemini_router (6)
+### test_gemini_router (7)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.llm_infra.gemini_router`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_transport_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RouterTests.test_project_model_rotation_restart_and_expiry`
@@ -257,6 +257,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`,
 - `RouterTests.test_transport_retry_limit_and_call_cap`
 - `RouterTests.test_round_robin_unlabeled_keys`
 - `RouterTests.test_rate_limit_hop_cap_leaves_untried_keys_available`
+- `RouterTests.test_error_classification_refinements_preserve_slots_on_non_auth_403`
 
 ### test_groq_config (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `tools.llm_infra.groq_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -305,10 +306,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`
 - `GroqTransportTests.test_network_failures_hide_the_underlying_exception`
 - `GroqTransportTests.test_default_http_converts_urllib_http_error`
 
-### test_model_capabilities_v1 (1)
+### test_model_capabilities_v1 (3)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.gemini_free_models_v1`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.openrouter_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CapabilityTests.test_snapshot_covers_maintained_free_models`
+- `CapabilityTests.test_verified_catalog_reconciliation_and_override_conflict_detection`
+- `CapabilityTests.test_context_admission_constraints_boundaries_and_evidence_preservation`
 
 ### test_neuron_ledger (4)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -411,8 +414,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.token_estimate`
 
 - `EstimateTests.test_rounds_total_utf8_bytes_up`
 
-### test_unified_router (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.telemetry`, `tools.llm_infra.unified_router`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`
+### test_unified_router (10)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.telemetry`, `tools.llm_infra.unified_router`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`
 
 - `UnifiedTests.test_first_eligible_provider_and_capacity_skips`
 - `UnifiedTests.test_quality_tier_never_crosses_providers`
@@ -422,6 +425,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilit
 - `UnifiedTests.test_router_dispatch_cap_counts_candidates`
 - `UnifiedTests.test_telemetry_failure_does_not_fail_call`
 - `UnifiedTests.test_legacy_gemini_records_usage_and_preserves_errors`
+- `UnifiedTests.test_large_context_admitted_and_oversized_rejected_without_dispatch_or_truncation`
+- `UnifiedTests.test_same_provider_and_cross_provider_fallback_decision_matrix`
 
 ## media_ingest
 

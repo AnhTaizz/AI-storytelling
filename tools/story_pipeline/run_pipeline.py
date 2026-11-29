@@ -644,7 +644,7 @@ def _provider_attempts(entry: Dict[str, Any]) -> int:
     else:
         fallback_from = entry.get("fallback_from")
         if isinstance(fallback_from, list) and fallback_from:
-            failed = sum(_nonneg_int(item.get("attempts")) for item in fallback_from if isinstance(item, dict))
+            failed = sum((_nonneg_int(item.get("attempts")) or 1) for item in fallback_from if isinstance(item, dict))
         else:
             failed = 0
     return 1 + failed

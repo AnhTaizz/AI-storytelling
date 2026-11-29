@@ -3,11 +3,59 @@ import json
 import time
 
 from tools.llm_infra.quota_policy import decide_rate_limit
+from tools.story_extraction.gemini_errors_v1 import provider_reason, status_code
 from tools.story_extraction.gemini_key_pool_v1 import GeminiConfigError, GeminiPoolExhausted
 from tools.story_extraction.gemini_transport_v1 import (
     GeminiTransportError, _classify_error, _redact_tree, _safe_provider_metadata,
     _safe_usage, _utc_iso, official_client_factory,
 )
+
+_SIZE_MARKERS = (
+    "token count exceeds",
+    "maximum context length",
+    "exceeds the maximum number of tokens",
+    "request payload size exceeds",
+    "request too large",
+)
+_FORBIDDEN_REASONS = frozenset({
+    "LOCATION_NOT_SUPPORTED", "REGION_NOT_SUPPORTED", "COUNTRY_NOT_SUPPORTED",
+    "MODEL_ACCESS_DENIED", "SERVICE_DISABLED", "CONSUMER_SUSPENDED",
+    "BILLING_NOT_ENABLED", "USER_LOCATION_NOT_SUPPORTED",
+})
+_FORBIDDEN_MARKERS = (
+    "user location is not supported",
+    "region is not supported",
+    "country is not supported",
+    "does not have permission",
+    "model access denied",
+    "billing",
+)
+
+
+def _classify_gemini_error(error) -> str:
+    """Refine Gemini transport error classification without modifying locked M4 error modules."""
+    base = _classify_error(error)
+    status = status_code(error)
+    if status == 413:
+        return "REQUEST_TOO_LARGE"
+    if status == 404:
+        return "MODEL_UNAVAILABLE"
+    if status == 400 and base != "AUTH_FAILURE":
+        structured = getattr(error, "response_json", None)
+        diagnostic = f"{getattr(error, 'status', '')} {structured!r} {error}".casefold()
+        if any(marker in diagnostic for marker in _SIZE_MARKERS):
+            return "REQUEST_TOO_LARGE"
+        return "REQUEST_FAILURE"
+    if status == 403:
+        reason = provider_reason(error)
+        structured = getattr(error, "response_json", None)
+        diagnostic = f"{getattr(error, 'status', '')} {structured!r} {error}".casefold()
+        if "error code: 1010" in diagnostic or (not structured and "cloudflare" in diagnostic):
+            return "EDGE_BLOCKED"
+        if reason in _FORBIDDEN_REASONS or any(marker in diagnostic for marker in _FORBIDDEN_MARKERS):
+            return "FORBIDDEN"
+        return "AUTH_FAILURE"
+    return base
 
 
 class GeminiQuotaPaused(GeminiTransportError):
@@ -85,7 +133,7 @@ class GeminiRouter:
                           "provider_response_metadata": _safe_provider_metadata(response), "raw_content": str(content),
                           "transport_attempts": attempts}
             except Exception as error:
-                last_code = attempt["outcome"] = _classify_error(error)
+                last_code = attempt["outcome"] = _classify_gemini_error(error)
                 if last_code == "RATE_LIMIT":
                     now = self.clock()
                     decision = decide_rate_limit(error, now, self.store.unknown_streak(*scope))

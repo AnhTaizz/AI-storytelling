@@ -100,6 +100,10 @@ class OpenRouterTransportTests(unittest.TestCase):
                 with self.assertRaises(OpenRouterHTTPError) as caught:
                     OpenRouterClient(OPENROUTER_TEST_KEY, http=http).generate(OPENROUTER_MODEL, "", "", {})
                 self.assertEqual((caught.exception.kind, caught.exception.status), ("EDGE_BLOCKED", 403))
+        http = FakeOpenRouterHTTP((400, {}, {"error": {"code": 400, "message": "Prompt exceeds maximum context length"}}))
+        with self.assertRaises(OpenRouterHTTPError) as caught:
+            OpenRouterClient(OPENROUTER_TEST_KEY, http=http).generate(OPENROUTER_MODEL, "", "", {})
+        self.assertEqual(caught.exception.kind, "REQUEST_TOO_LARGE")
 
     def test_malformed_success_is_rejected(self):
         for body in (b"\xff", [], openrouter_body(choices=[]), openrouter_body(model=None),

@@ -51,6 +51,8 @@ class GroqTransportTests(unittest.TestCase):
             (429, "rate_limit_exceeded", "Request too large", "REQUEST_TOO_LARGE"),
             (400, "invalid_request_error", "REQUEST TOO LARGE", "REQUEST_TOO_LARGE"),
             *((n, None, "echo", "AUTH_FAILURE") for n in (401, 403)),
+            (403, "permission_denied", "echo", "FORBIDDEN"),
+            (403, "model_access_denied", "echo", "FORBIDDEN"),
             *((n, None, "echo", "SERVER_FAILURE") for n in (498, 500, 502, 503, 504)),
             (404, None, "echo", "MODEL_UNAVAILABLE"), (400, "model_not_found", "echo", "MODEL_UNAVAILABLE"),
             (400, "model_decommissioned", "echo", "MODEL_UNAVAILABLE"),

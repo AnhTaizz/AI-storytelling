@@ -12,7 +12,7 @@ from tools.llm_infra.gemini_router import GeminiRouter
 from tools.llm_infra.groq_config import GROQ_KEY_PATTERN, inspect_groq_settings
 from tools.llm_infra.groq_router import GroqRouter, GroqTransportError
 from tools.llm_infra.groq_transport import GroqClient
-from tools.llm_infra.model_capabilities_v1 import model_capability
+from tools.llm_infra.model_capabilities_v1 import CAPABILITIES, check_context_admission, model_capability
 from tools.llm_infra.neuron_ledger import estimate_prompt_neurons
 from tools.llm_infra.openrouter_config import OPENROUTER_KEY_PATTERN, inspect_openrouter_settings
 from tools.llm_infra.openrouter_router import OpenRouterRouter, OpenRouterTransportError
@@ -184,14 +184,20 @@ class ProviderAdapter:
             return None, None
         return ("QUOTA_EXHAUSTED", resume) if resume is not None else ("NO_USABLE_CREDENTIAL", None)
 
-    def complete(self, *, system, user, request_id, model=None, max_output_tokens=DEFAULT_OUTPUT_TOKENS):
+    def complete(self, *, system, user, request_id, model=None, max_output_tokens=DEFAULT_OUTPUT_TOKENS,
+                 capabilities=None):
         model = self.models[0] if model is None else model
-        capability = model_capability(self.provider, model)
+        capability = model_capability(self.provider, model, CAPABILITIES if capabilities is None else capabilities)
         if capability is None or not self.allows(model):
             raise ProviderFailure("MODEL_NOT_FREE_TIER")
         extra = JSON_PROMPT if capability.json_mode == "prompt" else ""
-        if estimate_input_tokens(system, user, extra) + max_output_tokens > capability.capacity:
-            raise ProviderFailure("REQUEST_TOO_LARGE")
+        admission = check_context_admission(
+            self.provider, model, capability,
+            system=system, user=user, extra=extra,
+            reserved_output_tokens=max_output_tokens,
+        )
+        if not admission.admitted:
+            raise ProviderFailure("REQUEST_TOO_LARGE", metadata={"admission": admission.to_metadata()})
         config = {"temperature": self.temperature, "max_output_tokens": max_output_tokens}
         if self.provider == "cloudflare":
             system += JSON_PROMPT
