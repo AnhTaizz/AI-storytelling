@@ -139,3 +139,29 @@ class RunReaderTests(unittest.TestCase):
                              (2, 2, 4, "partialCallLog"))
             self.assertTrue(detail["attempts_truncated"])
             self.assertEqual(len(detail["attempts"]), 1)
+
+    def test_legacy_resumed_run_reports_cumulative_baseline_and_partial_call_log(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            run_dir = root / "legacy-resumed"
+            self.write_manifest(run_dir, {
+                "status": "COMPLETED",
+                "model_calls": 5,
+                "seconds": 42.0,
+                "usage": {"total": {"calls": 5, "total": 1250}},
+                "usage_baseline": {"source": "legacy_manifest_without_call_log", "model_calls": 3,
+                                   "usage": {"total": {"calls": 3, "total": 750}}},
+                "usage_accounting": {"mode": "legacy_baseline_plus_call_log", "complete": True,
+                                     "verified_calls": 2, "legacy_baseline_calls": 3},
+            })
+            (run_dir / "calls.jsonl").write_text(
+                json.dumps({"stage": "plan", "seconds": 5, "usage": {"total_token_count": 250}}) + "\n"
+                + json.dumps({"stage": "script", "seconds": 7, "usage": {"total_token_count": 250}}) + "\n",
+                encoding="utf-8",
+            )
+            run, = read_runs(root, root / "absent")
+            detail, = read_runs(root, root / "absent", detail_ref=run["detail_ref"])
+            self.assertEqual((run["calls"], run["tokens"]), (5, 1250))
+            self.assertEqual(run["total_scopes"]["calls"], "partialCallLog")
+            self.assertEqual(run["total_scopes"]["tokens"], "partialCallLog")
+            self.assertEqual(len(detail["attempts"]), 2)

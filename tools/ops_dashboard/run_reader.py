@@ -216,12 +216,22 @@ def _run(path, manifest, updated, *, attempts=None):
     manifest_totals = {"calls": number(manifest.get("model_calls")), "seconds": number(manifest.get("seconds")),
                        # The writer substitutes zeros for missing token counts.
                        "tokens": number(usage_total.get("total")) or None}
+    usage_baseline = _mapping(manifest.get("usage_baseline"))
+    has_legacy_baseline = bool(number(usage_baseline.get("model_calls")))
+    accounting_incomplete = _mapping(manifest.get("usage_accounting")).get("complete") is False
     values, total_scopes = {}, {}
     for key, fallback in manifest_totals.items():
         logged = log_totals.get(key)
-        values[key] = logged if logged is not None else fallback
-        if values[key] is not None:
-            total_scopes[key] = log_scope if logged is not None else "latestInvocation"
+        if has_legacy_baseline and fallback is not None and key in ("calls", "tokens"):
+            values[key] = fallback
+            total_scopes[key] = "partialCallLog" if log_totals else "latestInvocation"
+        else:
+            values[key] = logged if logged is not None else fallback
+            if values[key] is not None:
+                if accounting_incomplete and logged is not None:
+                    total_scopes[key] = "partialCallLog"
+                else:
+                    total_scopes[key] = log_scope if logged is not None else "latestInvocation"
     scopes = set(total_scopes.values())
     totals_scope = next(iter(scopes)) if len(scopes) == 1 else None
     reasons = manifest.get("review_reasons")

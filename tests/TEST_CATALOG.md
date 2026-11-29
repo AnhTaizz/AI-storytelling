@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 150 — test functions: 1523
+Suites: 13 — test files: 150 — test functions: 1537
 
 ## canonical_story
 
@@ -606,7 +606,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`,
 
 - `QuotaReaderTests.test_ledger_without_quota_table_provides_today_only`
 
-### test_run_reader (5)
+### test_run_reader (6)
 Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RunReaderTests.test_scan_reads_newest_fifty_manifests_and_ignores_corrupt_input`
@@ -614,6 +614,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`
 - `RunReaderTests.test_episode_status_and_latest_invocation_fallback`
 - `RunReaderTests.test_call_log_falls_back_to_manifest_per_total`
 - `RunReaderTests.test_call_log_line_cap_marks_totals_partial`
+- `RunReaderTests.test_legacy_resumed_run_reports_cumulative_baseline_and_partial_call_log`
 
 ### test_server (7)
 Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.data_source`, `tools.ops_dashboard.server`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -1965,7 +1966,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `EpisodeBriefTests.test_owner_edits_round_trip_through_the_form`
 - `EpisodeBriefTests.test_edits_apply_to_copies_and_every_change_is_recorded`
 
-### test_gate_review (7)
+### test_gate_review (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.gate_review`
 
 - `FormWritingTests.test_request_record_and_candidates_come_from_the_run`
@@ -1975,6 +1976,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `GateRuleTests.test_the_protocol_rule`
 - `LockTests.test_lock_freezes_chapter_hashes_once`
 - `CommandLineTests.test_form_score_and_summary_over_a_season`
+- `CommandLineTests.test_score_marks_review_stale_when_script_changes_after_form_generation`
 
 ### test_lexicon (7)
 Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.lexicon`
@@ -2022,7 +2024,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `ReviewSummaryTests.test_forms_are_parsed_and_owner_and_agent_kept_apart`
 - `ReviewSummaryTests.test_quoted_errors_are_read_from_the_form`
 
-### test_run_story (15)
+### test_run_story (16)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
 
 - `PlanTests.test_episodes_cover_the_range_in_order`
@@ -2040,9 +2042,10 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_rout
 - `CliTests.test_auto_quota_resumes_the_season_with_saved_policy_and_checkpoints`
 - `CliTests.test_locked_season_refuses_new_providers_and_keeps_legacy_gemini`
 - `CliTests.test_bad_episode_plan_is_rejected_before_any_call`
+- `CliTests.test_rerun_resumes_completed_episode_when_brief_or_plan_review_is_pending`
 
-### test_story_pipeline_v0 (61)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
+### test_story_pipeline_v0 (72)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
 
 - `test_profile`
 - `SourceTests.test_parse_range`
@@ -2105,6 +2108,17 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, 
 - `GeminiClientTests.test_cli_configuration_blocks_paid_use_before_sdk_construction`
 - `GeminiClientTests.test_uses_existing_transport_with_fake_sdk`
 - `GeminiClientTests.test_model_fallback_chain`
+- `RuntimeIntegrityAndRecoveryTests.test_resume_accumulates_calls_tokens_retries_and_attempts_without_duplication`
+- `RuntimeIntegrityAndRecoveryTests.test_corrupt_and_invalid_checkpoints_are_rejected_without_being_used`
+- `RuntimeIntegrityAndRecoveryTests.test_editing_brief_invalidates_plan_script_critic_and_approval_while_reusing_briefs`
+- `RuntimeIntegrityAndRecoveryTests.test_editing_plan_invalidates_script_and_downstream_while_reusing_brief_and_plan`
+- `RuntimeIntegrityAndRecoveryTests.test_editing_script_invalidates_critic_source_check_and_approval_while_reusing_upstream`
+- `RuntimeIntegrityAndRecoveryTests.test_atomic_write_preserves_previous_checkpoint_on_interruption`
+- `RuntimeIntegrityAndRecoveryTests.test_locked_benchmark_artifacts_are_never_mutated_or_auto_regenerated`
+- `RuntimeIntegrityAndRecoveryTests.test_approval_invalidation_is_durable_and_requires_new_valid_review`
+- `RuntimeIntegrityAndRecoveryTests.test_crash_recovery_preserves_running_manifest_durable_calls_and_flags_incomplete_accounting`
+- `RuntimeIntegrityAndRecoveryTests.test_strict_reapproval_binding_requires_script_deps_form_and_human_review`
+- `RuntimeIntegrityAndRecoveryTests.test_interrupted_invalidation_recovers_idempotently_across_stages_and_repeated_crashes`
 
 ## story_retrieval
 

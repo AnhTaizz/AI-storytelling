@@ -835,7 +835,7 @@ class EndToEndTests(unittest.TestCase):
             reused = run(client, scope, profile, root / "other", brief_normalization=True, **options)
             self.assertEqual((reused["model_calls"], reused["brief_sources"]), (0, {"1": "memory"}))
             resumed = run(client, scope, profile, root / "on", resume=True, brief_normalization=True, **options)
-            self.assertEqual(resumed["model_calls"], 0)
+            self.assertEqual((resumed["model_calls"], resumed["latest_invocation"]["model_calls"]), (1, 0))
             saved_path = root / "on" / "run_manifest.json"
             saved = saved_path.read_bytes()
             for name, mode in (("off", True), ("on", False), ("missing", True)):
@@ -1664,7 +1664,8 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(failed["status"], "FAILED")
             self.assertIn("EDGE_BLOCKED", failed["error"])
             self.assertEqual(failed["usage"]["total"],
-                             {"calls": 1, "prompt": 7, "output": 8, "total": 15, "thoughts": 2})
+                             {"calls": 1, "prompt": 7, "output": 8, "thoughts": 2, "cached": 0,
+                              "total": 15, "retries": 0, "provider_attempts": 1})
             checkpoint = root / "briefs" / "chapter_001.json"
             saved = checkpoint.read_bytes()
             retry = ScriptedLLMClient(FakeModel())
@@ -1916,6 +1917,792 @@ class GeminiClientTests(unittest.TestCase):
                     self.assertIn("ProviderError", str(raised.exception))
                 if expected_calls is not None:
                     self.assertEqual(sdk.calls, expected_calls)
+
+
+class RuntimeIntegrityAndRecoveryTests(unittest.TestCase):
+    """PFS-01A regression tests: cumulative resume accounting, fail-closed checkpoint validation,
+    scoped dependency/approval invalidation, atomic persistence, and locked run protection."""
+
+    def test_resume_accumulates_calls_tokens_retries_and_attempts_without_duplication(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+
+        def make_usage_client(responder, *, provider="gemini", extra_failures=0):
+            client = ScriptedLLMClient(responder)
+            base_complete = client.complete
+            counter = [0]
+
+            def complete_with_meta(**kwargs):
+                counter[0] += 1
+                result = base_complete(**kwargs)
+                if provider == "groq":
+                    result |= {
+                        "provider": "groq",
+                        "usage_metadata": {
+                            "prompt_tokens": 100,
+                            "completion_tokens": 50,
+                            "completion_tokens_details": {"reasoning_tokens": 20},
+                            "prompt_tokens_details": {"cached_tokens": 15},
+                        },
+                        "fallback_from": [{"model": "m1", "code": "SERVER_FAILURE", "attempts": 2}] if extra_failures else [],
+                    }
+                else:
+                    result |= {
+                        "usage_metadata": {
+                            "prompt_token_count": 100,
+                            "candidates_token_count": 40,
+                            "thoughts_token_count": 30,
+                            "cached_content_token_count": 10,
+                            "total_token_count": 170,
+                        },
+                        "attempt_failures": [{"model": "gemini-3.8-flash", "type": "ServerError", "status": 503}] * extra_failures,
+                    }
+                return result
+
+            client.complete = complete_with_meta
+            return client
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            model1 = FakeModel()
+            brief_attempts = [0]
+
+            def respond_round1(stage, system, user):
+                if stage == "brief":
+                    brief_attempts[0] += 1
+                    if brief_attempts[0] == 1:
+                        return json.dumps(brief_json(1) | {"chapter_order": 99})  # triggers validation retry
+                if stage == "script":
+                    raise RuntimeError("503 SERVER_FAILURE")
+                return model1(stage, system, user)
+
+            c1 = make_usage_client(respond_round1, extra_failures=2)
+            m1 = run(c1, scope, profile, out, check_briefs=False)
+            self.assertEqual(m1["status"], "FAILED")
+            # 2 brief calls (attempt 1 invalid + attempt 2 valid) + 1 plan = 3 logical calls, 1 retry, 3*(1+2)=9 provider attempts.
+            self.assertEqual(m1["model_calls"], 3)
+            self.assertEqual(m1["usage"]["total"], {
+                "calls": 3, "prompt": 300, "output": 120, "thoughts": 90,
+                "cached": 30, "total": 510, "retries": 1, "provider_attempts": 9,
+            })
+            self.assertEqual(m1["latest_invocation"]["model_calls"], 3)
+            first_started = m1["started_utc"]
+
+            # Resume 1: script + critic + source_check + revise + critic + source_check = 6 more calls (Groq usage shape).
+            c2 = make_usage_client(FakeModel(), provider="groq", extra_failures=1)
+            m2 = run(c2, scope, profile, out, check_briefs=False, resume=True)
+            self.assertEqual(m2["status"], "COMPLETED", m2.get("error"))
+            self.assertEqual(m2["started_utc"], first_started)
+            self.assertEqual(m2["latest_invocation"]["model_calls"], 6)
+            self.assertEqual(m2["model_calls"], 9)
+            self.assertEqual(m2["usage"]["total"], {
+                "calls": 9,
+                "prompt": 300 + 600,
+                "output": 120 + 300,
+                "thoughts": 90 + 120,
+                "cached": 30 + 90,
+                "total": 510 + 900,
+                "retries": 1,
+                "provider_attempts": 9 + 6 * 3,
+            })
+            logged = [json.loads(line) for line in (out / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(logged), 9)
+
+            # Resume 2 & 3 with 0 new calls: cumulative totals stay exact (no loss, no double counting).
+            for _ in range(2):
+                c_idle = ScriptedLLMClient(FakeModel())
+                m_idle = run(c_idle, scope, profile, out, check_briefs=False, resume=True)
+                self.assertEqual(c_idle.calls, [])
+                self.assertEqual(m_idle["model_calls"], 9)
+                self.assertEqual(m_idle["latest_invocation"]["model_calls"], 0)
+                self.assertEqual(m_idle["usage"]["total"], m2["usage"]["total"])
+                self.assertEqual(len((out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 9)
+
+            # Legacy fallback: manifest without calls.jsonl preserves baseline across 4 resumes (F1).
+            legacy_out = Path(tmp) / "legacy"
+            m_leg0 = run(make_usage_client(FakeModel(), extra_failures=1), scope, profile, legacy_out,
+                         stop_after="brief", check_briefs=False)
+            self.assertEqual(m_leg0["model_calls"], 1)
+            (legacy_out / "calls.jsonl").unlink()
+            # Resume 1 (+1 call: plan) -> total 2 calls, calls.jsonl has strictly 1 verified call.
+            m_leg1 = run(make_usage_client(FakeModel(), provider="groq", extra_failures=1), scope, profile, legacy_out,
+                         stop_after="plan", check_briefs=False, resume=True)
+            self.assertEqual(m_leg1["model_calls"], 2)
+            self.assertEqual(m_leg1["usage_baseline"]["model_calls"], 1)
+            self.assertEqual(m_leg1["usage_accounting"]["mode"], "legacy_baseline_plus_call_log")
+            self.assertEqual(m_leg1["usage_accounting"]["verified_calls"], 1)
+            self.assertEqual(m_leg1["usage_accounting"]["legacy_baseline_calls"], 1)
+            self.assertEqual(m_leg1["usage"]["total"], {
+                "calls": 2, "prompt": 200, "output": 90, "thoughts": 50,
+                "cached": 25, "total": 320, "retries": 0, "provider_attempts": 5,
+            })
+            self.assertEqual(len((legacy_out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 1)
+            # Resume 2 (0 new calls) -> totals MUST NOT drop to 1!
+            m_leg2 = run(ScriptedLLMClient(FakeModel()), scope, profile, legacy_out,
+                         stop_after="plan", check_briefs=False, resume=True)
+            self.assertEqual(m_leg2["model_calls"], 2)
+            self.assertEqual(m_leg2["latest_invocation"]["model_calls"], 0)
+            self.assertEqual(m_leg2["usage"]["total"], m_leg1["usage"]["total"])
+            self.assertEqual(len((legacy_out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 1)
+            # Resume 3 (+1 call: script) -> total 3 calls, calls.jsonl has strictly 2 verified calls.
+            m_leg3 = run(make_usage_client(FakeModel()), scope, profile, legacy_out,
+                         stop_after="script", check_briefs=False, resume=True)
+            self.assertEqual(m_leg3["model_calls"], 3)
+            self.assertEqual(m_leg3["usage_baseline"]["model_calls"], 1)
+            self.assertEqual(m_leg3["usage_accounting"]["verified_calls"], 2)
+            self.assertEqual(m_leg3["usage"]["total"], {
+                "calls": 3, "prompt": 300, "output": 130, "thoughts": 80,
+                "cached": 35, "total": 490, "retries": 0, "provider_attempts": 6,
+            })
+            self.assertEqual(len((legacy_out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 2)
+            # Resume 4 (0 new calls) -> totals remain 3 calls and 490 tokens.
+            m_leg4 = run(ScriptedLLMClient(FakeModel()), scope, profile, legacy_out,
+                         stop_after="script", check_briefs=False, resume=True)
+            self.assertEqual(m_leg4["model_calls"], 3)
+            self.assertEqual(m_leg4["usage"]["total"], m_leg3["usage"]["total"])
+
+    def test_corrupt_and_invalid_checkpoints_are_rejected_without_being_used(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+        cases = (
+            ("corrupt brief json", "briefs/chapter_001.json", "{broken", "Cannot read checkpoint"),
+            ("schema-invalid brief", "briefs/chapter_001.json", json.dumps({"chapter_order": 1}), "Invalid checkpoint"),
+            ("semantic-invalid brief", "briefs/chapter_001.json",
+             json.dumps(brief_json(1) | {"events": [{**brief_json(1)["events"][0], "evidence": ["99.1"]},
+                                                    *brief_json(1)["events"][1:]]}),
+             "Invalid checkpoint"),
+            ("corrupt brief_check json", "brief_check/chapter_001.json", "{", "Cannot read checkpoint"),
+            ("schema-invalid brief_check", "brief_check/chapter_001.json", json.dumps({"findings": "bad"}), "Invalid checkpoint"),
+            ("semantic-invalid brief_check", "brief_check/chapter_001.json",
+             json.dumps({"findings": [{"ref": "c1.E999", "verdict": "NOT_SUPPORTED", "explanation": "x",
+                                       "corrected_text": None, "corrected_label": None}]}),
+             "Invalid checkpoint"),
+            ("corrupt plan json", "plan.json", "{truncated", "Cannot read checkpoint"),
+            ("schema-invalid plan", "plan.json", json.dumps({"beats": []}), "Invalid checkpoint"),
+            ("semantic-invalid plan", "plan.json",
+             json.dumps(PLAN | {"beats": [PLAN["beats"][1]]}), "Invalid checkpoint"),
+            ("corrupt script json", "script_v1.json", "[", "Cannot read checkpoint"),
+            ("schema-invalid script", "script_v1.json", json.dumps({"title_idea": "x"}), "Invalid checkpoint"),
+            ("semantic-invalid script", "script_v1.json",
+             json.dumps(SCRIPT | {"sections": list(reversed(SCRIPT["sections"]))}), "Invalid checkpoint"),
+            ("corrupt critic json", "critic_v1.json", "{bad", "Cannot read checkpoint"),
+            ("schema-invalid critic", "critic_v1.json", json.dumps({"units": "wrong"}), "Invalid checkpoint"),
+            ("semantic-invalid critic", "critic_v1.json",
+             json.dumps({"units": [{"unit_id": "P999", "claims": []}]}), "Invalid checkpoint"),
+            ("corrupt brief_review json", "brief_review.json", "{broken", "Cannot read review record"),
+            ("invalid plan_review json", "plan_review.json", json.dumps({"rounds": "not-a-list"}), "Invalid review record"),
+            ("invalid owner_review json", "owner_review.json", json.dumps({"rounds": [123]}), "Invalid review record"),
+        )
+        for label, rel_path, payload, expected in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "run"
+                run(ScriptedLLMClient(FakeModel()), scope, profile, out)
+                target = out / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(payload, encoding="utf-8")
+                client = ScriptedLLMClient(FakeModel())
+                manifest = run(client, scope, profile, out, resume=True)
+                self.assertEqual(manifest["status"], "FAILED", label)
+                self.assertIn(expected, manifest.get("error") or "", label)
+                self.assertEqual(client.calls, [], f"{label} should not call LLM after checkpoint failure")
+                self.assertEqual(target.read_text(encoding="utf-8"), payload)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "bad_calls"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out, stop_after="brief", check_briefs=False)
+            (out / "calls.jsonl").write_text("{broken\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Cannot parse saved call log"):
+                run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True, check_briefs=False)
+
+    def test_editing_brief_invalidates_plan_script_critic_and_approval_while_reusing_briefs(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out)
+            # Add a pre-existing owner plan_review record and an earlier gate approval result.
+            run_pipeline.write_json(out / "plan_review.json", {"rounds": [{"edits": [{"beat": "B2", "note": "old"}]}]})
+            run_pipeline.write_json(out / "gate_review_result.json", {
+                "status": "SCORED",
+                "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out / "script_final.md"),
+            })
+            form = (out / "brief_review_form.md").read_text(encoding="utf-8")
+            filled = form.replace(
+                "- [ ] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm",
+                "- [x] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm → Hàng xóm cùng tầng",
+            )
+            (out / "brief_review_form.md").write_text(filled, encoding="utf-8")
+
+            # First resume stops after brief: preserves plan dependency and durably invalidates approval!
+            idle = ScriptedLLMClient(FakeModel())
+            paused = run(idle, scope, profile, out, resume=True, stop_after="brief")
+            self.assertEqual(paused["status"], "STOPPED_AFTER_BRIEF")
+            self.assertEqual(idle.calls, [])
+            self.assertIn("plan.json", paused.get("stale_artifacts") or [])
+            self.assertEqual(paused["approval_state"]["status"], "INVALIDATED")
+            self.assertTrue((out / "brief_review_form_reviewed_1.md").is_file())
+
+            # Second resume regenerates plan and downstream, reusing briefs and brief_check!
+            model = FakeModel()
+            client = ScriptedLLMClient(model)
+            manifest = run(client, scope, profile, out, resume=True)
+            called_stages = [c["stage"] for c in client.calls]
+            self.assertNotIn("brief", called_stages)
+            self.assertNotIn("brief_check", called_stages)
+            self.assertEqual(called_stages[0], "plan")
+            self.assertIn("script", called_stages)
+            self.assertIn("critic", called_stages)
+            self.assertIn("Hàng xóm cùng tầng", model.plan_prompts[0])
+            self.assertTrue(manifest["brief_review"]["after_plan"])
+            self.assertEqual(manifest["invalidated_artifacts"][0]["stage"], "plan")
+            self.assertEqual(manifest["invalidated_artifacts"][0]["reason"], "brief_changed")
+            # Prior plan_review history is preserved under superseded_rounds, not dropped.
+            plan_rev = json.loads((out / "plan_review.json").read_text(encoding="utf-8"))
+            self.assertEqual(plan_rev["rounds"], [])
+            self.assertEqual(len(plan_rev["superseded_rounds"]), 1)
+            # Earlier gate approval is invalidated, never automatically kept approved.
+            self.assertEqual(manifest["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(manifest["status"], "NEEDS_REVIEW")
+
+            # Third and fourth resumes with 0 new calls (even with identical script hash):
+            # approval MUST stay INVALIDATED and status MUST stay NEEDS_REVIEW (F2).
+            for _ in range(2):
+                again = ScriptedLLMClient(FakeModel())
+                reused = run(again, scope, profile, out, resume=True)
+                self.assertEqual(again.calls, [])
+                self.assertEqual(reused["model_calls"], manifest["model_calls"])
+                self.assertEqual(reused["approval_state"]["status"], "INVALIDATED")
+                self.assertEqual(reused["status"], "NEEDS_REVIEW")
+
+    def test_editing_plan_invalidates_script_and_downstream_while_reusing_brief_and_plan(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out)
+            form = (out / "plan_review_form.md").read_text(encoding="utf-8")
+            filled = form.replace("vị trí: 2 | số từ: 30 | ghi chú: ", "vị trí: 2 | số từ: 60 | ghi chú: nhấn mạnh cảm xúc")
+            (out / "plan_review_form.md").write_text(filled, encoding="utf-8")
+
+            prompts = []
+            model = FakeModel()
+            client = ScriptedLLMClient(lambda stage, system, user: (prompts.append((stage, user)),
+                                                                     model(stage, system, user))[1])
+            manifest = run(client, scope, profile, out, resume=True)
+            self.assertEqual(manifest["status"], "COMPLETED", manifest.get("error"))
+            called_stages = [c["stage"] for c in client.calls]
+            self.assertNotIn("brief", called_stages)
+            self.assertNotIn("brief_check", called_stages)
+            self.assertNotIn("plan", called_stages)
+            self.assertEqual(called_stages[0], "script")
+            self.assertIn("critic", called_stages)
+            script_prompt = next(user for stage, user in prompts if stage == "script")
+            self.assertIn("nhấn mạnh cảm xúc", script_prompt)
+            self.assertTrue(manifest["plan_review"]["after_script"])
+            self.assertTrue((out / "plan_review_form_reviewed_1.md").is_file())
+            self.assertEqual(manifest["invalidated_artifacts"][0]["stage"], "script_v1")
+            self.assertEqual(manifest["invalidated_artifacts"][0]["reason"], "plan_changed")
+
+    def test_editing_script_invalidates_critic_source_check_and_approval_while_reusing_upstream(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out, stop_after="critic")
+            run_pipeline.write_json(out / "gate_review_result.json", {
+                "status": "SCORED",
+                "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out / "script_final.md"),
+            })
+            edited_script = json.loads((out / "script_v1.json").read_text(encoding="utf-8"))
+            edited_script["sections"][0]["text"] = "Trời mưa to, Amane nhìn thấy Mahiru ngồi ở công viên."
+            run_pipeline.write_json(out / "script_v1.json", edited_script)
+
+            client = ScriptedLLMClient(FakeModel())
+            manifest = run(client, scope, profile, out, resume=True, stop_after="critic")
+            called_stages = [c["stage"] for c in client.calls]
+            self.assertEqual(called_stages, ["critic", "source_check"])
+            self.assertEqual(manifest["invalidated_artifacts"][0]["stage"], "critic_v1")
+            self.assertEqual(manifest["invalidated_artifacts"][0]["reason"], "script_changed")
+            self.assertEqual(manifest["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(manifest["status"], "NEEDS_REVIEW")
+
+    def test_atomic_write_preserves_previous_checkpoint_on_interruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "plan.json"
+            original = {"version": 1, "beats": ["B1"]}
+            run_pipeline.write_json(target, original)
+            original_bytes = target.read_bytes()
+
+            with mock.patch("tools.story_pipeline.run_pipeline.os.replace", side_effect=OSError("replace failed")):
+                with self.assertRaises(OSError):
+                    run_pipeline.write_json(target, {"version": 2, "beats": ["B2"]})
+            self.assertEqual(target.read_bytes(), original_bytes)
+            self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
+
+            with mock.patch("tools.story_pipeline.run_pipeline.os.fsync", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    run_pipeline.write_json(target, {"version": 3, "beats": ["B3"]})
+            self.assertEqual(target.read_bytes(), original_bytes)
+            self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
+
+    def test_locked_benchmark_artifacts_are_never_mutated_or_auto_regenerated(self):
+        from tools.story_memory.memory_v0 import StoryMemory
+
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        scope2 = load_scope(DEFAULT_MANIFEST, (2, 2))
+        bg1 = load_scope(DEFAULT_MANIFEST, (1, 1)).chapters
+        profile = test_profile()
+
+        def tree_sha256(root: Path) -> dict:
+            return {
+                str(p.relative_to(root)): run_pipeline._file_sha256(p)
+                for p in sorted(root.rglob("*"))
+                if p.is_file()
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Positive protocol control: a valid locked run stopped after brief resumes cleanly.
+            valid_locked = root / "locked_valid_resume"
+            m_stop = run(ScriptedLLMClient(FakeModel()), scope, profile, valid_locked,
+                         stop_after="brief", check_briefs=False, locked=True)
+            self.assertEqual(m_stop["status"], "STOPPED_AFTER_BRIEF")
+            m_done = run(ScriptedLLMClient(FakeModel()), scope, profile, valid_locked,
+                         check_briefs=False, resume=True, locked=True)
+            self.assertEqual(m_done["status"], "COMPLETED")
+
+            # Full-tree byte-exact integrity across all F4 failure modes.
+            def build_locked_run(name: str, *, with_memory: bool = False):
+                run_dir = root / name
+                mem_dir = root / f"{name}_mem" / "memory" if with_memory else None
+                mem = StoryMemory(mem_dir, scope2.story_id) if mem_dir else None
+                if with_memory:
+                    run(ScriptedLLMClient(FakeModel()), scope2, profile, run_dir,
+                        background=bg1, memory=mem, check_briefs=False, locked=True)
+                else:
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, run_dir,
+                        check_briefs=False, locked=True)
+                return run_dir, mem
+
+            scenarios = (
+                ("corrupt plan with valid brief", "plan.json", "{corrupt", False),
+                ("corrupt script with valid brief and plan", "script_v1.json", "{corrupt", False),
+                ("corrupt critic at downstream stage", "critic_v1.json", "{corrupt", False),
+                ("corrupt review record", "plan_review.json", "{corrupt", False),
+                ("corrupt source_check checkpoint", "source_check_v1.json", "{corrupt", False),
+                ("mutated memory_recap.json", "memory_recap.json", json.dumps({"recap": "tampered"}), True),
+            )
+            for label, rel, payload, with_mem in scenarios:
+                with self.subTest(label=label):
+                    run_dir, mem = build_locked_run(f"sc_{abs(hash(label)) % 100000}", with_memory=with_mem)
+                    target = run_dir / rel
+                    target.write_text(payload, encoding="utf-8")
+                    before_run = tree_sha256(run_dir)
+                    before_mem = tree_sha256(mem.directory.parent) if mem else None
+                    client = ScriptedLLMClient(FakeModel())
+                    failed = run(client, scope2 if with_mem else scope, profile, run_dir,
+                                 background=bg1 if with_mem else (), memory=mem,
+                                 check_briefs=False, resume=True, locked=True)
+                    self.assertEqual(failed["status"], "FAILED", label)
+                    self.assertEqual(client.calls, [], label)
+                    self.assertEqual(tree_sha256(run_dir), before_run, f"{label} mutated run_dir")
+                    if mem is not None:
+                        self.assertEqual(tree_sha256(mem.directory.parent), before_mem, f"{label} mutated memory/glossary")
+
+            # Missing upstream artifact between revisions (gap: script_v1 missing while script_v2 exists).
+            gap_dir, _ = build_locked_run("locked_gap")
+            (gap_dir / "script_v1.json").unlink()
+            before_gap = tree_sha256(gap_dir)
+            c_gap = ScriptedLLMClient(FakeModel())
+            failed_gap = run(c_gap, scope, profile, gap_dir, check_briefs=False, resume=True, locked=True)
+            self.assertEqual(failed_gap["status"], "FAILED")
+            self.assertEqual(c_gap.calls, [])
+            self.assertEqual(tree_sha256(gap_dir), before_gap)
+
+            # Corrupt glossary.yaml in locked run fails before mutating anything.
+            gl_dir, gl_mem = build_locked_run("locked_glossary", with_memory=True)
+            (gl_mem.directory.parent / "glossary.yaml").write_text(":::bad: [yaml", encoding="utf-8")
+            before_gl_run = tree_sha256(gl_dir)
+            before_gl_mem = tree_sha256(gl_mem.directory.parent)
+            c_gl = ScriptedLLMClient(FakeModel())
+            failed_gl = run(c_gl, scope2, profile, gl_dir, background=bg1, memory=gl_mem,
+                            check_briefs=False, resume=True, locked=True)
+            self.assertEqual(failed_gl["status"], "FAILED")
+            self.assertEqual(c_gl.calls, [])
+            self.assertEqual(tree_sha256(gl_dir), before_gl_run)
+            self.assertEqual(tree_sha256(gl_mem.directory.parent), before_gl_mem)
+
+            # Brief review form edit in locked run cannot invalidate existing plan.json or mutate any file.
+            edit_dir, _ = build_locked_run("locked_edit")
+            form = (edit_dir / "brief_review_form.md").read_text(encoding="utf-8")
+            (edit_dir / "brief_review_form.md").write_text(
+                form.replace("- [ ] sai [ ] bỏ `c1.E2`", "- [ ] sai [x] bỏ `c1.E2`"), encoding="utf-8")
+            before_edit = tree_sha256(edit_dir)
+            c_edit = ScriptedLLMClient(FakeModel())
+            failed_edit = run(c_edit, scope, profile, edit_dir, check_briefs=False, resume=True, locked=True)
+            self.assertEqual(failed_edit["status"], "FAILED")
+            self.assertEqual(c_edit.calls, [])
+            self.assertEqual(tree_sha256(edit_dir), before_edit)
+
+    def test_approval_invalidation_is_durable_and_requires_new_valid_review(self):
+        from tests.story_pipeline.test_gate_review import fill as fill_gate_form
+        from tools.story_pipeline import gate_review as gr
+
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out)
+            form_path = gr.write_forms([out])[0]
+            form_path.write_text(fill_gate_form(form_path.read_text(encoding="utf-8"), decisions={1: "không", 2: "không"}),
+                                 encoding="utf-8")
+            scored = gr.score_forms([out])[0]
+            self.assertEqual((scored["status"], scored["official_verdict"]), ("SCORED", "PASS"))
+
+            # Edit Plan and stop after plan -> approval is durably invalidated immediately.
+            plan_form = (out / "plan_review_form.md").read_text(encoding="utf-8")
+            (out / "plan_review_form.md").write_text(
+                plan_form.replace("vị trí: 2 | số từ: 30 | ghi chú: ", "vị trí: 2 | số từ: 55 | ghi chú: sâu hơn"),
+                encoding="utf-8",
+            )
+            paused = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True, stop_after="plan")
+            self.assertEqual(paused["status"], "STOPPED_AFTER_PLAN")
+            self.assertEqual(paused["approval_state"]["status"], "INVALIDATED")
+
+            # Full resume regenerates downstream (FakeModel yields identical script text) -> STILL INVALIDATED.
+            regen = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(regen["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(regen["status"], "NEEDS_REVIEW")
+
+            # Rescoring the OLD form detects upstream deps changed -> STALE, never restores approval.
+            rescore_old = gr.score_forms([out])[0]
+            self.assertEqual((rescore_old["status"], rescore_old["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
+            still_bad = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(still_bad["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(still_bad["status"], "NEEDS_REVIEW")
+
+            # A legacy result lacking script_sha256 cannot clear invalidation.
+            run_pipeline.write_json(out / "gate_review_result.json", {"status": "SCORED", "official_verdict": "PASS"})
+            still_legacy = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(still_legacy["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(still_legacy["status"], "NEEDS_REVIEW")
+
+            # A brand-new valid review bound to current script + deps cleanly re-establishes approval.
+            new_form = gr.write_forms([out], force=True)[0]
+            new_form.write_text(fill_gate_form(new_form.read_text(encoding="utf-8"), decisions={1: "không", 2: "không"}),
+                                encoding="utf-8")
+            new_scored = gr.score_forms([out])[0]
+            self.assertEqual((new_scored["status"], new_scored["official_verdict"]), ("SCORED", "PASS"))
+            reapproved = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertNotIn("approval_state", reapproved)
+            self.assertEqual(reapproved["status"], "COMPLETED")
+
+    def test_crash_recovery_preserves_running_manifest_durable_calls_and_flags_incomplete_accounting(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Hard crash (BaseException) mid-run after plan LLM call succeeds & checkpoint writes:
+            #    RUNNING manifest preserves prior totals, calls.jsonl already persisted write-ahead!
+            out = Path(tmp) / "crash_mid"
+            m1 = run(ScriptedLLMClient(FakeModel()), scope, profile, out, stop_after="brief", check_briefs=False)
+            self.assertEqual(m1["model_calls"], 1)
+
+            def crash_at_script(stage, system, user):
+                if stage == "script":
+                    raise KeyboardInterrupt("simulated SIGKILL")
+                return FakeModel()(stage, system, user)
+
+            with self.assertRaises(KeyboardInterrupt):
+                run(ScriptedLLMClient(crash_at_script), scope, profile, out, resume=True, check_briefs=False)
+
+            crashed_manifest = json.loads((out / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(crashed_manifest["status"], "RUNNING")
+            self.assertGreaterEqual(crashed_manifest["model_calls"], 2)  # brief + plan preserved while RUNNING!
+            self.assertEqual(len((out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 2)
+
+            recovered = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True, check_briefs=False)
+            self.assertEqual(recovered["status"], "COMPLETED")
+            self.assertTrue(recovered["recovery"]["recovered_from_unclean_exit"])
+            self.assertTrue(recovered["usage_accounting"]["complete"])
+            self.assertEqual(recovered["model_calls"], len((out / "calls.jsonl").read_text(encoding="utf-8").splitlines()))
+
+            # 2. Simulated unlogged checkpoint crash: RUNNING manifest with plan.json on disk but no plan call in calls.jsonl.
+            out2 = Path(tmp) / "crash_unlogged"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out2, stop_after="plan", check_briefs=False)
+            lines = (out2 / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+            (out2 / "calls.jsonl").write_text(lines[0] + "\n", encoding="utf-8")  # drop plan call
+            m_run = json.loads((out2 / "run_manifest.json").read_text(encoding="utf-8"))
+            m_run["status"] = "RUNNING"
+            run_pipeline.write_json(out2 / "run_manifest.json", m_run)
+
+            rec2 = run(ScriptedLLMClient(FakeModel()), scope, profile, out2, resume=True, check_briefs=False)
+            self.assertEqual(rec2["status"], "COMPLETED")
+            self.assertFalse(rec2["usage_accounting"]["complete"])
+            self.assertEqual(rec2["usage_accounting"]["incomplete_reason"], "unclean_crash_unlogged_checkpoints")
+            self.assertIn("plan.json", rec2["usage_accounting"]["unlogged_checkpoints"])
+            # Next resume preserves incomplete accounting flag durably.
+            rec2_again = run(ScriptedLLMClient(FakeModel()), scope, profile, out2, resume=True, check_briefs=False)
+            self.assertFalse(rec2_again["usage_accounting"]["complete"])
+
+            # 3. Crash mid-invalidation while removing stale artifacts: approval_state is already durable on disk
+            #    and next resume safely finishes invalidation and regenerates downstream.
+            out3 = Path(tmp) / "crash_invalidation"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out3)
+            run_pipeline.write_json(out3 / "gate_review_result.json", {
+                "status": "SCORED", "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out3 / "script_final.md"),
+            })
+            form = (out3 / "brief_review_form.md").read_text(encoding="utf-8")
+            (out3 / "brief_review_form.md").write_text(
+                form.replace("- [ ] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm",
+                             "- [x] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm → Hàng xóm tầng 5"),
+                encoding="utf-8",
+            )
+            orig_remove = run_pipeline._remove_stale_artifacts
+
+            def partial_remove(paths):
+                for p in paths:
+                    if p.name == "plan.json" and p.is_file():
+                        p.unlink()
+                        raise KeyboardInterrupt("crash mid-invalidation")
+                return orig_remove(paths)
+
+            with mock.patch("tools.story_pipeline.run_pipeline._remove_stale_artifacts", side_effect=partial_remove):
+                with self.assertRaises(KeyboardInterrupt):
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, out3, resume=True)
+
+            mid_manifest = json.loads((out3 / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(mid_manifest["approval_state"]["status"], "INVALIDATED")
+            self.assertFalse((out3 / "plan.json").exists())
+            self.assertTrue((out3 / "script_v1.json").exists())
+
+            c_rec = ScriptedLLMClient(FakeModel())
+            rec3 = run(c_rec, scope, profile, out3, resume=True)
+            called = [c["stage"] for c in c_rec.calls]
+            self.assertIn("plan", called)
+            self.assertIn("script", called)
+            self.assertIn("critic", called)
+            self.assertEqual(rec3["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(rec3["status"], "NEEDS_REVIEW")
+
+    def test_strict_reapproval_binding_requires_script_deps_form_and_human_review(self):
+        from tests.story_pipeline.test_gate_review import fill as fill_gate_form
+        from tools.story_pipeline import gate_review as gr
+
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out)
+            form_path = gr.write_forms([out])[0]
+            form_path.write_text(fill_gate_form(form_path.read_text(encoding="utf-8"), decisions={1: "không", 2: "không"}),
+                                 encoding="utf-8")
+            gr.score_forms([out])
+
+            # Invalidate approval by editing Plan and regenerating.
+            plan_form = (out / "plan_review_form.md").read_text(encoding="utf-8")
+            (out / "plan_review_form.md").write_text(
+                plan_form.replace("vị trí: 2 | số từ: 30 | ghi chú: ", "vị trí: 2 | số từ: 50 | ghi chú: tăng nhịp"),
+                encoding="utf-8",
+            )
+            inv = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(inv["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(inv["status"], "NEEDS_REVIEW")
+
+            script_sha = run_pipeline._file_sha256(out / "script_final.md")
+            final_deps = inv["artifact_dependencies"]["final"]
+            deps_sha = run_pipeline._deps_sha256(final_deps["briefs_sha256"], final_deps["plan_sha256"])
+            self.assertIsNotNone(script_sha)
+            self.assertIsNotNone(deps_sha)
+
+            # 1. Matching script hash + form_sha256 but missing deps_sha256 -> CANNOT restore approval.
+            run_pipeline.write_json(out / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "human", "official_verdict": "PASS",
+                "script_sha256": script_sha, "form_sha256": "a" * 64,
+            })
+            r1 = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(r1["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(r1["status"], "NEEDS_REVIEW")
+
+            # 2. Matching script + deps hashes but missing form_sha256 -> CANNOT restore approval.
+            run_pipeline.write_json(out / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "human", "official_verdict": "PASS",
+                "script_sha256": script_sha, "deps_sha256": deps_sha,
+            })
+            r2 = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(r2["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(r2["status"], "NEEDS_REVIEW")
+
+            # 3. Matching script + deps + form hashes but non-human reviewer -> CANNOT restore approval.
+            run_pipeline.write_json(out / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "ai", "official_verdict": "PASS",
+                "script_sha256": script_sha, "deps_sha256": deps_sha, "form_sha256": "b" * 64,
+            })
+            r3 = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(r3["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(r3["status"], "NEEDS_REVIEW")
+
+            # 4. Missing current dependency identity fails closed for reapproval.
+            run_pipeline.write_json(out / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "human", "official_verdict": "PASS",
+                "script_sha256": script_sha, "deps_sha256": deps_sha, "form_sha256": "c" * 64,
+            })
+            state_no_deps = run_pipeline._check_approval_invalidation(
+                out, r3, r3["artifact_dependencies"], script_sha, None, (),
+            )
+            self.assertIsNotNone(state_no_deps)
+            self.assertEqual(state_no_deps["status"], "INVALIDATED")
+
+            # 5. Old form or legacy result cannot restore approval.
+            self.assertEqual(gr.score_forms([out])[0]["status"], "STALE")
+            r5 = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(r5["approval_state"]["status"], "INVALIDATED")
+
+            # 6. Brand-new completed human review bound to current script + deps + form restores approval.
+            new_form = gr.write_forms([out], force=True)[0]
+            new_form.write_text(fill_gate_form(new_form.read_text(encoding="utf-8"), decisions={1: "không", 2: "không"}),
+                                encoding="utf-8")
+            scored = gr.score_forms([out])[0]
+            self.assertEqual((scored["status"], scored["official_verdict"]), ("SCORED", "PASS"))
+            restored = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertNotIn("approval_state", restored)
+            self.assertEqual(restored["status"], "COMPLETED")
+
+    def test_interrupted_invalidation_recovers_idempotently_across_stages_and_repeated_crashes(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Plan invalidation: crash BEFORE the first stale file is deleted, then crash AGAIN after partial delete.
+            out_plan = root / "crash_plan_inv"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out_plan)
+            run_pipeline.write_json(out_plan / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "human", "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out_plan / "script_final.md"),
+            })
+            bf = (out_plan / "brief_review_form.md").read_text(encoding="utf-8")
+            (out_plan / "brief_review_form.md").write_text(
+                bf.replace("- [ ] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm",
+                           "- [x] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm → Hàng xóm cùng tầng"),
+                encoding="utf-8",
+            )
+            with mock.patch("tools.story_pipeline.run_pipeline._remove_stale_artifacts",
+                            side_effect=KeyboardInterrupt("crash before first delete")):
+                with self.assertRaises(KeyboardInterrupt):
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, out_plan, resume=True)
+
+            m_before = json.loads((out_plan / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertIn("pending_invalidation", m_before)
+            self.assertEqual(m_before["pending_invalidation"]["stage"], "plan")
+            self.assertEqual(m_before["approval_state"]["status"], "INVALIDATED")
+            # Stale files and old deps are STILL intact on disk until deletion succeeds!
+            self.assertTrue((out_plan / "plan.json").is_file())
+            self.assertTrue((out_plan / "script_v1.json").is_file())
+            self.assertIn("plan", m_before["artifact_dependencies"])
+
+            # Second crash during recovery after deleting ONLY plan.json (partial delete).
+            orig_remove = run_pipeline._remove_stale_artifacts
+
+            def delete_plan_only_then_crash(paths):
+                for p in paths:
+                    if p.name == "plan.json" and p.is_file():
+                        p.unlink()
+                        raise KeyboardInterrupt("crash mid-recovery delete")
+                return orig_remove(paths)
+
+            with mock.patch("tools.story_pipeline.run_pipeline._remove_stale_artifacts",
+                            side_effect=delete_plan_only_then_crash):
+                with self.assertRaises(KeyboardInterrupt):
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, out_plan, resume=True)
+
+            m_mid = json.loads((out_plan / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertIn("pending_invalidation", m_mid)
+            self.assertFalse((out_plan / "plan.json").exists())
+            self.assertTrue((out_plan / "script_v1.json").is_file())
+
+            # Clean recovery resume: finishes invalidation, regenerates plan+downstream, 0 calls for brief/brief_check.
+            c_rec = ScriptedLLMClient(FakeModel())
+            rec_plan = run(c_rec, scope, profile, out_plan, resume=True)
+            called = [c["stage"] for c in c_rec.calls]
+            self.assertNotIn("brief", called)
+            self.assertNotIn("brief_check", called)
+            self.assertEqual(called[0], "plan")
+            self.assertIn("script", called)
+            self.assertIn("critic", called)
+            self.assertNotIn("pending_invalidation", rec_plan)
+            self.assertEqual(rec_plan["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(rec_plan["status"], "NEEDS_REVIEW")
+
+            # Subsequent idle resume makes 0 calls and preserves INVALIDATED approval.
+            c_idle = ScriptedLLMClient(FakeModel())
+            idle_plan = run(c_idle, scope, profile, out_plan, resume=True)
+            self.assertEqual(c_idle.calls, [])
+            self.assertEqual(idle_plan["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(idle_plan["status"], "NEEDS_REVIEW")
+
+            # 2. Script invalidation (Plan edit): crash BEFORE first stale file deletion -> 0 calls for brief/plan on resume.
+            out_script = root / "crash_script_inv"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out_script)
+            run_pipeline.write_json(out_script / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "human", "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out_script / "script_final.md"),
+            })
+            pf = (out_script / "plan_review_form.md").read_text(encoding="utf-8")
+            (out_script / "plan_review_form.md").write_text(
+                pf.replace("vị trí: 2 | số từ: 30 | ghi chú: ", "vị trí: 2 | số từ: 60 | ghi chú: nhấn mạnh"),
+                encoding="utf-8",
+            )
+            with mock.patch("tools.story_pipeline.run_pipeline._remove_stale_artifacts",
+                            side_effect=KeyboardInterrupt("crash before script delete")):
+                with self.assertRaises(KeyboardInterrupt):
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, out_script, resume=True)
+
+            m_s = json.loads((out_script / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m_s["pending_invalidation"]["stage"], "script_v1")
+            self.assertTrue((out_script / "script_v1.json").is_file())
+
+            c_s = ScriptedLLMClient(FakeModel())
+            rec_s = run(c_s, scope, profile, out_script, resume=True)
+            called_s = [c["stage"] for c in c_s.calls]
+            self.assertNotIn("brief", called_s)
+            self.assertNotIn("brief_check", called_s)
+            self.assertNotIn("plan", called_s)
+            self.assertEqual(called_s[0], "script")
+            self.assertIn("critic", called_s)
+            self.assertNotIn("pending_invalidation", rec_s)
+            self.assertEqual(rec_s["approval_state"]["status"], "INVALIDATED")
+
+            # 3. Critic invalidation (Script edit): crash BEFORE deleting critic_v1.json -> 0 calls for brief/plan/script.
+            out_critic = root / "crash_critic_inv"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out_critic, stop_after="critic")
+            run_pipeline.write_json(out_critic / "gate_review_result.json", {
+                "status": "SCORED", "reviewer_kind": "human", "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out_critic / "script_final.md"),
+            })
+            edited = json.loads((out_critic / "script_v1.json").read_text(encoding="utf-8"))
+            edited["sections"][0]["text"] = "Trời mưa nặng hạt, Amane thấy Mahiru ngồi một mình."
+            run_pipeline.write_json(out_critic / "script_v1.json", edited)
+            with mock.patch("tools.story_pipeline.run_pipeline._remove_stale_artifacts",
+                            side_effect=KeyboardInterrupt("crash before critic delete")):
+                with self.assertRaises(KeyboardInterrupt):
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, out_critic, resume=True, stop_after="critic")
+
+            m_c = json.loads((out_critic / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m_c["pending_invalidation"]["stage"], "critic_v1")
+            self.assertTrue((out_critic / "critic_v1.json").is_file())
+
+            c_c = ScriptedLLMClient(FakeModel())
+            rec_c = run(c_c, scope, profile, out_critic, resume=True, stop_after="critic")
+            self.assertEqual([c["stage"] for c in c_c.calls], ["critic", "source_check"])
+            self.assertNotIn("pending_invalidation", rec_c)
+            self.assertEqual(rec_c["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(rec_c["status"], "NEEDS_REVIEW")
 
 
 if __name__ == "__main__":

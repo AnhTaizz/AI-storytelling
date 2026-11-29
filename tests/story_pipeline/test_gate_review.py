@@ -230,6 +230,37 @@ class CommandLineTests(unittest.TestCase):
                 gr.main(["summary", str(season)])
             self.assertEqual(gr.score_forms([season])[-1]["status"], "MISSING")
 
+    def test_score_marks_review_stale_when_script_changes_after_form_generation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = make_run(Path(directory), "ep1")
+            script_path = run / "script_final.md"
+            script_path.write_text("<!-- final v1 -->\n\nNội dung bản 1.\n", encoding="utf-8")
+            form = gr.write_forms([run])[0]
+            form.write_text(fill(form.read_text(encoding="utf-8"), decisions={1: "không"}), encoding="utf-8")
+            fresh = gr.score_forms([run])[0]
+            self.assertEqual((fresh["status"], fresh["official_verdict"]), ("SCORED", "PASS"))
+            # Modifying script_final.md invalidates the earlier approval on rescoring.
+            script_path.write_text("<!-- final v2 -->\n\nNội dung đã thay đổi.\n", encoding="utf-8")
+            stale = gr.score_forms([run])[0]
+            self.assertEqual((stale["status"], stale["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
+            self.assertIn("changed", stale["stale_reason"])
+            # Deleting script_final.md after form generation also marks the review STALE.
+            script_path.unlink()
+            missing = gr.score_forms([run])[0]
+            self.assertEqual((missing["status"], missing["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
+            self.assertIn("missing", missing["stale_reason"])
+
+            # A legacy form lacking <!-- script_sha256: ... --> must NOT silently adopt current script_final.md hash.
+            legacy_run = make_run(Path(directory), "ep2")
+            legacy_script = legacy_run / "script_final.md"
+            legacy_script.write_text("<!-- final v1 -->\n\nNội dung legacy.\n", encoding="utf-8")
+            legacy_form = gr.write_forms([legacy_run])[0]
+            stripped = "\n".join(line for line in legacy_form.read_text(encoding="utf-8").splitlines()
+                                 if "script_sha256:" not in line) + "\n"
+            legacy_form.write_text(fill(stripped, decisions={1: "không"}), encoding="utf-8")
+            legacy_result = gr.score_forms([legacy_run])[0]
+            self.assertNotIn("script_sha256", legacy_result)
+
 
 if __name__ == "__main__":
     unittest.main()
