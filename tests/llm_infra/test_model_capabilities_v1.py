@@ -7,7 +7,8 @@ import yaml
 from tools.llm_infra import cloudflare_free_models_v1, gemini_free_models_v1, groq_free_models_v1
 from tools.llm_infra.model_capabilities_v1 import (
     CAPABILITIES, ESTIMATION_METHOD, UNKNOWN_CONTEXT_TOKENS, ModelCapability,
-    check_context_admission, load_capability_overrides, model_capability, reconcile_capabilities,
+    check_context_admission, effective_capabilities, load_capability_overrides,
+    model_capability, reconcile_capabilities,
 )
 from tools.llm_infra.openrouter_free_models_v1 import DEFAULT_MODEL_CHAIN
 
@@ -36,11 +37,28 @@ class CapabilityTests(unittest.TestCase):
         self.assertIsNotNone(gemma)
         self.assertEqual(gemma.context_tokens, 262144)
         self.assertEqual(gemma.verification_status, "verified")
+        self.assertEqual(gemma.provenance, "verified_catalog")
         self.assertEqual(gemma.field_status["context_tokens"], "verified")
         self.assertEqual(gemma.field_status["max_output_tokens"], "unknown")
 
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "overrides.yaml"
+            # Owner override files cannot claim independent repository verification ("verified").
+            path.write_text(yaml.safe_dump({
+                "version": 1,
+                "capabilities": [{
+                    "provider": "gemini",
+                    "model": "gemini-3.8-flash",
+                    "context_tokens": 131072,
+                    "source": "https://example.invalid/gemini-docs",
+                    "verified_on": "2026-11-29",
+                    "verification_status": "verified",
+                }],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid capability overrides"):
+                load_capability_overrides(path)
+
+            # Valid owner-configured override distinguishes provenance from repository-verified facts.
             path.write_text(yaml.safe_dump({
                 "version": 1,
                 "capabilities": [{
@@ -51,20 +69,26 @@ class CapabilityTests(unittest.TestCase):
                     "max_output_tokens": 8192,
                     "source": "https://example.invalid/gemini-docs",
                     "verified_on": "2026-11-29",
-                    "verification_status": "verified",
                 }],
             }), encoding="utf-8")
             overrides = load_capability_overrides(path)
-            merged = reconcile_capabilities(CAPABILITIES, overrides)
+            merged = effective_capabilities(overrides)
             cap = model_capability("gemini", "gemini-3.8-flash", merged)
             self.assertEqual((cap.context_tokens, cap.max_input_tokens, cap.max_output_tokens), (131072, 120000, 8192))
-            self.assertEqual(cap.verification_status, "verified")
+            self.assertEqual(cap.verification_status, "owner_configured")
+            self.assertEqual(cap.provenance, "owner_override")
+            self.assertEqual(cap.field_status["context_tokens"], "owner_configured")
+            self.assertEqual(cap.field_status["max_request_tokens"], "unknown")
+            # Verified catalog facts survive custom capability registry construction!
+            gemma_after = model_capability("openrouter", "google/gemma-4-31b-it:free", merged)
+            self.assertEqual((gemma_after.context_tokens, gemma_after.provenance, gemma_after.verification_status),
+                             (262144, "verified_catalog", "verified"))
 
             # Conflicting verified limits across registries must fail closed.
             conflicting = {
                 ("gemini", "gemini-3.8-flash"): ModelCapability(
                     65536, None, "native", None, "https://example.invalid/other", "2026-11-29",
-                    verification_status="verified",
+                    verification_status="owner_configured", provenance="owner_override",
                 ),
             }
             with self.assertRaisesRegex(ValueError, "Conflicting capability"):
@@ -73,9 +97,9 @@ class CapabilityTests(unittest.TestCase):
             # Paid OpenRouter model remains ineligible even if present in an override dict.
             paid = {("openrouter", "paid/model"): ModelCapability(
                 131072, None, "native", None, "https://example.invalid/paid", "2026-11-29",
-                verification_status="verified",
+                verification_status="owner_configured", provenance="owner_override",
             )}
-            self.assertIsNone(model_capability("openrouter", "paid/model", reconcile_capabilities(CAPABILITIES, paid)))
+            self.assertIsNone(model_capability("openrouter", "paid/model", effective_capabilities(paid)))
 
             # Bad override schema fails closed.
             path.write_text(yaml.safe_dump({"version": 2, "capabilities": []}), encoding="utf-8")

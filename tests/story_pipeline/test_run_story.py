@@ -437,6 +437,20 @@ class CliTests(unittest.TestCase):
         self.assertFalse(resumed["episodes"][0]["skipped_as_completed"])
         self.assertEqual([c["stage"] for c in client.calls][0], "script")
 
+    def test_run_story_rejects_invalid_capability_overrides_before_dispatch(self):
+        from unittest.mock import patch
+
+        self.season_dir.mkdir(parents=True, exist_ok=True)
+        bad_caps = self.season_dir / "bad_caps.yaml"
+        bad_caps.write_text("version: 99\ncapabilities: []\n", encoding="utf-8")
+        with patch("tools.story_pipeline.run_pipeline.make_client") as make_client:
+            code = run_story.main([
+                "--chapters", "1-1", "--season-dir", str(self.season_dir),
+                "--provider", "auto", "--capability-overrides", str(bad_caps),
+            ])
+        self.assertEqual(code, 2)
+        make_client.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

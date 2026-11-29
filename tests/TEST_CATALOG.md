@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 150 — test functions: 1542
+Suites: 13 — test files: 150 — test functions: 1544
 
 ## canonical_story
 
@@ -2029,7 +2029,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `ReviewSummaryTests.test_forms_are_parsed_and_owner_and_agent_kept_apart`
 - `ReviewSummaryTests.test_quoted_errors_are_read_from_the_form`
 
-### test_run_story (16)
+### test_run_story (17)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
 
 - `PlanTests.test_episodes_cover_the_range_in_order`
@@ -2048,9 +2048,10 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_rout
 - `CliTests.test_locked_season_refuses_new_providers_and_keeps_legacy_gemini`
 - `CliTests.test_bad_episode_plan_is_rejected_before_any_call`
 - `CliTests.test_rerun_resumes_completed_episode_when_brief_or_plan_review_is_pending`
+- `CliTests.test_run_story_rejects_invalid_capability_overrides_before_dispatch`
 
-### test_story_pipeline_v0 (72)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
+### test_story_pipeline_v0 (73)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
 
 - `test_profile`
 - `SourceTests.test_parse_range`
@@ -2124,6 +2125,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, 
 - `RuntimeIntegrityAndRecoveryTests.test_crash_recovery_preserves_running_manifest_durable_calls_and_flags_incomplete_accounting`
 - `RuntimeIntegrityAndRecoveryTests.test_strict_reapproval_binding_requires_script_deps_form_and_human_review`
 - `RuntimeIntegrityAndRecoveryTests.test_interrupted_invalidation_recovers_idempotently_across_stages_and_repeated_crashes`
+- `RuntimeIntegrityAndRecoveryTests.test_cli_capability_overrides_wiring_resume_drift_locked_and_physical_attempts`
 
 ## story_retrieval
 

@@ -46,10 +46,11 @@ class _DispatchLimit(BaseException):
 
 
 class ProviderFailure(RuntimeError):
-    def __init__(self, code, resume_after=None, *, metadata=None):
+    def __init__(self, code, resume_after=None, *, metadata=None, attempts=None):
         self.code = code
         self.resume_after = resume_after
         self.metadata = metadata
+        self.attempts = attempts if type(attempts) is int and attempts >= 0 else None
         suffix = f". Quota resumes at {_utc_iso(resume_after)}" if resume_after is not None else ""
         super().__init__(code + suffix)
 
@@ -143,7 +144,8 @@ def _failure_diagnostics(error):
 
 
 class ProviderAdapter:
-    def __init__(self, provider, router, models, check_models, *, temperature=0.4, clock=time.time, secrets=()):
+    def __init__(self, provider, router, models, check_models, *, temperature=0.4, clock=time.time,
+                 secrets=(), capabilities=None):
         self.provider = provider
         self.router = router
         self.models = tuple(models)
@@ -152,6 +154,7 @@ class ProviderAdapter:
         self.temperature = temperature
         self.clock = clock
         self._secrets = secrets
+        self.capabilities = capabilities
 
     def allows(self, model):
         if any(secret in model for secret in self._secrets):
@@ -187,7 +190,10 @@ class ProviderAdapter:
     def complete(self, *, system, user, request_id, model=None, max_output_tokens=DEFAULT_OUTPUT_TOKENS,
                  capabilities=None):
         model = self.models[0] if model is None else model
-        capability = model_capability(self.provider, model, CAPABILITIES if capabilities is None else capabilities)
+        effective = capabilities if capabilities is not None else (
+            self.capabilities if self.capabilities is not None else CAPABILITIES
+        )
+        capability = model_capability(self.provider, model, effective)
         if capability is None or not self.allows(model):
             raise ProviderFailure("MODEL_NOT_FREE_TIER")
         extra = JSON_PROMPT if capability.json_mode == "prompt" else ""
@@ -218,7 +224,7 @@ class ProviderAdapter:
             if diagnostics := _failure_diagnostics(error.__cause__):
                 metadata["provider_diagnostics"] = diagnostics
             raise ProviderFailure(code, getattr(error, "resume_after", None),
-                                  metadata=metadata) from None
+                                  metadata=metadata, attempts=getattr(error, "attempts", None)) from None
         except _DispatchLimit:
             raise ProviderFailure("DISPATCH_LIMIT") from None
         finally:
@@ -226,7 +232,7 @@ class ProviderAdapter:
 
 
 def build_adapter(provider, settings, store, *, model=None, temperature=0.4, clock=time.time,
-                  client_factory=None, strict=False, secrets=None):
+                  client_factory=None, strict=False, secrets=None, capabilities=None):
     """Use the provider's existing settings loader logic and router over the shared store."""
     secrets = configured_secrets(settings) if secrets is None else secrets
     if provider == "gemini":
@@ -249,7 +255,7 @@ def build_adapter(provider, settings, store, *, model=None, temperature=0.4, clo
         else:
             router = CloudflareRouter(config, store, _observe(client_factory or CloudflareClient), clock=clock)
     adapter = ProviderAdapter(provider, router, models, check_models, temperature=temperature, clock=clock,
-                              secrets=secrets)
+                              secrets=secrets, capabilities=capabilities)
     if strict and (not models or not all(adapter.allows(item) for item in models)):
         raise GeminiConfigError("MODEL_NOT_FREE_TIER: use a model on the provider's free list")
     return adapter

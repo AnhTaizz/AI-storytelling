@@ -2704,6 +2704,143 @@ class RuntimeIntegrityAndRecoveryTests(unittest.TestCase):
             self.assertEqual(rec_c["approval_state"]["status"], "INVALIDATED")
             self.assertEqual(rec_c["status"], "NEEDS_REVIEW")
 
+    def test_cli_capability_overrides_wiring_resume_drift_locked_and_physical_attempts(self):
+        import yaml
+        from tools.llm_infra.model_capabilities_v1 import model_capability
+        from tools.llm_infra.pipeline_clients import ProviderFailure
+        from tools.llm_infra.routing_policy import RoutingPolicy, Tier
+        from tools.llm_infra.unified_router import UnifiedLLMClient
+        from tools.story_pipeline.llm import CallLog, run_json_stage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env_path = root / ".env"
+            env_path.write_text(
+                "GEMINI_API_KEY_1=test-fake-gemini-key-0001\n"
+                "GEMINI_KEY_BILLING_TIER_1=free\n"
+                "GEMINI_PROJECT_LABEL_1=test-proj\n"
+                f"LLM_QUOTA_STATE_PATH={root / 'quota.sqlite3'}\n"
+                f"LLM_TELEMETRY_PATH={root / 'telemetry.sqlite3'}\n",
+                encoding="utf-8",
+            )
+            overrides_path = root / "caps.yaml"
+            overrides_path.write_text(yaml.safe_dump({
+                "version": 1,
+                "capabilities": [{
+                    "provider": "gemini",
+                    "model": "gemini-3.8-flash",
+                    "context_tokens": 131072,
+                    "max_input_tokens": 120000,
+                    "max_output_tokens": 8192,
+                    "source": "https://example.invalid/gemini",
+                    "verified_on": "2026-11-29",
+                }],
+            }), encoding="utf-8")
+
+            # 1. CLI --capability-overrides reaches UnifiedLLMClient and ProviderAdapter via make_client().
+            args = run_pipeline.build_parser().parse_args([
+                "--chapters", "1", "--provider", "auto",
+                "--capability-overrides", str(overrides_path),
+                "--dotenv", str(env_path),
+            ])
+            run_pipeline.prepare_routing(args)
+            client = run_pipeline.make_client(args)
+            self.assertIsInstance(client, UnifiedLLMClient)
+            gem_cap = model_capability("gemini", "gemini-3.8-flash", client.capabilities)
+            self.assertEqual((gem_cap.context_tokens, gem_cap.provenance), (131072, "owner_override"))
+            self.assertEqual(client.adapters["gemini"].capabilities, client.capabilities)
+            # Verified catalog entry survives custom override registry!
+            gemma_cap = model_capability("openrouter", "google/gemma-4-31b-it:free", client.capabilities)
+            self.assertEqual((gemma_cap.context_tokens, gemma_cap.provenance), (262144, "verified_catalog"))
+
+            # Synthetic large-context request (> 16,384 tokens) admitted through real make_client() path without truncation.
+            evidence = "EVIDENCE_START_" + ("x" * (20_000 * 3)) + "_EVIDENCE_END"
+            seen_users = []
+
+            def fake_generate(system_instruction, user_content, model, generation_config, request_id):
+                seen_users.append(user_content)
+                return {
+                    "raw_content": '{"ok":true}', "model_requested": model,
+                    "usage_metadata": {"prompt_token_count": 20010, "candidates_token_count": 50},
+                    "latency_seconds": 0.1,
+                    "transport_attempts": [{"attempt": 1, "outcome": "SERVER_FAILURE"},
+                                           {"attempt": 2, "outcome": "SUCCESS"}],
+                }
+
+            client.adapters["gemini"].router.generate = fake_generate
+            client.adapters["gemini"].availability = lambda *a, **kw: (None, None)
+            record = client.complete(system="sys", user=evidence, request_id="script:ep1:attempt1")
+            self.assertEqual(seen_users, [evidence])
+            self.assertEqual(len(record["transport_attempts"]), 2)
+
+            # 2. Legacy --provider gemini rejects --capability-overrides explicitly; locked runs reject it too.
+            bad_legacy = run_pipeline.build_parser().parse_args([
+                "--chapters", "1", "--provider", "gemini", "--capability-overrides", str(overrides_path),
+            ])
+            with self.assertRaisesRegex(ValueError, "Unified Router"):
+                run_pipeline.prepare_routing(bad_legacy)
+
+            locked_dir = root / "locked_run"
+            locked_dir.mkdir()
+            (locked_dir / "gate_lock.json").write_text("{}", encoding="utf-8")
+            bad_locked = run_pipeline.build_parser().parse_args([
+                "--chapters", "1", "--provider", "auto", "--capability-overrides", str(overrides_path),
+            ])
+            with self.assertRaisesRegex(ValueError, "Locked story runs"):
+                run_pipeline.prepare_routing(bad_locked, locked_dir)
+
+            # 3. Resume rejects capability override SHA-256 drift safely.
+            saved_manifest = {"invocation": run_pipeline.invocation_of(args)}
+            self.assertEqual(saved_manifest["invocation"]["capability_overrides_sha256"], args.capability_overrides_sha256)
+            overrides_path.write_text(yaml.safe_dump({
+                "version": 1,
+                "capabilities": [{
+                    "provider": "gemini",
+                    "model": "gemini-3.8-flash",
+                    "context_tokens": 65536,
+                    "source": "https://example.invalid/gemini",
+                    "verified_on": "2026-11-29",
+                }],
+            }), encoding="utf-8")
+            drift_args = run_pipeline.build_parser().parse_args([
+                "--chapters", "1", "--provider", "auto", "--capability-overrides", str(overrides_path),
+            ])
+            with self.assertRaisesRegex(ValueError, "capability overrides SHA-256"):
+                run_pipeline.prepare_routing(drift_args, recorded=saved_manifest)
+
+            # 4. Physical attempt accounting preserves transport_attempts + fallback attempts (Task C).
+            adapter1 = mock.Mock()
+            adapter1.models = ("gemini-3.8-flash", "gemini-3.6-flash")
+            adapter1.allows.return_value = True
+            adapter1.availability.return_value = (None, None)
+
+            def multi_retry_complete(**kwargs):
+                if kwargs["model"] == "gemini-3.8-flash":
+                    raise ProviderFailure("SERVER_FAILURE", attempts=3)
+                return {
+                    "raw_content": '{"ok": true}', "provider": "gemini", "model_requested": "gemini-3.6-flash",
+                    "usage_metadata": {"prompt_token_count": 10, "candidates_token_count": 5},
+                    "transport_attempts": [{"attempt": 1, "outcome": "SERVER_FAILURE"},
+                                           {"attempt": 2, "outcome": "SUCCESS"}],
+                }
+
+            adapter1.complete.side_effect = multi_retry_complete
+            tier = Tier(("gemini:*",), cross_provider_fallback=False, max_output_tokens=4096)
+            router_client = UnifiedLLMClient(RoutingPolicy({"default": "t"}, {"t": tier}, "f" * 64),
+                                             {"gemini": adapter1})
+            call_log = CallLog(include_provider=True)
+            run_json_stage(
+                router_client, stage="plan", system="s", user="u",
+                schema={"type": "object", "required": ["ok"]}, log=call_log,
+            )
+            self.assertEqual(len(call_log.entries), 1)
+            self.assertEqual(call_log.entries[0]["transport_attempts"], 2)
+            self.assertEqual(call_log.entries[0]["fallback_from"], [
+                {"provider": "gemini", "model": "gemini-3.8-flash", "code": "SERVER_FAILURE", "attempts": 3}
+            ])
+            # 3 failed physical attempts on primary + 2 physical attempts on fallback = 5 exact physical attempts!
+            self.assertEqual(run_pipeline._provider_attempts(call_log.entries[0]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()

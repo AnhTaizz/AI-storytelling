@@ -1,5 +1,6 @@
 """Offline capability snapshot, conflict reconciliation, and context admission."""
 from dataclasses import dataclass
+import hashlib
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -16,7 +17,8 @@ from tools.llm_infra.token_estimate import estimate_input_tokens
 # Conservative fail-closed guard when a model's total context window is unknown.
 UNKNOWN_CONTEXT_TOKENS = 16_384
 ESTIMATION_METHOD = "utf8_bytes_div_3_ceil"
-VERIFICATION_STATUSES = ("verified", "partial", "unknown")
+VERIFICATION_STATUSES = ("verified", "owner_configured", "partial", "unknown")
+PROVENANCE_TYPES = ("repository_snapshot", "verified_catalog", "owner_override")
 _LIMIT_FIELDS = ("context_tokens", "max_input_tokens", "max_output_tokens", "max_request_tokens")
 _BENCH_REGISTRY_PATH = Path(__file__).resolve().parents[1] / "model_bench" / "model_registry_v1.yaml"
 
@@ -43,7 +45,7 @@ _OVERRIDE_SCHEMA = {
                     "reasoning": {"type": ["boolean", "null"]},
                     "source": {"type": "string", "minLength": 1},
                     "verified_on": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"},
-                    "verification_status": {"enum": list(VERIFICATION_STATUSES)},
+                    "verification_status": {"enum": ["owner_configured", "unknown"]},
                 },
             },
         },
@@ -62,10 +64,13 @@ class ModelCapability:
     max_input_tokens: int | None = None
     max_output_tokens: int | None = None
     verification_status: str = "unknown"
+    provenance: str = "repository_snapshot"
 
     def __post_init__(self):
         if self.verification_status not in VERIFICATION_STATUSES:
             raise ValueError(f"Invalid verification_status: {self.verification_status!r}")
+        if self.provenance not in PROVENANCE_TYPES:
+            raise ValueError(f"Invalid provenance: {self.provenance!r}")
 
     @property
     def capacity(self) -> int:
@@ -74,8 +79,9 @@ class ModelCapability:
 
     @property
     def field_status(self) -> dict[str, str]:
+        populated = "owner_configured" if self.provenance == "owner_override" else "verified"
         return {
-            field: ("verified" if getattr(self, field) is not None else "unknown")
+            field: (populated if getattr(self, field) is not None else "unknown")
             for field in _LIMIT_FIELDS
         }
 
@@ -216,6 +222,7 @@ def _load_bench_catalog_capabilities(path: Path = _BENCH_REGISTRY_PATH) -> dict[
                 source=str(catalog.get("source_url") or openrouter.SOURCE_URL),
                 verified_on=str(catalog.get("verified_on") or openrouter.VERIFIED_ON),
                 verification_status="verified" if (type(ctx) is int and ctx >= 1) else "unknown",
+                provenance="verified_catalog",
             )
     return out
 
@@ -251,16 +258,18 @@ def reconcile_capabilities(
                 max_output_tokens=(incoming.max_output_tokens if incoming.max_output_tokens is not None
                                    else existing.max_output_tokens),
                 verification_status=incoming.verification_status,
+                provenance=incoming.provenance,
             )
         else:
             merged[key] = incoming
     return merged
 
 
-def load_capability_overrides(path: Path | str) -> dict[tuple[str, str], ModelCapability]:
-    """Load owner-configured capability overrides from a versioned YAML/JSON file."""
+def load_capability_overrides_with_sha256(path: Path | str) -> tuple[dict[tuple[str, str], ModelCapability], str]:
+    """Load owner-configured capability overrides and return (overrides, raw_file_sha256)."""
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        raw_bytes = Path(path).read_bytes()
+        data = yaml.safe_load(raw_bytes)
     except (OSError, UnicodeError, yaml.YAMLError) as error:
         raise ValueError(f"Cannot read capability overrides ({type(error).__name__})") from None
     if not Draft202012Validator(_OVERRIDE_SCHEMA).is_valid(data):
@@ -275,7 +284,7 @@ def load_capability_overrides(path: Path | str) -> dict[tuple[str, str], ModelCa
         max_out = item.get("max_output_tokens")
         max_req = item.get("max_request_tokens")
         status = item.get("verification_status") or (
-            "verified" if any(v is not None for v in (ctx, max_in, max_out, max_req)) else "unknown"
+            "owner_configured" if any(v is not None for v in (ctx, max_in, max_out, max_req)) else "unknown"
         )
         out[key] = ModelCapability(
             context_tokens=ctx,
@@ -287,8 +296,15 @@ def load_capability_overrides(path: Path | str) -> dict[tuple[str, str], ModelCa
             max_input_tokens=max_in,
             max_output_tokens=max_out,
             verification_status=status,
+            provenance="owner_override",
         )
-    return out
+    return out, hashlib.sha256(raw_bytes).hexdigest()
+
+
+def load_capability_overrides(path: Path | str) -> dict[tuple[str, str], ModelCapability]:
+    """Load owner-configured capability overrides from a versioned YAML/JSON file."""
+    overrides, _ = load_capability_overrides_with_sha256(path)
+    return overrides
 
 
 OPENROUTER_FREE_VARIANT = _snapshot(openrouter, "native")
@@ -303,13 +319,23 @@ CAPABILITIES = {
 VERIFIED_CATALOG_CAPABILITIES = _load_bench_catalog_capabilities()
 
 
+def effective_capabilities(
+    overrides: Mapping[tuple[str, str], ModelCapability] | None = None,
+) -> dict[tuple[str, str], ModelCapability]:
+    """Build the effective capability registry from snapshots, verified catalog facts, and overrides."""
+    base = reconcile_capabilities(CAPABILITIES, VERIFIED_CATALOG_CAPABILITIES)
+    if not overrides:
+        return base
+    return reconcile_capabilities(base, overrides)
+
+
 def model_capability(provider, model, capabilities=CAPABILITIES):
     if provider == "openrouter":
         if not openrouter.is_free_model(model):
             return None
         if (provider, model) in capabilities:
             return capabilities[(provider, model)]
-        if capabilities is CAPABILITIES and (provider, model) in VERIFIED_CATALOG_CAPABILITIES:
+        if (provider, model) in VERIFIED_CATALOG_CAPABILITIES:
             return VERIFIED_CATALOG_CAPABILITIES[(provider, model)]
         return OPENROUTER_FREE_VARIANT
     return capabilities.get((provider, model))

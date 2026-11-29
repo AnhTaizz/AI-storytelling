@@ -299,6 +299,7 @@ def run_json_stage(
             provider = record.get("provider")
             if provider == "Google Gemini API":
                 provider = "gemini"
+            transport_attempts = record.get("transport_attempts")
             log.add({
                 **({"provider": provider} if log.include_provider and provider else {}),
                 "stage": stage,
@@ -308,6 +309,8 @@ def run_json_stage(
                 "model": record.get("model_requested"),
                 "fallback_from": record.get("fallback_from") or [],
                 "attempt_failures": record.get("attempt_failures") or [],
+                **({"transport_attempts": len(transport_attempts)}
+                   if log.include_provider and isinstance(transport_attempts, list) and transport_attempts else {}),
                 "seconds": round(time.time() - started, 3),
                 "usage": record.get("usage_metadata"),
                 "finish_reasons": (record.get("provider_response_metadata") or {}).get("finish_reasons") or [],

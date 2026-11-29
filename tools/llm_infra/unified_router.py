@@ -162,7 +162,10 @@ class UnifiedLLMClient(_TelemetryClient):
                     )
                     if not has_authorized_next and not fallback:
                         raise
-                    fallback.append({"provider": provider, "model": model, "code": reason})
+                    fb_entry = {"provider": provider, "model": model, "code": reason}
+                    if type(getattr(error, "attempts", None)) is int and error.attempts >= 1:
+                        fb_entry["attempts"] = error.attempts
+                    fallback.append(fb_entry)
                 else:
                     self._record(request_id, stage, provider=provider, model=model, outcome="SUCCESS",
                                  record=record, estimated=estimated, skips=skips)

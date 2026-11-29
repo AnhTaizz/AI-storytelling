@@ -638,16 +638,18 @@ def _nonneg_int(value: Any) -> int:
 
 def _provider_attempts(entry: Dict[str, Any]) -> int:
     """Physical provider attempts represented by one logged logical response."""
+    transport = _nonneg_int(entry.get("transport_attempts"))
     attempt_failures = entry.get("attempt_failures")
+    fallback_from = entry.get("fallback_from")
+    fallback_attempts = (
+        sum((_nonneg_int(item.get("attempts")) or 1) for item in fallback_from if isinstance(item, dict))
+        if isinstance(fallback_from, list) and fallback_from else 0
+    )
+    if transport >= 1:
+        return transport + fallback_attempts
     if isinstance(attempt_failures, list) and attempt_failures:
-        failed = len(attempt_failures)
-    else:
-        fallback_from = entry.get("fallback_from")
-        if isinstance(fallback_from, list) and fallback_from:
-            failed = sum((_nonneg_int(item.get("attempts")) or 1) for item in fallback_from if isinstance(item, dict))
-        else:
-            failed = 0
-    return 1 + failed
+        return 1 + len(attempt_failures)
+    return 1 + fallback_attempts
 
 
 def _cached_tokens(usage: Dict[str, Any], provider: Optional[str]) -> int:
@@ -2079,6 +2081,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="free LLM provider (default: LLM_PROVIDER or gemini)")
     parser.add_argument("--routing-policy", dest="routing_policy_path", default=None, metavar="PATH",
                         help=f"routing policy for auto (default: {DEFAULT_POLICY.name})")
+    parser.add_argument("--capability-overrides", dest="capability_overrides_path", default=None, metavar="PATH",
+                        help="optional YAML/JSON model capability overrides for Unified Router (auto/groq/openrouter/cloudflare)")
     parser.add_argument("--temperature", type=float, default=0.4)
     parser.add_argument("--dotenv", default=str(REPO / ".env"))
     parser.add_argument("--facts", default=None, help="optional story_facts/v0 JSON from upstream extraction")
@@ -2103,7 +2107,10 @@ def episode_scope(manifest_path: Path | str, start: int, end: int, source_root: 
     return load_scope(manifest_path, (start, end), source_root), []
 
 
-ROUTING_OPTIONS = ("provider", "routing_policy_path", "routing_policy_sha256")
+ROUTING_OPTIONS = (
+    "provider", "routing_policy_path", "routing_policy_sha256",
+    "capability_overrides_path", "capability_overrides_sha256",
+)
 
 
 def routing_locked(directory: Optional[Path]) -> bool:
@@ -2116,11 +2123,17 @@ def check_routing_identity(args: argparse.Namespace, saved: Dict[str, Any]) -> N
         raise ValueError("Cannot resume with a different LLM provider")
     if args.routing_policy_sha256 != saved.get("routing_policy_sha256"):
         raise ValueError("Cannot resume with a different routing policy SHA-256")
+    if getattr(args, "capability_overrides_sha256", None) != saved.get("capability_overrides_sha256"):
+        raise ValueError("Cannot resume with a different capability overrides SHA-256")
 
 
 def prepare_routing(args: argparse.Namespace, directory: Optional[Path] = None,
                     recorded: Optional[Dict[str, Any]] = None) -> None:
     """Resolve CLI/environment defaults and check the saved routing identity before any calls."""
+    from tools.llm_infra.model_capabilities_v1 import (
+        effective_capabilities, load_capability_overrides_with_sha256,
+    )
+
     saved = (recorded.get("invocation") or {}) if recorded is not None else {}
     provider = getattr(args, "provider", None) or os.environ.get("LLM_PROVIDER")
     args.provider = provider or saved.get("provider") or "gemini"
@@ -2142,6 +2155,24 @@ def prepare_routing(args: argparse.Namespace, directory: Optional[Path] = None,
         args.routing_policy_sha256 = args.routing_policy.sha256
     else:
         args.routing_policy_path = None
+    cap_path = getattr(args, "capability_overrides_path", None) or saved.get("capability_overrides_path")
+    args.capabilities = None
+    args.capability_overrides_sha256 = None
+    if cap_path:
+        if args.locked:
+            raise ValueError("Locked story runs do not support --capability-overrides")
+        if args.provider == "gemini":
+            raise ValueError(
+                "--capability-overrides is supported only by the Unified Router "
+                "(--provider auto, groq, openrouter, or cloudflare); "
+                "use --provider auto with configs/llm_routing/policy_v1.yaml to route Gemini through Unified Router"
+            )
+        args.capability_overrides_path = str(Path(cap_path).resolve())
+        overrides, cap_sha = load_capability_overrides_with_sha256(args.capability_overrides_path)
+        args.capabilities = effective_capabilities(overrides)
+        args.capability_overrides_sha256 = cap_sha
+    else:
+        args.capability_overrides_path = None
     if recorded is not None:
         check_routing_identity(args, saved)
 
@@ -2149,6 +2180,7 @@ def prepare_routing(args: argparse.Namespace, directory: Optional[Path] = None,
 def make_client(args: argparse.Namespace) -> Optional[LLMClient]:
     """Build the legacy Gemini path or a provider client governed by the free-only routers."""
     from tools.llm_infra.gemini_config import merged_settings, state_path
+    from tools.llm_infra.model_capabilities_v1 import effective_capabilities
     from tools.llm_infra.pipeline_clients import build_adapter, configured_secrets
     from tools.llm_infra.quota_state import QuotaStateStore
     from tools.llm_infra.telemetry import DEFAULT_TELEMETRY, Telemetry
@@ -2173,15 +2205,17 @@ def make_client(args: argparse.Namespace) -> Optional[LLMClient]:
         store = QuotaStateStore(path)
         auto = args.provider == "auto"
         policy = args.routing_policy if auto else RoutingPolicy.single_provider(args.provider)
+        capabilities = args.capabilities if getattr(args, "capabilities", None) is not None else effective_capabilities()
         adapters = {}
         for provider in PROVIDERS if auto else (args.provider,):
             try:
                 adapters[provider] = build_adapter(provider, settings, store, model=args.model,
-                                                   temperature=args.temperature, strict=not auto, secrets=secrets)
+                                                   temperature=args.temperature, strict=not auto,
+                                                   secrets=secrets, capabilities=capabilities)
             except GeminiConfigError:
                 if not auto:
                     raise
-        return UnifiedLLMClient(policy, adapters, telemetry=telemetry, provider=args.provider)
+        return UnifiedLLMClient(policy, adapters, capabilities=capabilities, telemetry=telemetry, provider=args.provider)
     except (GeminiConfigError, ValueError) as exc:
         message = str(exc)
         for secret in secrets:

@@ -36,3 +36,31 @@ Thu hồi khóa đó ngay ở [trang API keys](https://aistudio.google.com/apike
 - Cloudflare Workers AI: https://dash.cloudflare.com (gói Free; token chỉ cấp quyền Workers AI cho đúng account)
 
 Có thể tạo tài khoản trước nếu muốn, nhưng chưa cần điền khóa của các nhà cung cấp này vào `.env`.
+
+## Cấu hình giới hạn context / output cho Unified Router (`--capability-overrides`)
+
+Mặc định, các model chưa có giới hạn context được xác minh trong kho mã áp dụng ngưỡng bảo thủ `16,384` token. Khi Owner đã xác minh giới hạn cho một model free-tier cụ thể, tạo file YAML (ví dụ `.local/capability_overrides.yaml`) và truyền vào `run_pipeline` hoặc `run_story` qua `--capability-overrides`:
+
+```yaml
+version: 1
+capabilities:
+  - provider: gemini
+    model: gemini-3.8-flash
+    context_tokens: 131072
+    max_input_tokens: 120000
+    max_output_tokens: 8192
+    source: https://ai.google.dev/gemini-api/docs/models
+    verified_on: "2026-11-29"
+    verification_status: owner_configured
+```
+
+Cách chạy với Gemini qua Unified Router (`configs/llm_routing/policy_v1.yaml` giữ nguyên `quality_critical` chỉ dùng `gemini:*` và `cross_provider_fallback: false`):
+
+```bash
+python -m tools.story_pipeline.run_pipeline --chapters 1 --provider auto --capability-overrides .local/capability_overrides.yaml
+python -m tools.story_pipeline.run_story --chapters 1-4 --provider auto --capability-overrides .local/capability_overrides.yaml
+```
+
+Lưu ý:
+- `--capability-overrides` chỉ hỗ trợ Unified Router (`--provider auto`, `groq`, `openrouter`, `cloudflare`), không áp dụng cho legacy `--provider gemini` hoặc locked M9 runs.
+- Override không bao giờ mở khóa model trả phí và bị khóa SHA-256 trên `--resume` để tránh thay đổi cấu hình âm thầm.
