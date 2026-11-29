@@ -7,6 +7,7 @@ from tools.llm_infra.model_capabilities_v1 import CAPABILITIES, check_context_ad
 from tools.llm_infra.pipeline_clients import (
     JSON_PROMPT, ProviderAdapter, ProviderFailure, normalized_record, transport_budget,
 )
+from tools.llm_infra.quota_state import QuotaStateStore
 from tools.llm_infra.resilience import (
     ResilienceBudget, ResilienceBudgetExhausted, active_resilience_budget,
     dispatch_context_scope, resilience_budget_scope,
@@ -64,6 +65,18 @@ class ObservedGeminiClient(_TelemetryClient):
         self.name = client.name
         self.telemetry = telemetry
 
+    @property
+    def resilience_store(self):
+        return getattr(self.client, "resilience_store", None)
+
+    @property
+    def resilience_clock(self):
+        return getattr(self.client, "resilience_clock", time.time)
+
+    @property
+    def resilience_limits(self):
+        return getattr(self.client, "resilience_limits", None)
+
     def complete(self, *, system, user, request_id):
         stage = request_stage(request_id)
         start = time.monotonic()
@@ -81,7 +94,7 @@ class ObservedGeminiClient(_TelemetryClient):
 
 class UnifiedLLMClient(_TelemetryClient):
     def __init__(self, policy, adapters, capabilities=CAPABILITIES, telemetry=None,
-                 stage_resolver=request_stage, *, provider="auto"):
+                 stage_resolver=request_stage, *, provider="auto", resilience_limits=None):
         self.policy = policy
         self.adapters = adapters
         self.capabilities = capabilities
@@ -90,6 +103,23 @@ class UnifiedLLMClient(_TelemetryClient):
         self.provider = provider
         self.policy_hash = policy.sha256
         self.name = "auto" if provider == "auto" else adapters[provider].name
+        self.resilience_limits = resilience_limits
+
+    @property
+    def resilience_store(self):
+        for adapter in self.adapters.values():
+            store = getattr(adapter, "store", None)
+            if isinstance(store, QuotaStateStore):
+                return store
+        return None
+
+    @property
+    def resilience_clock(self):
+        for adapter in self.adapters.values():
+            clock = getattr(adapter, "clock", None)
+            if callable(clock) and isinstance(getattr(adapter, "store", None), QuotaStateStore):
+                return clock
+        return time.time
 
     def candidates(self, tier):
         seen = set()

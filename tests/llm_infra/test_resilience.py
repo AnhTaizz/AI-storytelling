@@ -2,6 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
+import hashlib
+import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -18,6 +20,8 @@ class _Clock:
 
     def __call__(self) -> float:
         return self.now
+
+
 from tools.llm_infra.pipeline_clients import ProviderFailure, build_adapter
 from tools.llm_infra.quota_state import SCHEMA_VERSION, QuotaStateError, QuotaStateStore, migrate_quota_state
 from tools.llm_infra.resilience import (
@@ -25,10 +29,11 @@ from tools.llm_infra.resilience import (
     ResilienceBudgetExhausted, ResilienceLimits, resilience_budget_scope,
 )
 from tools.llm_infra.routing_policy import RoutingPolicy, Tier
-from tools.llm_infra.unified_router import UnifiedLLMClient
+from tools.llm_infra.unified_router import ObservedGeminiClient, UnifiedLLMClient
 from tools.ops_dashboard.quota_reader import read_resilience_state
 from tools.story_pipeline.llm import CallLog, GeminiLLMClient, run_json_stage
-from tools.story_pipeline.run_pipeline import _provider_attempts
+from tools.story_pipeline.profile import load_profile
+from tools.story_pipeline.run_pipeline import DEFAULT_MANIFEST, DEFAULT_PROFILE_PATH, _provider_attempts, load_scope, run as run_pipeline_run
 
 
 class ResilienceTests(unittest.TestCase):
@@ -210,10 +215,15 @@ class ResilienceTests(unittest.TestCase):
 
             adapter = build_adapter("groq", groq_settings(""), store,
                                     client_factory=lambda key: SimpleNamespace(generate=always_503),
-                                    clock=clock)
+                                    clock=clock,
+                                    circuit_breaker=CircuitBreaker(store, failure_threshold=10, clock=clock),
+                                    rate_limits={("groq", m): RateLimitSpec(tpm=50000, provenance="owner_configured")
+                                                 for m in ("openai/gpt-oss-120b", "openai/gpt-oss-20b",
+                                                           "llama-3.3-70b-versatile", "llama-3.1-8b-instant")})
             adapter.router._retries = 1  # 2 physical attempts per model
             adapter.router._sleep = lambda _s: None
-            tier = Tier(("groq:*",), cross_provider_fallback=False, max_output_tokens=1024)
+            tier = Tier(("groq:openai/gpt-oss-120b", "groq:openai/gpt-oss-20b"),
+                        same_provider_fallback=True, cross_provider_fallback=False, max_output_tokens=1024)
             client = UnifiedLLMClient(RoutingPolicy({"default": "t"}, {"t": tier}, "b" * 64),
                                       {"groq": adapter}).for_run("run-allfail")
             log = CallLog(include_provider=True)
@@ -221,7 +231,11 @@ class ResilienceTests(unittest.TestCase):
                 run_json_stage(client, stage="plan", system="s", user="u",
                                schema={"type": "object", "required": ["ok"]}, max_repairs=0, log=log)
             recorded = store.list_dispatch_attempts(run_id="run-allfail")
-            self.assertEqual(len(recorded), len(attempts_seen))
+            self.assertEqual(attempts_seen, [
+                "openai/gpt-oss-120b", "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b", "openai/gpt-oss-20b",
+            ])
+            self.assertEqual(len(recorded), 4)
             self.assertTrue(all(r["status"] == "FAILED" for r in recorded))
             # Failed CallLog entry preserved without fabricating token usage!
             self.assertEqual(len(log.failed_entries), 1)
@@ -296,6 +310,392 @@ class ResilienceTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 locked.complete(system="s", user="u", request_id="brief::attempt1")
             self.assertEqual(len(calls), 4)
+
+    def test_f1_production_stage_budget_shared_persists_wait_pause_and_reset(self):
+        clock = _Clock(7000.0)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / "quota.sqlite3"
+            dispatches = 0
+
+            def bad_json_client(_key):
+                def generate(**_kw):
+                    nonlocal dispatches
+                    dispatches += 1
+                    return SimpleNamespace(text='{"wrong": 1}', usage_metadata=None,
+                                           candidates=[SimpleNamespace(finish_reason="STOP")])
+                return SimpleNamespace(generate=generate)
+
+            limits = ResilienceLimits(max_logical_requests=6, max_repair_attempts=5,
+                                      max_candidate_attempts=6, max_physical_dispatches=3,
+                                      max_wait_seconds=4.0, max_elapsed_seconds=60.0)
+            client = ObservedGeminiClient(
+                GeminiLLMClient(
+                    "gemini-3.8-flash", environ=settings("p"), quota_state_path=db_path,
+                    max_transport_retries=0, client_factory=bad_json_client, clock=clock,
+                    sleep=lambda _s: None, enable_resilience=True, resilience_limits=limits,
+                ),
+                telemetry=None,
+            ).for_run("run-f1")
+
+            # 1. Production entry run_json_stage (no manual resilience_budget_scope) shares
+            #    one persistent SQLite budget across initial request + repairs (capped at 3).
+            with self.assertRaises(ResilienceBudgetExhausted) as raised:
+                run_json_stage(client, stage="brief", system="s", user="u",
+                               schema={"type": "object", "required": ["ok"]},
+                               max_repairs=4, request_suffix="ch1")
+            self.assertEqual(raised.exception.reason, "physical_dispatch_budget_exhausted")
+            self.assertEqual(dispatches, 3)
+
+            # 2. Restarting the same (run_id, stage, request_suffix) MUST NOT reset budget.
+            with self.assertRaises(ResilienceBudgetExhausted):
+                run_json_stage(client, stage="brief", system="s", user="u",
+                               schema={"type": "object", "required": ["ok"]},
+                               max_repairs=2, request_suffix="ch1")
+            self.assertEqual(dispatches, 3)
+
+            # 3. Different chapter/request_suffix gets its own distinct budget key.
+            ok_client = ObservedGeminiClient(
+                GeminiLLMClient(
+                    "gemini-3.8-flash", environ=settings("p"), quota_state_path=db_path,
+                    max_transport_retries=0,
+                    client_factory=lambda _k: SimpleNamespace(
+                        generate=lambda **_kw: SimpleNamespace(
+                            text='{"ok": true}', usage_metadata=None,
+                            candidates=[SimpleNamespace(finish_reason="STOP")],
+                        )
+                    ),
+                    clock=clock, sleep=lambda _s: None, enable_resilience=True, resilience_limits=limits,
+                ),
+                telemetry=None,
+            ).for_run("run-f1")
+            self.assertEqual(
+                run_json_stage(ok_client, stage="brief", system="s", user="u",
+                               schema={"type": "object", "required": ["ok"]},
+                               max_repairs=1, request_suffix="ch2"),
+                {"ok": True},
+            )
+
+            # 4. Wait budget bounds actual router backoff via budgeted_sleep.
+            slept = []
+            wait_dispatches = 0
+
+            def fail_503(_key):
+                def generate(**_kw):
+                    nonlocal wait_dispatches
+                    wait_dispatches += 1
+                    raise Error(503)
+                return SimpleNamespace(generate=generate)
+
+            wait_client = ObservedGeminiClient(
+                GeminiLLMClient(
+                    "gemini-3.8-flash", environ=settings("p"), quota_state_path=db_path,
+                    max_transport_retries=5, base_backoff_seconds=5.0,
+                    client_factory=fail_503, clock=clock, sleep=slept.append,
+                    enable_resilience=True,
+                    resilience_limits=ResilienceLimits(max_physical_dispatches=10, max_wait_seconds=4.0),
+                ),
+                telemetry=None,
+            ).for_run("run-wait")
+            with self.assertRaises(ResilienceBudgetExhausted) as wait_exc:
+                run_json_stage(wait_client, stage="plan", system="s", user="u",
+                               schema={"type": "object", "required": ["ok"]}, max_repairs=0)
+            self.assertEqual(wait_exc.exception.reason, "wait_budget_exhausted")
+            self.assertEqual(wait_dispatches, 1)
+            self.assertEqual(slept, [])
+
+            # 5. Legitimate multi-hour PAUSED_QUOTA pause does NOT fail elapsed_seconds on resume.
+            store = QuotaStateStore(db_path, clock=clock)
+            store.consume_budget_atomic("run-pause:brief:ch1", column="logical_requests", delta=1,
+                                        limit=6, exhausted_reason="logical_request_budget_exhausted", now=clock.now)
+            clock.now += 7200.0  # 2-hour legitimate quota pause
+            resumed_client = ObservedGeminiClient(
+                GeminiLLMClient(
+                    "gemini-3.8-flash", environ=settings("p"), quota_state_path=db_path,
+                    max_transport_retries=0,
+                    client_factory=lambda _k: SimpleNamespace(
+                        generate=lambda **_kw: SimpleNamespace(
+                            text='{"ok": true}', usage_metadata=None,
+                            candidates=[SimpleNamespace(finish_reason="STOP")],
+                        )
+                    ),
+                    clock=clock, sleep=lambda _s: None, enable_resilience=True, resilience_limits=limits,
+                ),
+                telemetry=None,
+            ).for_run("run-pause")
+            self.assertEqual(
+                run_json_stage(resumed_client, stage="brief", system="s", user="u",
+                               schema={"type": "object", "required": ["ok"]},
+                               max_repairs=0, request_suffix="ch1"),
+                {"ok": True},
+            )
+
+            # 6. Explicit owner recovery (reset_resilience_budget=True) clears run budgets auditably
+            #    and is rejected on locked runs.
+            scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+            profile = load_profile(DEFAULT_PROFILE_PATH)
+            out_dir = root / "run-f1"
+            with self.assertRaisesRegex(ValueError, "Cannot reset resilience budget on a locked run"):
+                run_pipeline_run(ok_client, scope, profile, out_dir, locked=True,
+                                 reset_resilience_budget=True, stop_after="brief", memory=None)
+            manifest = run_pipeline_run(
+                ok_client, scope, profile, out_dir, stop_after="brief", memory=None,
+                reset_resilience_budget=True, max_repairs=0,
+            )
+            self.assertIn("resilience_budget_reset", manifest)
+            self.assertGreaterEqual(manifest["resilience_budget_reset"]["budgets_cleared"], 1)
+
+    def test_f2_physical_dispatch_boundary_rate_probe_stale_and_scope_isolation(self):
+        clock = _Clock(8000.0)
+        with TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "quota.sqlite3"
+            store = QuotaStateStore(db_path, clock=clock)
+
+            # 1. 3 physical 503 retries through GroqRouter consume exact 3 RPM reservations;
+            #    4th physical attempt blocked locally by LOCAL_RPM_LIMIT with 0 extra HTTP calls.
+            http_calls = []
+
+            def always_503(_key):
+                def generate(**kw):
+                    http_calls.append(kw["model"])
+                    raise GroqHTTPError(kind="SERVER_FAILURE", status=503)
+                return SimpleNamespace(generate=generate)
+
+            model = "openai/gpt-oss-20b"
+            rate_limits = {("groq", model): RateLimitSpec(rpm=3, provenance="owner_configured")}
+            cb = CircuitBreaker(store, failure_threshold=10, cooldown_seconds=30.0,
+                                probe_lease_seconds=20.0, clock=clock)
+            adapter = build_adapter("groq", groq_settings("orgA"), store, model=model,
+                                    client_factory=always_503, clock=clock,
+                                    rate_limits=rate_limits, circuit_breaker=cb)
+            adapter.router._retries = 5
+            adapter.router._sleep = lambda _s: None
+            with self.assertRaises(ProviderFailure) as raised:
+                adapter.complete(system="s", user="u", request_id="plan::attempt1", model=model)
+            self.assertEqual(raised.exception.code, "LOCAL_RPM_LIMIT")
+            self.assertEqual(len(http_calls), 3)
+
+            # 2. Preflight REQUEST_TOO_LARGE rejection dispatches exact 0 physical calls and
+            #    leaves circuit & rate counters completely untouched.
+            before_calls = len(http_calls)
+            with self.assertRaises(ProviderFailure) as large_exc:
+                adapter.complete(system="s", user="x" * 700_000, request_id="plan::attempt2", model=model)
+            self.assertEqual(large_exc.exception.code, "REQUEST_TOO_LARGE")
+            self.assertEqual(len(http_calls), before_calls)
+
+            # 3. HALF_OPEN probe returning 503 dispatches exact 1 physical call (NO nested retry!)
+            #    and immediately reopens the circuit; probe blocked by rate limiter leaves NO stuck lease.
+            clock.now = 8120.0  # fresh minute window
+            cb2 = CircuitBreaker(store, failure_threshold=2, cooldown_seconds=30.0,
+                                 probe_lease_seconds=20.0, clock=clock)
+            probe_calls = []
+
+            def probe_503(_key):
+                def generate(**kw):
+                    probe_calls.append(kw["model"])
+                    raise GroqHTTPError(kind="SERVER_FAILURE", status=503)
+                return SimpleNamespace(generate=generate)
+
+            adapter2 = build_adapter(
+                "groq", groq_settings("orgB"), store, model=model,
+                client_factory=probe_503, clock=clock,
+                rate_limits={("groq", model): RateLimitSpec(rpm=2, provenance="owner_configured")},
+                circuit_breaker=cb2,
+            )
+            adapter2.router._retries = 4  # would retry 5x if not halted!
+            adapter2.router._sleep = lambda _s: None
+            # 2 physical 503s open the circuit (failure_threshold=2) and consume RPM=2;
+            # 3rd attempt is blocked immediately by OPEN circuit with 0 extra HTTP calls.
+            with self.assertRaises(ProviderFailure) as open_exc:
+                adapter2.complete(system="s", user="u", request_id="plan::open", model=model)
+            self.assertEqual(open_exc.exception.code, "CIRCUIT_OPEN")
+            self.assertEqual(len(probe_calls), 2)
+            scope_b = adapter2.router._config.slots[0].scope
+            self.assertEqual(cb2.inspect("groq", model, scope_b).state, "OPEN")
+
+            # Advance past circuit cooldown (30s), STILL inside the same RPM minute (8120..8180):
+            # rate limiter rejects BEFORE acquiring HALF_OPEN lease -> NO stuck HALF_OPEN lease!
+            clock.now = 8155.0
+            with self.assertRaises(ProviderFailure) as rate_exc:
+                adapter2.complete(system="s", user="u", request_id="plan::rateblocked", model=model)
+            self.assertEqual(rate_exc.exception.code, "LOCAL_RPM_LIMIT")
+            self.assertEqual(len(probe_calls), 2)
+            row = store.get_circuit("groq", model, scope_b)
+            self.assertEqual(row["state"], "OPEN")  # NOT stuck in HALF_OPEN!
+
+            # Advance into next minute window -> HALF_OPEN probe executes EXACTLY 1 physical call
+            # (router's _retries=4 MUST NOT retry under the probe) and immediately reopens circuit!
+            clock.now = 8185.0
+            with self.assertRaises(ProviderFailure) as probe_exc:
+                adapter2.complete(system="s", user="u", request_id="plan::probe", model=model)
+            self.assertEqual(probe_exc.exception.code, "CIRCUIT_OPEN")
+            self.assertEqual(len(probe_calls), 3)  # exact +1 physical call!
+            self.assertEqual(store.get_circuit("groq", model, scope_b)["state"], "OPEN")
+
+            # 4. Stale probe_id completion MUST NOT overwrite newer circuit state.
+            clock.now = 8220.0
+            p1 = cb2.acquire("groq", model, scope_b)
+            self.assertTrue(p1.allowed and p1.is_probe and p1.probe_id)
+            clock.now = 8245.0  # p1 lease expired (20s)
+            p2 = cb2.acquire("groq", model, scope_b)
+            self.assertTrue(p2.allowed and p2.is_probe and p2.probe_id != p1.probe_id)
+            # Late completion from stale p1 is ignored!
+            self.assertFalse(cb2.record_success("groq", model, scope_b, probe_id=p1.probe_id))
+            self.assertEqual(store.get_circuit("groq", model, scope_b)["state"], "HALF_OPEN")
+            self.assertEqual(store.get_circuit("groq", model, scope_b)["half_open_probe_id"], p2.probe_id)
+            # Valid p2 closes circuit cleanly.
+            self.assertTrue(cb2.record_success("groq", model, scope_b, probe_id=p2.probe_id))
+            self.assertEqual(store.get_circuit("groq", model, scope_b)["state"], "CLOSED")
+
+            # 5. Concurrent workers racing at cooldown expiry -> exact 1 probe granted.
+            cb2.record_failure("groq", model, "SERVER_FAILURE", scope_b)
+            cb2.record_failure("groq", model, "SERVER_FAILURE", scope_b)
+            clock.now = 8280.0
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                races = list(pool.map(lambda _i: cb2.acquire("groq", model, scope_b), range(4)))
+            self.assertEqual(sum(1 for r in races if r.allowed and r.is_probe), 1)
+            self.assertEqual(sum(1 for r in races if not r.allowed), 3)
+
+            # 6. Distinct credential scope ("orgC") is completely isolated from scope_b's circuit.
+            self.assertEqual(cb2.inspect("groq", model, "orgC").state, "CLOSED")
+
+    def test_f3_unlocked_gemini_dispatch_journal_and_exact_five_failed_attempts(self):
+        clock = _Clock(9000.0)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / "quota.sqlite3"
+            store = QuotaStateStore(db_path, clock=clock)
+
+            # 1. Unified Router: primary gemini (max_transport_retries=2 -> exact 3 attempts)
+            #    + fallback groq (retries=1 -> exact 2 attempts) = EXACT 5 failed physical attempts!
+            seen = []
+
+            def gem_503(_key):
+                def generate(**kw):
+                    seen.append(("gemini", kw["model"]))
+                    raise Error(503)
+                return SimpleNamespace(generate=generate)
+
+            def groq_503(_key):
+                def generate(**kw):
+                    seen.append(("groq", kw["model"]))
+                    raise GroqHTTPError(kind="SERVER_FAILURE", status=503)
+                return SimpleNamespace(generate=generate)
+
+            cb_high = CircuitBreaker(store, failure_threshold=10, cooldown_seconds=30.0, clock=clock)
+            gem_adapter = build_adapter("gemini", settings("p1"), store, model="gemini-3.8-flash",
+                                        client_factory=gem_503, clock=clock, circuit_breaker=cb_high)
+            gem_adapter.router.max_transport_retries = 2
+            gem_adapter.router.sleep = lambda _s: None
+            groq_adapter = build_adapter(
+                "groq", groq_settings("org1"), store, model="openai/gpt-oss-20b",
+                client_factory=groq_503, clock=clock, circuit_breaker=cb_high,
+                rate_limits={("groq", "openai/gpt-oss-20b"): RateLimitSpec(tpm=50000, provenance="owner_configured")},
+            )
+            groq_adapter.router._retries = 1
+            groq_adapter.router._sleep = lambda _s: None
+
+            tier = Tier(("gemini:gemini-3.8-flash", "groq:openai/gpt-oss-20b"),
+                        same_provider_fallback=False, cross_provider_fallback=True, max_output_tokens=1024)
+            unified = UnifiedLLMClient(
+                RoutingPolicy({"default": "t"}, {"t": tier}, "d" * 64),
+                {"gemini": gem_adapter, "groq": groq_adapter},
+            )
+            scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+            profile = load_profile(DEFAULT_PROFILE_PATH)
+            out_dir = root / "run-five"
+            manifest = run_pipeline_run(unified, scope, profile, out_dir, stop_after="brief",
+                                        memory=None, max_repairs=0)
+            self.assertEqual(manifest["status"], "FAILED")
+            self.assertEqual(manifest["model_calls"], 0)
+            self.assertEqual(seen, [
+                ("gemini", "gemini-3.8-flash"), ("gemini", "gemini-3.8-flash"), ("gemini", "gemini-3.8-flash"),
+                ("groq", "openai/gpt-oss-20b"), ("groq", "openai/gpt-oss-20b"),
+            ])
+            recorded = store.list_dispatch_attempts(run_id="run-five")
+            self.assertEqual(len(recorded), 5)
+            self.assertTrue(all(r["status"] == "FAILED" for r in recorded))
+            self.assertEqual(manifest["dispatch_journal"],
+                             {"total": 5, "succeeded": 0, "failed": 5, "uncertain": 0})
+            self.assertEqual(len(manifest["failed_dispatches"]), 1)
+
+            # 2. Unlocked default GeminiLLMClient records durable dispatch_attempts & dispatch_journal
+            #    while locked GeminiLLMClient (enable_resilience=False) stays completely isolated.
+            gem_db = root / "gem_quota.sqlite3"
+            gem_calls = []
+
+            def gem_fail(_key):
+                def generate(**kw):
+                    gem_calls.append(kw["model"])
+                    raise Error(503)
+                return SimpleNamespace(generate=generate)
+
+            unlocked_gem = ObservedGeminiClient(
+                GeminiLLMClient(
+                    "gemini-3.8-flash", environ=settings("p1"), quota_state_path=gem_db,
+                    max_transport_retries=2, client_factory=gem_fail, clock=clock,
+                    sleep=lambda _s: None, enable_resilience=True,
+                ),
+                telemetry=None,
+            )
+            out_unlocked = root / "run-gem-unlocked"
+            m_unlocked = run_pipeline_run(unlocked_gem, scope, profile, out_unlocked,
+                                          stop_after="brief", memory=None, max_repairs=0)
+            self.assertEqual(m_unlocked["status"], "FAILED")
+            self.assertEqual(len(gem_calls), 3)
+            self.assertEqual(m_unlocked["model_calls"], 0)
+            self.assertEqual(m_unlocked["dispatch_journal"],
+                             {"total": 3, "succeeded": 0, "failed": 3, "uncertain": 0})
+
+            # Locked GeminiLLMClient: 0 dispatch_journal, 0 dispatch_attempts written, unaffected by circuit.
+            locked_gem = GeminiLLMClient(
+                "gemini-3.8-flash", environ=settings("p1"), quota_state_path=gem_db,
+                max_transport_retries=0, client_factory=gem_fail, clock=clock,
+                sleep=lambda _s: None, enable_resilience=False,
+            )
+            out_locked = root / "run-gem-locked"
+            m_locked = run_pipeline_run(locked_gem, scope, profile, out_locked,
+                                        stop_after="brief", memory=None, max_repairs=0, locked=True)
+            self.assertEqual(m_locked["status"], "FAILED")
+            self.assertNotIn("dispatch_journal", m_locked)
+            self.assertEqual(len(gem_calls), 4)
+            self.assertEqual(QuotaStateStore(gem_db, clock=clock).list_dispatch_attempts(run_id="run-gem-locked"), [])
+
+    def test_f4_migrate_quota_state_does_not_mutate_source_db_and_preserves_stricter_target(self):
+        clock = _Clock(4000.0)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "legacy_source_v1.sqlite3"
+            with closing(sqlite3.connect(src)) as db, db:
+                db.execute("""CREATE TABLE quota (
+                    provider TEXT, model TEXT, project_alias TEXT, blocked_until REAL,
+                    reason TEXT, unknown_streak INTEGER, recorded_at REAL, updated_at REAL,
+                    PRIMARY KEY(provider, model, project_alias))""")
+                # 1 active cooldown + 1 expired cooldown + 1 model where target already has stricter cooldown
+                db.execute("INSERT INTO quota VALUES ('gemini','gemini-3.8-flash','p1',5000.0,'RPD',0,3900.0,3900.0)")
+                db.execute("INSERT INTO quota VALUES ('gemini','gemini-3.6-flash','p1',3500.0,'RPM',0,3400.0,3400.0)")
+                db.execute("INSERT INTO quota VALUES ('groq','openai/gpt-oss-20b','org1',4500.0,'RPM',0,3950.0,3950.0)")
+                db.execute("PRAGMA user_version = 1")
+            before_sha = hashlib.sha256(src.read_bytes()).hexdigest()
+
+            dst = root / "canonical.sqlite3"
+            dst_store = QuotaStateStore(dst, clock=clock)
+            dst_store.block("groq", "openai/gpt-oss-20b", "org1", 6000.0, "RPD", 3990.0)
+
+            copied = migrate_quota_state(src, dst, now=4000.0)
+            after_sha = hashlib.sha256(src.read_bytes()).hexdigest()
+
+            # Source DB MUST be byte-identical (no schema migration, no expired-row purge, no journal mutation)!
+            self.assertEqual(before_sha, after_sha)
+            with closing(sqlite3.connect(src)) as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM quota").fetchone()[0], 3)
+
+            # Target copied active cooldowns, skipped expired row, and preserved stricter target cooldown (6000 > 4500).
+            self.assertEqual(copied, 2)
+            self.assertEqual(dst_store.blocked_until("gemini", "gemini-3.8-flash", "p1", 4000.0), 5000.0)
+            self.assertIsNone(dst_store.blocked_until("gemini", "gemini-3.6-flash", "p1", 4000.0))
+            self.assertEqual(dst_store.blocked_until("groq", "openai/gpt-oss-20b", "org1", 4000.0), 6000.0)
 
 
 if __name__ == "__main__":

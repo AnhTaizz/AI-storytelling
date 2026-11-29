@@ -113,11 +113,14 @@ class GeminiLLMClient:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.time,
         enable_resilience: bool = False,
+        rate_limits: Optional[Dict[Any, Any]] = None,
+        resilience_limits: Optional[Any] = None,
     ) -> None:
         from tools.llm_infra.gemini_config import load_routing_config
         from tools.llm_infra.gemini_router import GeminiRouter
+        from tools.llm_infra.pipeline_clients import wrap_resilient_transport
         from tools.llm_infra.quota_state import QuotaStateStore
-        from tools.llm_infra.resilience import CircuitBreaker
+        from tools.llm_infra.resilience import CircuitBreaker, ProactiveRateLimiter
         from tools.story_extraction.gemini_key_pool_v1 import GeminiKeyPool
         from tools.story_extraction.gemini_transport_v1 import GeminiTransportError, official_client_factory
 
@@ -134,10 +137,25 @@ class GeminiLLMClient:
         self.attempt_failures: List[Dict[str, Any]] = []
         self._store = QuotaStateStore(quota_state_path, clock=clock)
         self._enable_resilience = enable_resilience
+        self.resilience_store = self._store if enable_resilience else None
+        self.resilience_clock = clock
+        self.resilience_limits = resilience_limits
         self._circuit_breaker = CircuitBreaker(self._store, clock=clock) if enable_resilience else None
+        self._rate_limiter = (
+            ProactiveRateLimiter(self._store, clock=clock, configured_limits=rate_limits)
+            if enable_resilience else None
+        )
+        observed_factory: Callable[[str], Any] = (
+            lambda api_key: _ObservedClient(factory(api_key), self.attempt_failures, pool.redact)
+        )
+        if enable_resilience:
+            observed_factory = wrap_resilient_transport(
+                observed_factory, store=self._store, provider="gemini", clock=clock,
+                circuit_breaker=self._circuit_breaker, rate_limiter=self._rate_limiter,
+            )
         self._transport = GeminiRouter(
             pool, self._store,
-            lambda api_key: _ObservedClient(factory(api_key), self.attempt_failures, pool.redact),
+            observed_factory,
             max_transport_retries=max_transport_retries,
             max_rate_limit_hops=config.max_rate_limit_hops if max_rate_limit_hops is None else max_rate_limit_hops,
             base_backoff_seconds=base_backoff_seconds,
@@ -146,32 +164,49 @@ class GeminiLLMClient:
         )
 
     def complete(self, *, system: str, user: str, request_id: str) -> Dict[str, Any]:
-        from tools.llm_infra.resilience import active_resilience_budget
+        from tools.llm_infra.pipeline_clients import _BudgetStop, _LocalCircuitOpen, _LocalRateLimited
+        from tools.llm_infra.resilience import active_resilience_budget, dispatch_context_scope
 
         failed: List[Dict[str, Any]] = []
         self.attempt_failures.clear()
         budget = active_resilience_budget() if self._enable_resilience else None
         for index, model in enumerate(self.models):
-            if self._circuit_breaker is not None:
-                circuit = self._circuit_breaker.acquire("gemini", model)
-                if not circuit.allowed:
-                    failed.append({"model": model, "code": "CIRCUIT_OPEN", "attempts": 0})
-                    if index == len(self.models) - 1:
-                        raise RuntimeError(f"CIRCUIT_OPEN for gemini:{model}") from None
-                    continue
             if budget is not None:
                 budget.consume_candidate()
             try:
-                record = self._transport.generate(
-                    system_instruction=system,
-                    user_content=user,
-                    model=model,
-                    generation_config={"temperature": self.temperature},
-                    request_id=request_id,
-                )
+                if self._enable_resilience:
+                    with dispatch_context_scope(
+                        provider="gemini", model=model, request_id=request_id, candidate_index=index,
+                    ):
+                        record = self._transport.generate(
+                            system_instruction=system,
+                            user_content=user,
+                            model=model,
+                            generation_config={"temperature": self.temperature},
+                            request_id=request_id,
+                        )
+                else:
+                    record = self._transport.generate(
+                        system_instruction=system,
+                        user_content=user,
+                        model=model,
+                        generation_config={"temperature": self.temperature},
+                        request_id=request_id,
+                    )
+            except _BudgetStop as stop:
+                raise stop.error from None
+            except _LocalCircuitOpen:
+                failed.append({"model": model, "code": "CIRCUIT_OPEN", "attempts": 0})
+                if index == len(self.models) - 1:
+                    raise RuntimeError(f"CIRCUIT_OPEN for gemini:{model}") from None
+                continue
+            except _LocalRateLimited as limited:
+                reason = limited.decision.reason or "QUOTA_EXHAUSTED"
+                failed.append({"model": model, "code": reason, "attempts": 0})
+                if index == len(self.models) - 1:
+                    raise RuntimeError(f"{reason} for gemini:{model}") from None
+                continue
             except self._transport_error as error:
-                if self._circuit_breaker is not None:
-                    self._circuit_breaker.record_failure("gemini", model, error.code)
                 # After a retry the model was already failing transiently, so whatever its last
                 # error was (live run 4: three 503s, then an unclassified failure), move on.
                 # A request refused on its first attempt is not sent to another model.
@@ -181,8 +216,6 @@ class GeminiLLMClient:
                     raise RuntimeError(f"{error} [attempt errors: {seen or 'none recorded'}]") from None
                 failed.append({"model": model, "code": error.code, "attempts": error.attempts})
                 continue
-            if self._circuit_breaker is not None:
-                self._circuit_breaker.record_success("gemini", model)
             reasons = (record.get("provider_response_metadata") or {}).get("finish_reasons") or []
             if "MAX_TOKENS" in reasons and index < len(self.models) - 1:
                 # Season S2: a fallback model spent ~63k tokens thinking and cut its JSON off
@@ -292,96 +325,115 @@ def run_json_stage(
     has hard errors, the latest attempt that had only soft errors is returned instead.
     """
     # Only the first candidate is eligible. Repair responses use the original validators directly.
-    from tools.llm_infra.resilience import active_resilience_budget
+    from tools.llm_infra.quota_state import QuotaStateStore
+    from tools.llm_infra.resilience import (
+        ResilienceBudget, ResilienceLimits, active_dispatch_context,
+        active_resilience_budget, dispatch_context_scope, resilience_budget_scope,
+    )
 
     prompt = user
     errors: List[str] = []
     best_soft: Any = None
     last_attempt = max_repairs + 1
-    budget = active_resilience_budget()
-    for attempt in range(1, last_attempt + 1):
-        request_id = f"{stage}:{request_suffix}:attempt{attempt}"
-        if budget is not None:
-            if attempt > 1:
-                budget.consume_repair()
-            budget.consume_logical_request()
-        started = time.time()
-        try:
-            record = client.complete(system=system, user=prompt, request_id=request_id)
-        except Exception as exc:
-            if log is not None and log.include_provider:
-                attempts_count = getattr(exc, "attempts", None)
-                log.add_failed({
+    ctx = active_dispatch_context() or {}
+    run_id = getattr(client, "run_id", None) or ctx.get("run_id") or "run"
+    stage_budget = None
+    if active_resilience_budget() is None:
+        store = getattr(client, "resilience_store", None)
+        if isinstance(store, QuotaStateStore):
+            clock = getattr(client, "resilience_clock", time.time)
+            limits = getattr(client, "resilience_limits", None) or ResilienceLimits()
+            budget_key = f"{run_id}:{stage}:{request_suffix or 'main'}"
+            stage_budget = ResilienceBudget(limits, store=store, budget_key=budget_key, clock=clock)
+
+    with resilience_budget_scope(stage_budget):
+        budget = active_resilience_budget()
+        for attempt in range(1, last_attempt + 1):
+            request_id = f"{stage}:{request_suffix}:attempt{attempt}"
+            if budget is not None:
+                if attempt > 1:
+                    budget.consume_repair()
+                budget.consume_logical_request()
+            started = time.time()
+            try:
+                with dispatch_context_scope(
+                    run_id=run_id, stage=stage, request_id=request_id, logical_attempt=attempt,
+                ):
+                    record = client.complete(system=system, user=prompt, request_id=request_id)
+            except Exception as exc:
+                if log is not None and log.include_provider:
+                    attempts_count = getattr(exc, "attempts", None)
+                    log.add_failed({
+                        "stage": stage,
+                        "request_id": request_id,
+                        "attempt": attempt,
+                        "client": getattr(client, "name", "unknown"),
+                        "outcome": "FAILED",
+                        "error_code": getattr(exc, "code", None) or type(exc).__name__,
+                        "seconds": round(time.time() - started, 3),
+                        "usage": None,
+                        "valid": False,
+                        "soft_errors_only": False,
+                        "errors": [str(exc)[:300]],
+                        **({"physical_attempts": attempts_count}
+                           if type(attempts_count) is int and attempts_count >= 0 else {}),
+                    })
+                raise
+            raw = str(record.get("raw_content", ""))
+            errors = []
+            obj: Any = None
+            try:
+                obj = parse_json_object(raw)
+            except (json.JSONDecodeError, ValueError) as exc:
+                errors = [f"json: response is not a valid JSON object ({exc})"]
+            normalized = False
+            if not errors:
+                if attempt == 1 and normalize_initial_object is not None:
+                    original = obj
+                    obj = normalize_initial_object(original)
+                    normalized = obj is not original
+                errors = schema_errors(schema, obj)
+            if not errors and semantic_check is not None:
+                errors = semantic_check(obj)
+            soft_only = False
+            if not errors and soft_check is not None:
+                errors = soft_check(obj)
+                soft_only = bool(errors)
+            if log is not None:
+                provider = record.get("provider")
+                if provider == "Google Gemini API":
+                    provider = "gemini"
+                transport_attempts = record.get("transport_attempts")
+                log.add({
+                    **({"provider": provider} if log.include_provider and provider else {}),
                     "stage": stage,
                     "request_id": request_id,
                     "attempt": attempt,
                     "client": getattr(client, "name", "unknown"),
-                    "outcome": "FAILED",
-                    "error_code": getattr(exc, "code", None) or type(exc).__name__,
+                    "model": record.get("model_requested"),
+                    "fallback_from": record.get("fallback_from") or [],
+                    "attempt_failures": record.get("attempt_failures") or [],
+                    **({"transport_attempts": len(transport_attempts)}
+                       if log.include_provider and isinstance(transport_attempts, list) and transport_attempts else {}),
                     "seconds": round(time.time() - started, 3),
-                    "usage": None,
-                    "valid": False,
-                    "soft_errors_only": False,
-                    "errors": [str(exc)[:300]],
-                    **({"physical_attempts": attempts_count}
-                       if type(attempts_count) is int and attempts_count >= 0 else {}),
+                    "usage": record.get("usage_metadata"),
+                    "finish_reasons": (record.get("provider_response_metadata") or {}).get("finish_reasons") or [],
+                    "valid": not errors,
+                    "soft_errors_only": soft_only,
+                    "errors": errors,
+                    "raw_content": raw,
+                    **({"brief_normalized": True} if normalized else {}),
                 })
-            raise
-        raw = str(record.get("raw_content", ""))
-        errors = []
-        obj: Any = None
-        try:
-            obj = parse_json_object(raw)
-        except (json.JSONDecodeError, ValueError) as exc:
-            errors = [f"json: response is not a valid JSON object ({exc})"]
-        normalized = False
-        if not errors:
-            if attempt == 1 and normalize_initial_object is not None:
-                original = obj
-                obj = normalize_initial_object(original)
-                normalized = obj is not original
-            errors = schema_errors(schema, obj)
-        if not errors and semantic_check is not None:
-            errors = semantic_check(obj)
-        soft_only = False
-        if not errors and soft_check is not None:
-            errors = soft_check(obj)
-            soft_only = bool(errors)
-        if log is not None:
-            provider = record.get("provider")
-            if provider == "Google Gemini API":
-                provider = "gemini"
-            transport_attempts = record.get("transport_attempts")
-            log.add({
-                **({"provider": provider} if log.include_provider and provider else {}),
-                "stage": stage,
-                "request_id": request_id,
-                "attempt": attempt,
-                "client": getattr(client, "name", "unknown"),
-                "model": record.get("model_requested"),
-                "fallback_from": record.get("fallback_from") or [],
-                "attempt_failures": record.get("attempt_failures") or [],
-                **({"transport_attempts": len(transport_attempts)}
-                   if log.include_provider and isinstance(transport_attempts, list) and transport_attempts else {}),
-                "seconds": round(time.time() - started, 3),
-                "usage": record.get("usage_metadata"),
-                "finish_reasons": (record.get("provider_response_metadata") or {}).get("finish_reasons") or [],
-                "valid": not errors,
-                "soft_errors_only": soft_only,
-                "errors": errors,
-                "raw_content": raw,
-                **({"brief_normalized": True} if normalized else {}),
-            })
-        if soft_only:
-            best_soft = obj
-        if not errors:
-            return obj
-        if attempt == last_attempt and best_soft is not None:
-            return best_soft
-        previous = json.dumps(obj, ensure_ascii=False) if normalized else raw
-        prompt = REPAIR_TEMPLATE.format(
-            original=user,
-            previous=previous[:60000],
-            errors="\n".join(f"- {e}" for e in errors),
-        )
+            if soft_only:
+                best_soft = obj
+            if not errors:
+                return obj
+            if attempt == last_attempt and best_soft is not None:
+                return best_soft
+            previous = json.dumps(obj, ensure_ascii=False) if normalized else raw
+            prompt = REPAIR_TEMPLATE.format(
+                original=user,
+                previous=previous[:60000],
+                errors="\n".join(f"- {e}" for e in errors),
+            )
     raise StageFailed(stage, errors, last_attempt)

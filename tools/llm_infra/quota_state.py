@@ -3,12 +3,13 @@
 All timestamps are Unix seconds. Uses DELETE rollback journal (never WAL) for
 Windows compatibility and safe read-only access by Ops Dashboard.
 """
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
 import threading
 import time
 from typing import Any, Optional
+from urllib.parse import quote
 
 from tools.llm_infra.quota_policy import REASONS
 from tools.story_extraction.gemini_key_pool_v1 import GeminiConfigError
@@ -235,9 +236,20 @@ class QuotaStateStore:
             )
             return True, "HALF_OPEN", None, True
 
-    def record_circuit_success(self, provider: str, model: str, scope: str, now: float) -> None:
+    def record_circuit_success(
+        self, provider: str, model: str, scope: str, now: float,
+        *, probe_id: Optional[str] = None,
+    ) -> bool:
+        """Close the circuit unless a stale HALF_OPEN probe completion tries to overwrite a newer state."""
         validate_scope(provider, model, scope)
         with self._connection(create=True, write=True) as db:
+            row = db.execute(
+                "SELECT state, half_open_probe_id FROM circuit_breakers WHERE provider=? AND model=? AND scope=?",
+                (provider, model, scope),
+            ).fetchone()
+            if (row is not None and probe_id is not None and row["state"] == "HALF_OPEN"
+                    and row["half_open_probe_id"] not in (None, probe_id)):
+                return False
             db.execute(
                 """INSERT INTO circuit_breakers
                    (provider, model, scope, state, consecutive_failures, opened_at, cooldown_until,
@@ -248,17 +260,35 @@ class QuotaStateStore:
                    half_open_probe_id=NULL, probe_expires_at=NULL, last_error_code=NULL, updated_at=excluded.updated_at""",
                 (provider, model, scope, now),
             )
+            return True
+
+    def release_circuit_probe(self, provider: str, model: str, scope: str, probe_id: str, now: float) -> None:
+        """Release an acquired HALF_OPEN probe lease if preflight rejected the dispatch before HTTP."""
+        validate_scope(provider, model, scope)
+        with self._connection(write=True) as db:
+            if db and self._has_table(db, "circuit_breakers"):
+                db.execute(
+                    """UPDATE circuit_breakers
+                       SET state='OPEN', cooldown_until=?, half_open_probe_id=NULL,
+                           probe_expires_at=NULL, updated_at=?
+                       WHERE provider=? AND model=? AND scope=?
+                         AND state='HALF_OPEN' AND half_open_probe_id=?""",
+                    (now, now, provider, model, scope, probe_id),
+                )
 
     def record_circuit_failure(
         self, provider: str, model: str, scope: str, error_code: str, now: float,
-        *, failure_threshold: int, cooldown_seconds: float,
-    ) -> dict[str, Any]:
+        *, failure_threshold: int, cooldown_seconds: float, probe_id: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
         validate_scope(provider, model, scope)
         with self._connection(create=True, write=True) as db:
             row = db.execute(
                 "SELECT * FROM circuit_breakers WHERE provider=? AND model=? AND scope=?",
                 (provider, model, scope),
             ).fetchone()
+            if (row is not None and probe_id is not None and row["state"] == "HALF_OPEN"
+                    and row["half_open_probe_id"] not in (None, probe_id)):
+                return None
             prev_state = row["state"] if row is not None else "CLOSED"
             failures = (int(row["consecutive_failures"]) if row is not None else 0) + 1
             if prev_state == "HALF_OPEN" or failures >= failure_threshold:
@@ -304,18 +334,51 @@ class QuotaStateStore:
                 return dict(row) if row is not None else None
             return None
 
-    def save_budget(
-        self, budget_key: str, *, logical_requests: int, repair_attempts: int,
-        candidate_attempts: int, physical_attempts: int, wait_seconds: float,
-        started_at: float, exhausted_reason: Optional[str], now: float,
-    ) -> None:
+    def consume_budget_atomic(
+        self, budget_key: str, *, column: str, delta: float, limit: float,
+        exhausted_reason: str, now: float,
+    ) -> tuple[bool, dict[str, Any]]:
+        """Atomically check and increment one retry_budgets column inside BEGIN IMMEDIATE."""
+        allowed_cols = ("logical_requests", "repair_attempts", "candidate_attempts",
+                        "physical_attempts", "wait_seconds")
+        if column not in allowed_cols:
+            raise ValueError(f"Invalid budget column: {column!r}")
         validate_scope(budget_key)
         with self._connection(create=True, write=True) as db:
+            row = db.execute("SELECT * FROM retry_budgets WHERE budget_key=?", (budget_key,)).fetchone()
+            if row is None:
+                data = {
+                    "budget_key": budget_key, "logical_requests": 0, "repair_attempts": 0,
+                    "candidate_attempts": 0, "physical_attempts": 0, "wait_seconds": 0.0,
+                    "started_at": now, "exhausted_reason": None, "updated_at": now,
+                }
+            else:
+                data = dict(row)
+            if data["exhausted_reason"] is not None:
+                return False, data
+            if data[column] + delta > limit:
+                data["exhausted_reason"] = exhausted_reason
+                data["updated_at"] = now
+                db.execute(
+                    """INSERT INTO retry_budgets
+                       (budget_key, logical_requests, repair_attempts, candidate_attempts,
+                        physical_attempts, wait_seconds, started_at, exhausted_reason, updated_at)
+                       VALUES (:budget_key, :logical_requests, :repair_attempts, :candidate_attempts,
+                               :physical_attempts, :wait_seconds, :started_at, :exhausted_reason, :updated_at)
+                       ON CONFLICT(budget_key) DO UPDATE SET
+                       exhausted_reason=COALESCE(retry_budgets.exhausted_reason, excluded.exhausted_reason),
+                       updated_at=excluded.updated_at""",
+                    data,
+                )
+                return False, data
+            data[column] = data[column] + delta
+            data["updated_at"] = now
             db.execute(
                 """INSERT INTO retry_budgets
                    (budget_key, logical_requests, repair_attempts, candidate_attempts,
                     physical_attempts, wait_seconds, started_at, exhausted_reason, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   VALUES (:budget_key, :logical_requests, :repair_attempts, :candidate_attempts,
+                           :physical_attempts, :wait_seconds, :started_at, :exhausted_reason, :updated_at)
                    ON CONFLICT(budget_key) DO UPDATE SET
                    logical_requests=excluded.logical_requests,
                    repair_attempts=excluded.repair_attempts,
@@ -324,9 +387,25 @@ class QuotaStateStore:
                    wait_seconds=excluded.wait_seconds,
                    exhausted_reason=COALESCE(retry_budgets.exhausted_reason, excluded.exhausted_reason),
                    updated_at=excluded.updated_at""",
-                (budget_key, logical_requests, repair_attempts, candidate_attempts,
-                 physical_attempts, wait_seconds, started_at, exhausted_reason, now),
+                data,
             )
+            return True, data
+
+    def reset_run_budgets(self, run_prefix: str) -> int:
+        """Explicit owner-authorized recovery: clear persisted retry budgets for a run prefix."""
+        validate_scope(run_prefix)
+        with self._connection(write=True) as db:
+            if db and self._has_table(db, "retry_budgets"):
+                cur = db.execute("DELETE FROM retry_budgets WHERE budget_key LIKE ?", (f"{run_prefix}:%",))
+                return cur.rowcount
+            return 0
+
+    def release_rate_reservation(self, reservation_id: str) -> None:
+        if not reservation_id:
+            return
+        with self._connection(write=True) as db:
+            if db and self._has_table(db, "rate_reservations"):
+                db.execute("DELETE FROM rate_reservations WHERE reservation_id LIKE ?", (f"{reservation_id}:%",))
 
     # ------------------------------------------------------------------ rate limit reservations
 
@@ -429,15 +508,30 @@ class QuotaStateStore:
 
 def migrate_quota_state(source_path: Path | str, target_path: Path | str, *, now: Optional[float] = None) -> int:
     """Explicitly copy active cooldown records from a legacy quota DB into the canonical ledger
-    without deleting or modifying the historical source DB."""
-    src_path = Path(source_path)
+    using a genuinely read-only connection so the historical source DB is never mutated."""
+    src_path = Path(source_path).resolve()
     if not src_path.is_file():
         return 0
     now = time.time() if now is None else now
-    source = QuotaStateStore(src_path, clock=lambda: now)
+    uri = "file:" + quote(src_path.as_posix(), safe="/:") + "?mode=ro"
+    rows = []
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=_BUSY_TIMEOUT_MS / 1000.0)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA query_only = ON")
+            has_quota = db.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='quota'"
+            ).fetchone()
+            if has_quota is not None:
+                rows = [dict(r) for r in db.execute(
+                    "SELECT provider, model, project_alias, blocked_until, reason FROM quota WHERE blocked_until > ?",
+                    (now,),
+                )]
+    except (OSError, sqlite3.Error):
+        raise QuotaStateError(f"Cannot read legacy quota state at {src_path}") from None
     target = QuotaStateStore(target_path, clock=lambda: now)
     copied = 0
-    for row in source.active_blocks(now):
+    for row in rows:
         target.block(row["provider"], row["model"], row["project_alias"],
                      row["blocked_until"], row["reason"], now)
         copied += 1

@@ -88,21 +88,26 @@ class ResilienceBudget:
         self.candidate_attempts = 0
         self.physical_dispatches = 0
         self.wait_seconds = 0.0
-        self.started_at = clock()
+        self.invocation_started_at = clock()
+        self.started_at = self.invocation_started_at
         self.exhausted_reason: Optional[str] = None
         if store is not None and budget_key is not None:
             saved = store.load_budget(budget_key)
             if saved is not None:
-                self.logical_requests = int(saved["logical_requests"])
-                self.repair_attempts = int(saved["repair_attempts"])
-                self.candidate_attempts = int(saved["candidate_attempts"])
-                self.physical_dispatches = int(saved["physical_attempts"])
-                self.wait_seconds = float(saved["wait_seconds"])
-                self.started_at = float(saved["started_at"])
-                self.exhausted_reason = saved["exhausted_reason"]
+                self._sync_from_row(saved)
+
+    def _sync_from_row(self, row: dict[str, Any]) -> None:
+        self.logical_requests = int(row["logical_requests"])
+        self.repair_attempts = int(row["repair_attempts"])
+        self.candidate_attempts = int(row["candidate_attempts"])
+        self.physical_dispatches = int(row["physical_attempts"])
+        self.wait_seconds = float(row["wait_seconds"])
+        self.started_at = float(row["started_at"])
+        self.exhausted_reason = row["exhausted_reason"]
 
     def elapsed_seconds(self) -> float:
-        return max(0.0, self.clock() - self.started_at)
+        """Elapsed wall-clock time of the current active invocation (never penalizing a legitimate quota pause)."""
+        return max(0.0, self.clock() - self.invocation_started_at)
 
     def snapshot(self) -> dict[str, Any]:
         elapsed = round(self.elapsed_seconds(), 3)
@@ -125,67 +130,64 @@ class ResilienceBudget:
             },
         }
 
-    def _persist(self) -> None:
-        if self.store is not None and self.budget_key is not None:
-            self.store.save_budget(
-                self.budget_key,
-                logical_requests=self.logical_requests,
-                repair_attempts=self.repair_attempts,
-                candidate_attempts=self.candidate_attempts,
-                physical_attempts=self.physical_dispatches,
-                wait_seconds=self.wait_seconds,
-                started_at=self.started_at,
-                exhausted_reason=self.exhausted_reason,
-                now=self.clock(),
-            )
-
-    def _fail(self, reason: str) -> None:
-        if self.exhausted_reason is None:
-            self.exhausted_reason = reason
-        self._persist()
-        raise ResilienceBudgetExhausted(self.exhausted_reason, self.snapshot())
-
     def check_available(self) -> None:
+        if self.store is not None and self.budget_key is not None:
+            saved = self.store.load_budget(self.budget_key)
+            if saved is not None:
+                self._sync_from_row(saved)
         if self.exhausted_reason is not None:
             raise ResilienceBudgetExhausted(self.exhausted_reason, self.snapshot())
         if self.elapsed_seconds() > self.limits.max_elapsed_seconds:
-            self._fail("elapsed_time_exhausted")
+            self.exhausted_reason = "elapsed_time_exhausted"
+            raise ResilienceBudgetExhausted(self.exhausted_reason, self.snapshot())
+
+    def _consume(self, column: str, attr: str, delta: float, limit: float, reason: str) -> None:
+        self.check_available()
+        if self.store is not None and self.budget_key is not None:
+            ok, row = self.store.consume_budget_atomic(
+                self.budget_key, column=column, delta=delta, limit=limit,
+                exhausted_reason=reason, now=self.clock(),
+            )
+            self._sync_from_row(row)
+            if not ok:
+                raise ResilienceBudgetExhausted(self.exhausted_reason or reason, self.snapshot())
+            return
+        current = getattr(self, attr)
+        if current + delta > limit:
+            self.exhausted_reason = reason
+            raise ResilienceBudgetExhausted(reason, self.snapshot())
+        setattr(self, attr, current + delta)
 
     def consume_logical_request(self) -> None:
-        self.check_available()
-        if self.logical_requests + 1 > self.limits.max_logical_requests:
-            self._fail("logical_request_budget_exhausted")
-        self.logical_requests += 1
-        self._persist()
+        self._consume("logical_requests", "logical_requests", 1,
+                      self.limits.max_logical_requests, "logical_request_budget_exhausted")
 
     def consume_repair(self) -> None:
-        self.check_available()
-        if self.repair_attempts + 1 > self.limits.max_repair_attempts:
-            self._fail("repair_budget_exhausted")
-        self.repair_attempts += 1
-        self._persist()
+        self._consume("repair_attempts", "repair_attempts", 1,
+                      self.limits.max_repair_attempts, "repair_budget_exhausted")
 
     def consume_candidate(self) -> None:
-        self.check_available()
-        if self.candidate_attempts + 1 > self.limits.max_candidate_attempts:
-            self._fail("candidate_budget_exhausted")
-        self.candidate_attempts += 1
-        self._persist()
+        self._consume("candidate_attempts", "candidate_attempts", 1,
+                      self.limits.max_candidate_attempts, "candidate_budget_exhausted")
 
     def consume_physical_dispatch(self) -> None:
-        self.check_available()
-        if self.physical_dispatches + 1 > self.limits.max_physical_dispatches:
-            self._fail("physical_dispatch_budget_exhausted")
-        self.physical_dispatches += 1
-        self._persist()
+        self._consume("physical_attempts", "physical_dispatches", 1,
+                      self.limits.max_physical_dispatches, "physical_dispatch_budget_exhausted")
 
     def consume_wait(self, seconds: float) -> None:
-        self.check_available()
         wait = max(0.0, float(seconds))
-        if self.wait_seconds + wait > self.limits.max_wait_seconds:
-            self._fail("wait_budget_exhausted")
-        self.wait_seconds += wait
-        self._persist()
+        self._consume("wait_seconds", "wait_seconds", wait,
+                      self.limits.max_wait_seconds, "wait_budget_exhausted")
+
+
+def budgeted_sleep(sleep_fn: Callable[[float], None], seconds: float) -> None:
+    """Charge cumulative wait time to the active ResilienceBudget before sleeping."""
+    wait = max(0.0, float(seconds))
+    budget = active_resilience_budget()
+    if budget is not None and wait > 0:
+        budget.consume_wait(wait)
+    if wait > 0:
+        sleep_fn(wait)
 
 
 def active_resilience_budget() -> Optional[ResilienceBudget]:
@@ -276,16 +278,23 @@ class CircuitBreaker:
         return CircuitDecision(allowed, state, cooldown_until=cooldown, is_probe=is_probe,
                                probe_id=probe_id if is_probe else None)
 
-    def record_success(self, provider: str, model: str, scope: str = "default") -> None:
-        self.store.record_circuit_success(provider, model, scope, self.clock())
+    def record_success(self, provider: str, model: str, scope: str = "default",
+                       *, probe_id: Optional[str] = None) -> bool:
+        return self.store.record_circuit_success(provider, model, scope, self.clock(), probe_id=probe_id)
 
-    def record_failure(self, provider: str, model: str, error_code: str, scope: str = "default") -> Optional[dict[str, Any]]:
+    def release_probe(self, provider: str, model: str, probe_id: Optional[str], scope: str = "default") -> None:
+        if probe_id:
+            self.store.release_circuit_probe(provider, model, scope, probe_id, self.clock())
+
+    def record_failure(self, provider: str, model: str, error_code: str, scope: str = "default",
+                       *, probe_id: Optional[str] = None) -> Optional[dict[str, Any]]:
         if error_code not in TRANSIENT_CIRCUIT_ERRORS:
             return None
         return self.store.record_circuit_failure(
             provider, model, scope, error_code, self.clock(),
             failure_threshold=self.failure_threshold,
             cooldown_seconds=self.cooldown_seconds,
+            probe_id=probe_id,
         )
 
 
@@ -320,9 +329,21 @@ def verified_rate_limit_spec(provider: str, model: str) -> RateLimitSpec:
 class ProactiveRateLimiter:
     """Atomic local preflight admission control backed by QuotaStateStore."""
 
-    def __init__(self, store: QuotaStateStore, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        store: QuotaStateStore,
+        *,
+        clock: Callable[[], float] = time.time,
+        configured_limits: Optional[dict[tuple[str, str], RateLimitSpec]] = None,
+    ) -> None:
         self.store = store
         self.clock = clock
+        self.configured_limits = dict(configured_limits or {})
+
+    def spec_for(self, provider: str, model: str) -> RateLimitSpec:
+        if (provider, model) in self.configured_limits:
+            return self.configured_limits[(provider, model)]
+        return verified_rate_limit_spec(provider, model)
 
     def try_admit(
         self, provider: str, model: str, scope: str, *,
@@ -333,7 +354,7 @@ class ProactiveRateLimiter:
         if blocked is not None:
             return RateLimitDecision(False, reason="QUOTA_EXHAUSTED", resume_after=blocked,
                                      estimated_tokens=estimated_tokens, is_estimated=True)
-        effective = spec if spec is not None else verified_rate_limit_spec(provider, model)
+        effective = spec if spec is not None else self.spec_for(provider, model)
         if not effective.is_configured():
             return RateLimitDecision(True, estimated_tokens=estimated_tokens, is_estimated=True)
         minute_bucket = int(now // 60)
@@ -358,6 +379,10 @@ class ProactiveRateLimiter:
                                      estimated_tokens=estimated_tokens, is_estimated=True)
         return RateLimitDecision(True, reservation_id=reservation_id,
                                  estimated_tokens=estimated_tokens, is_estimated=True)
+
+    def release(self, reservation_id: Optional[str]) -> None:
+        if reservation_id:
+            self.store.release_rate_reservation(reservation_id)
 
     def reconcile(self, reservation_id: Optional[str], actual_tokens: Optional[int]) -> None:
         if reservation_id and type(actual_tokens) is int and actual_tokens >= 0:
