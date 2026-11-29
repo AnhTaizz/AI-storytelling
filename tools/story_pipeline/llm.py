@@ -235,9 +235,12 @@ class CallLog:
 
     entries: List[Dict[str, Any]] = field(default_factory=list)
     include_provider: bool = True
+    on_add: Optional[Callable[[Dict[str, Any]], None]] = None
 
     def add(self, entry: Dict[str, Any]) -> None:
         self.entries.append(entry)
+        if self.on_add is not None:
+            self.on_add(entry)
 
 
 def run_json_stage(

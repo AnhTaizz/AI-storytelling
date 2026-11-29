@@ -2018,14 +2018,48 @@ class RuntimeIntegrityAndRecoveryTests(unittest.TestCase):
                 self.assertEqual(m_idle["usage"]["total"], m2["usage"]["total"])
                 self.assertEqual(len((out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 9)
 
-            # Legacy fallback: manifest without calls.jsonl merges prior totals on resume.
+            # Legacy fallback: manifest without calls.jsonl preserves baseline across 4 resumes (F1).
             legacy_out = Path(tmp) / "legacy"
-            run(make_usage_client(FakeModel()), scope, profile, legacy_out, stop_after="brief", check_briefs=False)
+            m_leg0 = run(make_usage_client(FakeModel(), extra_failures=1), scope, profile, legacy_out,
+                         stop_after="brief", check_briefs=False)
+            self.assertEqual(m_leg0["model_calls"], 1)
             (legacy_out / "calls.jsonl").unlink()
-            resumed_legacy = run(make_usage_client(FakeModel()), scope, profile, legacy_out,
-                                 stop_after="plan", check_briefs=False, resume=True)
-            self.assertEqual(resumed_legacy["model_calls"], 2)
-            self.assertEqual(resumed_legacy["usage"]["total"]["total"], 340)
+            # Resume 1 (+1 call: plan) -> total 2 calls, calls.jsonl has strictly 1 verified call.
+            m_leg1 = run(make_usage_client(FakeModel(), provider="groq", extra_failures=1), scope, profile, legacy_out,
+                         stop_after="plan", check_briefs=False, resume=True)
+            self.assertEqual(m_leg1["model_calls"], 2)
+            self.assertEqual(m_leg1["usage_baseline"]["model_calls"], 1)
+            self.assertEqual(m_leg1["usage_accounting"]["mode"], "legacy_baseline_plus_call_log")
+            self.assertEqual(m_leg1["usage_accounting"]["verified_calls"], 1)
+            self.assertEqual(m_leg1["usage_accounting"]["legacy_baseline_calls"], 1)
+            self.assertEqual(m_leg1["usage"]["total"], {
+                "calls": 2, "prompt": 200, "output": 90, "thoughts": 50,
+                "cached": 25, "total": 320, "retries": 0, "provider_attempts": 5,
+            })
+            self.assertEqual(len((legacy_out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 1)
+            # Resume 2 (0 new calls) -> totals MUST NOT drop to 1!
+            m_leg2 = run(ScriptedLLMClient(FakeModel()), scope, profile, legacy_out,
+                         stop_after="plan", check_briefs=False, resume=True)
+            self.assertEqual(m_leg2["model_calls"], 2)
+            self.assertEqual(m_leg2["latest_invocation"]["model_calls"], 0)
+            self.assertEqual(m_leg2["usage"]["total"], m_leg1["usage"]["total"])
+            self.assertEqual(len((legacy_out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 1)
+            # Resume 3 (+1 call: script) -> total 3 calls, calls.jsonl has strictly 2 verified calls.
+            m_leg3 = run(make_usage_client(FakeModel()), scope, profile, legacy_out,
+                         stop_after="script", check_briefs=False, resume=True)
+            self.assertEqual(m_leg3["model_calls"], 3)
+            self.assertEqual(m_leg3["usage_baseline"]["model_calls"], 1)
+            self.assertEqual(m_leg3["usage_accounting"]["verified_calls"], 2)
+            self.assertEqual(m_leg3["usage"]["total"], {
+                "calls": 3, "prompt": 300, "output": 130, "thoughts": 80,
+                "cached": 35, "total": 490, "retries": 0, "provider_attempts": 6,
+            })
+            self.assertEqual(len((legacy_out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 2)
+            # Resume 4 (0 new calls) -> totals remain 3 calls and 490 tokens.
+            m_leg4 = run(ScriptedLLMClient(FakeModel()), scope, profile, legacy_out,
+                         stop_after="script", check_briefs=False, resume=True)
+            self.assertEqual(m_leg4["model_calls"], 3)
+            self.assertEqual(m_leg4["usage"]["total"], m_leg3["usage"]["total"])
 
     def test_corrupt_and_invalid_checkpoints_are_rejected_without_being_used(self):
         scope = load_scope(DEFAULT_MANIFEST, (1, 1))
@@ -2100,12 +2134,13 @@ class RuntimeIntegrityAndRecoveryTests(unittest.TestCase):
             )
             (out / "brief_review_form.md").write_text(filled, encoding="utf-8")
 
-            # First resume stops after brief: preserves plan dependency so next resume still invalidates!
+            # First resume stops after brief: preserves plan dependency and durably invalidates approval!
             idle = ScriptedLLMClient(FakeModel())
             paused = run(idle, scope, profile, out, resume=True, stop_after="brief")
             self.assertEqual(paused["status"], "STOPPED_AFTER_BRIEF")
             self.assertEqual(idle.calls, [])
             self.assertIn("plan.json", paused.get("stale_artifacts") or [])
+            self.assertEqual(paused["approval_state"]["status"], "INVALIDATED")
             self.assertTrue((out / "brief_review_form_reviewed_1.md").is_file())
 
             # Second resume regenerates plan and downstream, reusing briefs and brief_check!
@@ -2130,11 +2165,15 @@ class RuntimeIntegrityAndRecoveryTests(unittest.TestCase):
             self.assertEqual(manifest["approval_state"]["status"], "INVALIDATED")
             self.assertEqual(manifest["status"], "NEEDS_REVIEW")
 
-            # Third resume with no further edits reuses every artifact (0 calls).
-            again = ScriptedLLMClient(FakeModel())
-            reused = run(again, scope, profile, out, resume=True)
-            self.assertEqual(again.calls, [])
-            self.assertEqual(reused["model_calls"], manifest["model_calls"])
+            # Third and fourth resumes with 0 new calls (even with identical script hash):
+            # approval MUST stay INVALIDATED and status MUST stay NEEDS_REVIEW (F2).
+            for _ in range(2):
+                again = ScriptedLLMClient(FakeModel())
+                reused = run(again, scope, profile, out, resume=True)
+                self.assertEqual(again.calls, [])
+                self.assertEqual(reused["model_calls"], manifest["model_calls"])
+                self.assertEqual(reused["approval_state"]["status"], "INVALIDATED")
+                self.assertEqual(reused["status"], "NEEDS_REVIEW")
 
     def test_editing_plan_invalidates_script_and_downstream_while_reusing_brief_and_plan(self):
         scope = load_scope(DEFAULT_MANIFEST, (1, 1))
@@ -2209,56 +2248,246 @@ class RuntimeIntegrityAndRecoveryTests(unittest.TestCase):
             self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
 
     def test_locked_benchmark_artifacts_are_never_mutated_or_auto_regenerated(self):
+        from tools.story_memory.memory_v0 import StoryMemory
+
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        scope2 = load_scope(DEFAULT_MANIFEST, (2, 2))
+        bg1 = load_scope(DEFAULT_MANIFEST, (1, 1)).chapters
+        profile = test_profile()
+
+        def tree_sha256(root: Path) -> dict:
+            return {
+                str(p.relative_to(root)): run_pipeline._file_sha256(p)
+                for p in sorted(root.rglob("*"))
+                if p.is_file()
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Positive protocol control: a valid locked run stopped after brief resumes cleanly.
+            valid_locked = root / "locked_valid_resume"
+            m_stop = run(ScriptedLLMClient(FakeModel()), scope, profile, valid_locked,
+                         stop_after="brief", check_briefs=False, locked=True)
+            self.assertEqual(m_stop["status"], "STOPPED_AFTER_BRIEF")
+            m_done = run(ScriptedLLMClient(FakeModel()), scope, profile, valid_locked,
+                         check_briefs=False, resume=True, locked=True)
+            self.assertEqual(m_done["status"], "COMPLETED")
+
+            # Full-tree byte-exact integrity across all F4 failure modes.
+            def build_locked_run(name: str, *, with_memory: bool = False):
+                run_dir = root / name
+                mem_dir = root / f"{name}_mem" / "memory" if with_memory else None
+                mem = StoryMemory(mem_dir, scope2.story_id) if mem_dir else None
+                if with_memory:
+                    run(ScriptedLLMClient(FakeModel()), scope2, profile, run_dir,
+                        background=bg1, memory=mem, check_briefs=False, locked=True)
+                else:
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, run_dir,
+                        check_briefs=False, locked=True)
+                return run_dir, mem
+
+            scenarios = (
+                ("corrupt plan with valid brief", "plan.json", "{corrupt", False),
+                ("corrupt script with valid brief and plan", "script_v1.json", "{corrupt", False),
+                ("corrupt critic at downstream stage", "critic_v1.json", "{corrupt", False),
+                ("corrupt review record", "plan_review.json", "{corrupt", False),
+                ("corrupt source_check checkpoint", "source_check_v1.json", "{corrupt", False),
+                ("mutated memory_recap.json", "memory_recap.json", json.dumps({"recap": "tampered"}), True),
+            )
+            for label, rel, payload, with_mem in scenarios:
+                with self.subTest(label=label):
+                    run_dir, mem = build_locked_run(f"sc_{abs(hash(label)) % 100000}", with_memory=with_mem)
+                    target = run_dir / rel
+                    target.write_text(payload, encoding="utf-8")
+                    before_run = tree_sha256(run_dir)
+                    before_mem = tree_sha256(mem.directory.parent) if mem else None
+                    client = ScriptedLLMClient(FakeModel())
+                    failed = run(client, scope2 if with_mem else scope, profile, run_dir,
+                                 background=bg1 if with_mem else (), memory=mem,
+                                 check_briefs=False, resume=True, locked=True)
+                    self.assertEqual(failed["status"], "FAILED", label)
+                    self.assertEqual(client.calls, [], label)
+                    self.assertEqual(tree_sha256(run_dir), before_run, f"{label} mutated run_dir")
+                    if mem is not None:
+                        self.assertEqual(tree_sha256(mem.directory.parent), before_mem, f"{label} mutated memory/glossary")
+
+            # Missing upstream artifact between revisions (gap: script_v1 missing while script_v2 exists).
+            gap_dir, _ = build_locked_run("locked_gap")
+            (gap_dir / "script_v1.json").unlink()
+            before_gap = tree_sha256(gap_dir)
+            c_gap = ScriptedLLMClient(FakeModel())
+            failed_gap = run(c_gap, scope, profile, gap_dir, check_briefs=False, resume=True, locked=True)
+            self.assertEqual(failed_gap["status"], "FAILED")
+            self.assertEqual(c_gap.calls, [])
+            self.assertEqual(tree_sha256(gap_dir), before_gap)
+
+            # Corrupt glossary.yaml in locked run fails before mutating anything.
+            gl_dir, gl_mem = build_locked_run("locked_glossary", with_memory=True)
+            (gl_mem.directory.parent / "glossary.yaml").write_text(":::bad: [yaml", encoding="utf-8")
+            before_gl_run = tree_sha256(gl_dir)
+            before_gl_mem = tree_sha256(gl_mem.directory.parent)
+            c_gl = ScriptedLLMClient(FakeModel())
+            failed_gl = run(c_gl, scope2, profile, gl_dir, background=bg1, memory=gl_mem,
+                            check_briefs=False, resume=True, locked=True)
+            self.assertEqual(failed_gl["status"], "FAILED")
+            self.assertEqual(c_gl.calls, [])
+            self.assertEqual(tree_sha256(gl_dir), before_gl_run)
+            self.assertEqual(tree_sha256(gl_mem.directory.parent), before_gl_mem)
+
+            # Brief review form edit in locked run cannot invalidate existing plan.json or mutate any file.
+            edit_dir, _ = build_locked_run("locked_edit")
+            form = (edit_dir / "brief_review_form.md").read_text(encoding="utf-8")
+            (edit_dir / "brief_review_form.md").write_text(
+                form.replace("- [ ] sai [ ] bỏ `c1.E2`", "- [ ] sai [x] bỏ `c1.E2`"), encoding="utf-8")
+            before_edit = tree_sha256(edit_dir)
+            c_edit = ScriptedLLMClient(FakeModel())
+            failed_edit = run(c_edit, scope, profile, edit_dir, check_briefs=False, resume=True, locked=True)
+            self.assertEqual(failed_edit["status"], "FAILED")
+            self.assertEqual(c_edit.calls, [])
+            self.assertEqual(tree_sha256(edit_dir), before_edit)
+
+    def test_approval_invalidation_is_durable_and_requires_new_valid_review(self):
+        from tests.story_pipeline.test_gate_review import fill as fill_gate_form
+        from tools.story_pipeline import gate_review as gr
+
         scope = load_scope(DEFAULT_MANIFEST, (1, 1))
         profile = test_profile()
+
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "locked_ep"
-            run(ScriptedLLMClient(FakeModel()), scope, profile, out, check_briefs=False, locked=True)
-            manifest_bytes = (out / "run_manifest.json").read_bytes()
-            calls_bytes = (out / "calls.jsonl").read_bytes()
-            plan_bytes = (out / "plan.json").read_bytes()
-            script_bytes = (out / "script_v1.json").read_bytes()
+            out = Path(tmp) / "run"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out)
+            form_path = gr.write_forms([out])[0]
+            form_path.write_text(fill_gate_form(form_path.read_text(encoding="utf-8"), decisions={1: "không", 2: "không"}),
+                                 encoding="utf-8")
+            scored = gr.score_forms([out])[0]
+            self.assertEqual((scored["status"], scored["official_verdict"]), ("SCORED", "PASS"))
 
-            # 1. Corrupt checkpoint in a locked run fails closed without modifying any locked file.
-            corrupt_target = out / "critic_v1.json"
-            corrupt_target.write_text("{corrupt", encoding="utf-8")
-            client = ScriptedLLMClient(FakeModel())
-            failed = run(client, scope, profile, out, check_briefs=False, resume=True, locked=True)
-            self.assertEqual(failed["status"], "FAILED")
-            self.assertEqual(client.calls, [])
-            self.assertEqual((out / "run_manifest.json").read_bytes(), manifest_bytes)
-            self.assertEqual((out / "calls.jsonl").read_bytes(), calls_bytes)
-            self.assertEqual((out / "plan.json").read_bytes(), plan_bytes)
-            self.assertEqual((out / "script_v1.json").read_bytes(), script_bytes)
-            self.assertEqual(corrupt_target.read_text(encoding="utf-8"), "{corrupt")
+            # Edit Plan and stop after plan -> approval is durably invalidated immediately.
+            plan_form = (out / "plan_review_form.md").read_text(encoding="utf-8")
+            (out / "plan_review_form.md").write_text(
+                plan_form.replace("vị trí: 2 | số từ: 30 | ghi chú: ", "vị trí: 2 | số từ: 55 | ghi chú: sâu hơn"),
+                encoding="utf-8",
+            )
+            paused = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True, stop_after="plan")
+            self.assertEqual(paused["status"], "STOPPED_AFTER_PLAN")
+            self.assertEqual(paused["approval_state"]["status"], "INVALIDATED")
 
-            # 2. Missing upstream checkpoint with existing downstream artifact refuses regeneration.
-            out2 = Path(tmp) / "locked_missing"
-            run(ScriptedLLMClient(FakeModel()), scope, profile, out2, check_briefs=False, locked=True)
-            (out2 / "plan.json").unlink()
-            m2_bytes = (out2 / "run_manifest.json").read_bytes()
-            c2 = ScriptedLLMClient(FakeModel())
-            failed2 = run(c2, scope, profile, out2, check_briefs=False, resume=True, locked=True)
-            self.assertEqual(failed2["status"], "FAILED")
-            self.assertIn("Locked run missing upstream checkpoint plan.json", failed2["error"])
-            self.assertEqual(c2.calls, [])
-            self.assertFalse((out2 / "plan.json").exists())
-            self.assertEqual((out2 / "run_manifest.json").read_bytes(), m2_bytes)
+            # Full resume regenerates downstream (FakeModel yields identical script text) -> STILL INVALIDATED.
+            regen = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(regen["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(regen["status"], "NEEDS_REVIEW")
 
-            # 3. Brief review form in locked run cannot invalidate existing plan.json.
-            out3 = Path(tmp) / "locked_edit"
-            run(ScriptedLLMClient(FakeModel()), scope, profile, out3, check_briefs=False, locked=True)
-            p3_bytes = (out3 / "plan.json").read_bytes()
-            m3_bytes = (out3 / "run_manifest.json").read_bytes()
+            # Rescoring the OLD form detects upstream deps changed -> STALE, never restores approval.
+            rescore_old = gr.score_forms([out])[0]
+            self.assertEqual((rescore_old["status"], rescore_old["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
+            still_bad = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(still_bad["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(still_bad["status"], "NEEDS_REVIEW")
+
+            # A legacy result lacking script_sha256 cannot clear invalidation.
+            run_pipeline.write_json(out / "gate_review_result.json", {"status": "SCORED", "official_verdict": "PASS"})
+            still_legacy = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertEqual(still_legacy["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(still_legacy["status"], "NEEDS_REVIEW")
+
+            # A brand-new valid review bound to current script + deps cleanly re-establishes approval.
+            new_form = gr.write_forms([out], force=True)[0]
+            new_form.write_text(fill_gate_form(new_form.read_text(encoding="utf-8"), decisions={1: "không", 2: "không"}),
+                                encoding="utf-8")
+            new_scored = gr.score_forms([out])[0]
+            self.assertEqual((new_scored["status"], new_scored["official_verdict"]), ("SCORED", "PASS"))
+            reapproved = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True)
+            self.assertNotIn("approval_state", reapproved)
+            self.assertEqual(reapproved["status"], "COMPLETED")
+
+    def test_crash_recovery_preserves_running_manifest_durable_calls_and_flags_incomplete_accounting(self):
+        scope = load_scope(DEFAULT_MANIFEST, (1, 1))
+        profile = test_profile()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Hard crash (BaseException) mid-run after plan LLM call succeeds & checkpoint writes:
+            #    RUNNING manifest preserves prior totals, calls.jsonl already persisted write-ahead!
+            out = Path(tmp) / "crash_mid"
+            m1 = run(ScriptedLLMClient(FakeModel()), scope, profile, out, stop_after="brief", check_briefs=False)
+            self.assertEqual(m1["model_calls"], 1)
+
+            def crash_at_script(stage, system, user):
+                if stage == "script":
+                    raise KeyboardInterrupt("simulated SIGKILL")
+                return FakeModel()(stage, system, user)
+
+            with self.assertRaises(KeyboardInterrupt):
+                run(ScriptedLLMClient(crash_at_script), scope, profile, out, resume=True, check_briefs=False)
+
+            crashed_manifest = json.loads((out / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(crashed_manifest["status"], "RUNNING")
+            self.assertGreaterEqual(crashed_manifest["model_calls"], 2)  # brief + plan preserved while RUNNING!
+            self.assertEqual(len((out / "calls.jsonl").read_text(encoding="utf-8").splitlines()), 2)
+
+            recovered = run(ScriptedLLMClient(FakeModel()), scope, profile, out, resume=True, check_briefs=False)
+            self.assertEqual(recovered["status"], "COMPLETED")
+            self.assertTrue(recovered["recovery"]["recovered_from_unclean_exit"])
+            self.assertTrue(recovered["usage_accounting"]["complete"])
+            self.assertEqual(recovered["model_calls"], len((out / "calls.jsonl").read_text(encoding="utf-8").splitlines()))
+
+            # 2. Simulated unlogged checkpoint crash: RUNNING manifest with plan.json on disk but no plan call in calls.jsonl.
+            out2 = Path(tmp) / "crash_unlogged"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out2, stop_after="plan", check_briefs=False)
+            lines = (out2 / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+            (out2 / "calls.jsonl").write_text(lines[0] + "\n", encoding="utf-8")  # drop plan call
+            m_run = json.loads((out2 / "run_manifest.json").read_text(encoding="utf-8"))
+            m_run["status"] = "RUNNING"
+            run_pipeline.write_json(out2 / "run_manifest.json", m_run)
+
+            rec2 = run(ScriptedLLMClient(FakeModel()), scope, profile, out2, resume=True, check_briefs=False)
+            self.assertEqual(rec2["status"], "COMPLETED")
+            self.assertFalse(rec2["usage_accounting"]["complete"])
+            self.assertEqual(rec2["usage_accounting"]["incomplete_reason"], "unclean_crash_unlogged_checkpoints")
+            self.assertIn("plan.json", rec2["usage_accounting"]["unlogged_checkpoints"])
+            # Next resume preserves incomplete accounting flag durably.
+            rec2_again = run(ScriptedLLMClient(FakeModel()), scope, profile, out2, resume=True, check_briefs=False)
+            self.assertFalse(rec2_again["usage_accounting"]["complete"])
+
+            # 3. Crash mid-invalidation while removing stale artifacts: approval_state is already durable on disk
+            #    and next resume safely finishes invalidation and regenerates downstream.
+            out3 = Path(tmp) / "crash_invalidation"
+            run(ScriptedLLMClient(FakeModel()), scope, profile, out3)
+            run_pipeline.write_json(out3 / "gate_review_result.json", {
+                "status": "SCORED", "official_verdict": "PASS",
+                "script_sha256": run_pipeline._file_sha256(out3 / "script_final.md"),
+            })
             form = (out3 / "brief_review_form.md").read_text(encoding="utf-8")
             (out3 / "brief_review_form.md").write_text(
-                form.replace("- [ ] sai [ ] bỏ `c1.E2`", "- [ ] sai [x] bỏ `c1.E2`"), encoding="utf-8")
-            c3 = ScriptedLLMClient(FakeModel())
-            failed3 = run(c3, scope, profile, out3, check_briefs=False, resume=True, locked=True)
-            self.assertEqual(failed3["status"], "FAILED")
-            self.assertEqual(c3.calls, [])
-            self.assertEqual((out3 / "plan.json").read_bytes(), p3_bytes)
-            self.assertEqual((out3 / "run_manifest.json").read_bytes(), m3_bytes)
+                form.replace("- [ ] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm",
+                             "- [x] sai [ ] bỏ `c1.R1` (quan hệ Amane – Mahiru) Hàng xóm → Hàng xóm tầng 5"),
+                encoding="utf-8",
+            )
+            orig_remove = run_pipeline._remove_stale_artifacts
+
+            def partial_remove(paths):
+                for p in paths:
+                    if p.name == "plan.json" and p.is_file():
+                        p.unlink()
+                        raise KeyboardInterrupt("crash mid-invalidation")
+                return orig_remove(paths)
+
+            with mock.patch("tools.story_pipeline.run_pipeline._remove_stale_artifacts", side_effect=partial_remove):
+                with self.assertRaises(KeyboardInterrupt):
+                    run(ScriptedLLMClient(FakeModel()), scope, profile, out3, resume=True)
+
+            mid_manifest = json.loads((out3 / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(mid_manifest["approval_state"]["status"], "INVALIDATED")
+            self.assertFalse((out3 / "plan.json").exists())
+            self.assertTrue((out3 / "script_v1.json").exists())
+
+            c_rec = ScriptedLLMClient(FakeModel())
+            rec3 = run(c_rec, scope, profile, out3, resume=True)
+            called = [c["stage"] for c in c_rec.calls]
+            self.assertIn("plan", called)
+            self.assertIn("script", called)
+            self.assertIn("critic", called)
+            self.assertEqual(rec3["approval_state"]["status"], "INVALIDATED")
+            self.assertEqual(rec3["status"], "NEEDS_REVIEW")
 
 
 if __name__ == "__main__":

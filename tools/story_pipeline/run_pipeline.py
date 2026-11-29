@@ -226,25 +226,171 @@ def _versioned_artifacts(out_dir: Path, from_version: int = 1, *, include_script
     return sorted(found)
 
 
-def _check_locked_resume_integrity(out_dir: Path, scope: StoryScope, background: Sequence[Chapter]) -> None:
-    """In a locked evaluation run, refuse to resume if a downstream artifact exists without its
-    upstream checkpoint (prevents silently regenerating locked inputs)."""
+def _check_locked_resume_integrity(
+    out_dir: Path,
+    scope: StoryScope,
+    background: Sequence[Chapter],
+    profile: NarrativeProfile,
+    saved_deps: Dict[str, Any],
+    *,
+    memory: Optional[StoryMemory] = None,
+    callbacks: bool = True,
+) -> None:
+    """Read-only preflight for locked evaluation runs: validate every existing checkpoint,
+    review record, recap, glossary and dependency binding BEFORE writing any file on disk."""
     all_chapters = sorted([*background, *scope.chapters], key=lambda c: c.order)
-    missing_briefs = [c.order for c in all_chapters if not (out_dir / "briefs" / f"chapter_{c.order:03d}.json").is_file()]
-    has_plan = (out_dir / "plan.json").is_file()
+    brief_paths = {c.order: out_dir / "briefs" / f"chapter_{c.order:03d}.json" for c in all_chapters}
+    missing_briefs = [order for order, path in brief_paths.items() if not path.is_file()]
+    plan_path = out_dir / "plan.json"
+    has_plan = plan_path.is_file()
     script_versions = sorted(int(m.group(1)) for p in out_dir.glob("script_v*.json")
                              if (m := re.fullmatch(r"script_v(\d+)\.json", p.name))) if out_dir.is_dir() else []
     critic_versions = sorted(int(m.group(1)) for p in out_dir.glob("critic_v*.json")
                              if (m := re.fullmatch(r"critic_v(\d+)\.json", p.name))) if out_dir.is_dir() else []
-    if (has_plan or script_versions or critic_versions) and missing_briefs:
+    sc_paths = sorted(p for p in out_dir.glob("source_check_v*.json")
+                      if re.fullmatch(r"source_check_v(\d+)(?:_c\d+)?(?:_s\d+)?\.json", p.name)) if out_dir.is_dir() else []
+    sc_versions = sorted({int(re.fullmatch(r"source_check_v(\d+).*", p.name).group(1)) for p in sc_paths})  # type: ignore[union-attr]
+    has_final = (out_dir / "script_final.md").is_file() or (out_dir / "report.json").is_file()
+
+    if (has_plan or script_versions or critic_versions or sc_versions or has_final) and missing_briefs:
         raise CheckpointError("brief", [f"Locked run missing upstream chapter brief checkpoint(s): {missing_briefs}"], 0)
-    if (script_versions or critic_versions) and not has_plan:
+    if (script_versions or critic_versions or sc_versions or has_final) and not has_plan:
         raise CheckpointError("plan", ["Locked run missing upstream checkpoint plan.json"], 0)
+    if (critic_versions or sc_versions or has_final) and not script_versions:
+        raise CheckpointError("script", ["Locked run missing upstream checkpoint script_v1.json"], 0)
     for ver in critic_versions:
         if ver not in script_versions:
             raise CheckpointError("script", [f"Locked run missing upstream checkpoint script_v{ver}.json"], 0)
+    for ver in sc_versions:
+        if ver not in script_versions or ver not in critic_versions:
+            raise CheckpointError("source_check", [f"Locked run missing upstream checkpoint(s) for source_check v{ver}"], 0)
     if script_versions and script_versions != list(range(1, max(script_versions) + 1)):
         raise CheckpointError("script", [f"Locked run has gap in script versions: {script_versions}"], 0)
+
+    # Validate all review records read-only before any mutation.
+    brief_review_data = _read_review_record(out_dir / BRIEF_REVIEW_FILE)
+    plan_review_data = _read_review_record(out_dir / PLAN_REVIEW_FILE)
+    _read_review_record(out_dir / OWNER_REVIEW_FILE)
+
+    # Validate glossary read-only if present.
+    if memory is not None:
+        glossary_file = memory.directory.parent / "glossary.yaml"
+        if glossary_file.is_file():
+            try:
+                glossary_v0.load(glossary_file)
+            except Exception as exc:  # noqa: BLE001 - YAML/OS/schema errors must fail closed as CheckpointError
+                raise CheckpointError("glossary", [f"Locked run has invalid glossary.yaml: {exc}"], 0) from exc
+
+    # Validate every existing brief checkpoint.
+    brief_schema = stages.load_schema("story_brief_v0")
+    loaded_briefs: List[Dict[str, Any]] = []
+    for chapter in all_chapters:
+        bpath = brief_paths[chapter.order]
+        if bpath.is_file():
+            loaded_briefs.append(read_checkpoint(
+                bpath, "brief", schema=brief_schema,
+                semantic_check=lambda b, c=chapter: stages.brief_semantic_errors(
+                    b, c, scope.source_language, profile.brief_language),
+            ))
+
+    # Validate every existing brief_check checkpoint.
+    bc_dir = out_dir / "brief_check"
+    if bc_dir.is_dir():
+        for chapter in scope.chapters:
+            bc_path = bc_dir / f"chapter_{chapter.order:03d}.json"
+            if bc_path.is_file():
+                read_checkpoint(bc_path, "brief_check", schema_name="brief_check_v0")
+
+    if missing_briefs:
+        return
+
+    episode_briefs = [b for b in loaded_briefs if b["chapter_order"] >= scope.first]
+    recap = recap_context(loaded_briefs, scope.first) if background else None
+    if recap is not None and callbacks:
+        try:
+            found = callback_events(loaded_briefs, episode_briefs, background, scope, profile, recap)
+        except ValueError:
+            found = []
+        if found:
+            recap["callbacks"] = found
+
+    recap_path = out_dir / "memory_recap.json"
+    if recap_path.is_file():
+        saved_recap = read_checkpoint(recap_path, "brief")
+        if recap is not None and saved_recap != recap:
+            raise CheckpointError("brief", ["Locked run memory_recap.json differs from chapter brief checkpoints"], 0)
+
+    # Refuse unapplied brief review edits when plan.json already exists.
+    brief_form = out_dir / BRIEF_FORM
+    if has_plan and brief_form.is_file():
+        try:
+            if episode_brief.parse_brief_review(brief_form.read_text(encoding="utf-8")):
+                raise CheckpointError("brief", ["Locked run cannot apply brief review edits after plan.json exists"], 0)
+        except OSError as exc:
+            raise CheckpointError("brief", [f"Cannot read {BRIEF_FORM}: {exc}"], 0) from exc
+
+    reviewed_briefs = episode_briefs
+    for review in brief_review_data["rounds"]:
+        reviewed_briefs, _ = episode_brief.apply_brief_review(reviewed_briefs, review["edits"])
+    briefs_digest = _canonical_sha256({"briefs": reviewed_briefs, "recap": recap})
+    profile_digest = _canonical_sha256(profile.to_dict())
+
+    if not has_plan:
+        return
+
+    saved_plan_dep = saved_deps.get("plan") or {}
+    if ((saved_plan_dep.get("briefs_sha256") and saved_plan_dep["briefs_sha256"] != briefs_digest)
+            or (saved_plan_dep.get("profile_sha256") and saved_plan_dep["profile_sha256"] != profile_digest)):
+        raise CheckpointError("plan", ["Locked run cannot invalidate plan.json after brief or profile changed"], 0)
+
+    plan_schema = stages.load_schema("narrative_plan_v0")
+    plan = read_checkpoint(
+        plan_path, "plan", schema=plan_schema,
+        semantic_check=lambda p: stages.plan_semantic_errors(p, reviewed_briefs, profile, recap),
+    )
+    events = plan_review.event_texts(reviewed_briefs, recap)
+    reviewed_plan = plan
+    for review in plan_review_data["rounds"]:
+        reviewed_plan, _ = plan_review.apply_plan_review(reviewed_plan, review["edits"], events)
+
+    plan_form = out_dir / PLAN_FORM
+    if script_versions and plan_form.is_file():
+        try:
+            if plan_review.plan_review_edits(reviewed_plan, plan_review.parse_plan_review(
+                    plan_form.read_text(encoding="utf-8"))):
+                raise CheckpointError("plan", ["Locked run cannot apply plan review edits after script_v1.json exists"], 0)
+        except OSError as exc:
+            raise CheckpointError("plan", [f"Cannot read {PLAN_FORM}: {exc}"], 0) from exc
+
+    plan_digest = _canonical_sha256(reviewed_plan)
+    script_schema = stages.load_schema("script_v0")
+    critic_schema = stages.load_schema("critic_v0")
+    sc_schema = stages.load_schema("source_check_v0")
+    scripts_by_ver: Dict[int, Dict[str, Any]] = {}
+    for ver in script_versions:
+        if ver == 1:
+            saved_s1 = saved_deps.get("script_v1") or {}
+            if ((saved_s1.get("plan_sha256") and saved_s1["plan_sha256"] != plan_digest)
+                    or (saved_s1.get("briefs_sha256") and saved_s1["briefs_sha256"] != briefs_digest)
+                    or (saved_s1.get("profile_sha256") and saved_s1["profile_sha256"] != profile_digest)):
+                raise CheckpointError("script", ["Locked run cannot invalidate script_v1.json after plan changed"], 0)
+        scripts_by_ver[ver] = read_checkpoint(
+            out_dir / f"script_v{ver}.json", "script", schema=script_schema,
+            semantic_check=lambda s: stages.script_structure_errors(s, reviewed_plan),
+        )
+    for ver in critic_versions:
+        units = checks.split_units(checks.script_text(scripts_by_ver[ver]))
+        s_digest = _canonical_sha256(scripts_by_ver[ver])
+        saved_c = saved_deps.get(f"critic_v{ver}") or {}
+        if ((saved_c.get("script_sha256") and saved_c["script_sha256"] != s_digest)
+                or (saved_c.get("briefs_sha256") and saved_c["briefs_sha256"] != briefs_digest)):
+            raise CheckpointError("critic", [f"Locked run cannot invalidate critic_v{ver}.json after script changed"], 0)
+        read_checkpoint(
+            out_dir / f"critic_v{ver}.json", "critic", schema=critic_schema,
+            semantic_check=lambda c, u=units: stages.critic_semantic_errors(c, u),
+        )
+    for sc_path in sc_paths:
+        read_checkpoint(sc_path, "source_check", schema=sc_schema)
 
 
 def read_run_manifest(out_dir: Path) -> Optional[Dict[str, Any]]:
@@ -579,6 +725,94 @@ def _merge_usage(previous: Optional[Dict[str, Any]], delta: Dict[str, Any]) -> D
     return {"by_stage": merged_stages, "total": total}
 
 
+def _normalize_usage(usage: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    return _merge_usage(usage, usage_summary(()))
+
+
+def _usage_has_nonzero(usage: Optional[Dict[str, Any]]) -> bool:
+    return any(v > 0 for v in _normalize_usage(usage)["total"].values())
+
+
+def _accounting_snapshot(
+    all_entries: Sequence[Dict[str, Any]],
+    legacy_baseline: Optional[Dict[str, Any]],
+    *,
+    incomplete_reason: Optional[str] = None,
+    unlogged_checkpoints: Sequence[str] = (),
+) -> Tuple[int, Dict[str, Any], Dict[str, Any]]:
+    """Combine verified call log entries with any preserved legacy aggregate baseline without
+    fabricating call records or losing historical totals across repeated resumes."""
+    verified_calls = len(all_entries)
+    verified_usage = usage_summary(all_entries)
+    if legacy_baseline is not None:
+        base_calls = _nonneg_int(legacy_baseline.get("model_calls"))
+        cumulative_calls = base_calls + verified_calls
+        cumulative_usage = _merge_usage(legacy_baseline.get("usage"), verified_usage)
+        accounting: Dict[str, Any] = {
+            "mode": "legacy_baseline_plus_call_log",
+            "complete": incomplete_reason is None,
+            "verified_calls": verified_calls,
+            "legacy_baseline_calls": base_calls,
+            "verified_usage": verified_usage,
+        }
+    else:
+        cumulative_calls = verified_calls
+        cumulative_usage = verified_usage
+        accounting = {
+            "mode": "call_log",
+            "complete": incomplete_reason is None,
+            "verified_calls": verified_calls,
+            "legacy_baseline_calls": 0,
+        }
+    if incomplete_reason is not None:
+        accounting["incomplete_reason"] = incomplete_reason
+        accounting["unlogged_checkpoints"] = list(unlogged_checkpoints)
+    return cumulative_calls, cumulative_usage, accounting
+
+
+def _detect_unlogged_checkpoints(
+    out_dir: Path,
+    scope: StoryScope,
+    background: Sequence[Chapter],
+    saved: Dict[str, Any],
+    prior_entries: Sequence[Dict[str, Any]],
+) -> List[str]:
+    """After an unclean exit (saved status == RUNNING), verify whether existing generated
+    checkpoints have corresponding logged calls in calls.jsonl."""
+    if not out_dir.is_dir():
+        return []
+    counts: Dict[str, int] = {}
+    for entry in prior_entries:
+        if entry.get("valid") is not False:
+            stage = str(entry.get("stage") or "")
+            counts[stage] = counts.get(stage, 0) + 1
+    brief_sources = saved.get("brief_sources") if isinstance(saved.get("brief_sources"), dict) else {}
+    unlogged: List[str] = []
+    all_chapters = sorted([*background, *scope.chapters], key=lambda c: c.order)
+    model_briefs = [
+        f"briefs/chapter_{c.order:03d}.json"
+        for c in all_chapters
+        if (out_dir / "briefs" / f"chapter_{c.order:03d}.json").is_file()
+        and brief_sources.get(str(c.order)) != "memory"
+    ]
+    if len(model_briefs) > counts.get("brief", 0):
+        unlogged.extend(model_briefs[counts.get("brief", 0):])
+    if (out_dir / "plan.json").is_file() and counts.get("plan", 0) < 1:
+        unlogged.append("plan.json")
+    if (out_dir / "script_v1.json").is_file() and counts.get("script", 0) < 1:
+        unlogged.append("script_v1.json")
+    critic_files = sorted(p.name for p in out_dir.glob("critic_v*.json")
+                          if re.fullmatch(r"critic_v(\d+)\.json", p.name))
+    if len(critic_files) > counts.get("critic", 0):
+        unlogged.extend(critic_files[counts.get("critic", 0):])
+    revised_files = sorted(p.name for p in out_dir.glob("script_v*.json")
+                           if (m := re.fullmatch(r"script_v(\d+)\.json", p.name)) and int(m.group(1)) >= 2)
+    revise_calls = counts.get("revise", 0) + counts.get("patch", 0)
+    if len(revised_files) > revise_calls:
+        unlogged.extend(revised_files[revise_calls:])
+    return unlogged
+
+
 def _usage_line(usage: Optional[Dict[str, Any]]) -> str:
     if not usage or not usage["total"]["calls"]:
         return "- Token: không có số liệu"
@@ -898,25 +1132,90 @@ def check_brief_normalization(enabled: bool, locked: bool, *,
         raise ValueError("Brief fingerprint differs from the saved run; use a new output directory")
 
 
+def _deps_sha256(briefs_digest: Optional[str], plan_digest: Optional[str]) -> Optional[str]:
+    if not isinstance(briefs_digest, str) or not isinstance(plan_digest, str):
+        return None
+    return _canonical_sha256({"briefs_sha256": briefs_digest, "plan_sha256": plan_digest})
+
+
 def _check_approval_invalidation(
     out_dir: Path,
+    saved: Optional[Dict[str, Any]],
     saved_deps: Dict[str, Any],
     final_script_sha256: Optional[str],
+    current_deps_sha256: Optional[str],
     invalidated: Sequence[Dict[str, Any]],
+    *,
+    stale_downstream: bool = False,
 ) -> Optional[Dict[str, Any]]:
-    """Never treat an earlier gate approval as still valid after inputs or final script changed."""
+    """Durably invalidate earlier gate approvals when inputs or final script change.
+    Never silently restore approval on later resumes unless a brand-new valid review
+    proves the current script and dependency version."""
+    prior_approval = (saved or {}).get("approval_state") if isinstance((saved or {}).get("approval_state"), dict) else None
+    prior_invalidated = prior_approval is not None and prior_approval.get("status") == "INVALIDATED"
     result_path = out_dir / "gate_review_result.json"
     if not result_path.is_file():
-        return None
+        return dict(prior_approval) if prior_invalidated else None
+    result_sha256 = _file_sha256(result_path)
     try:
         saved_result = json.loads(result_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):
-        return {"status": "INVALIDATED", "reason": "unreadable_gate_review_result",
-                "current_script_sha256": final_script_sha256}
+        return {
+            "status": "INVALIDATED",
+            "reason": "unreadable_gate_review_result",
+            "current_script_sha256": final_script_sha256,
+            "current_deps_sha256": current_deps_sha256,
+            "invalidated_result_sha256": result_sha256,
+        }
     if not isinstance(saved_result, dict):
-        return None
+        return dict(prior_approval) if prior_invalidated else None
+    if saved_result.get("status") == "STALE":
+        return {
+            "status": "INVALIDATED",
+            "reason": saved_result.get("stale_reason") or "stale_gate_review_result",
+            "previous_status": saved_result.get("status"),
+            "previous_verdict": saved_result.get("official_verdict"),
+            "previous_script_sha256": saved_result.get("script_sha256"),
+            "current_script_sha256": final_script_sha256,
+            "previous_deps_sha256": saved_result.get("deps_sha256"),
+            "current_deps_sha256": current_deps_sha256,
+            "invalidated_result_sha256": result_sha256,
+            "invalidated_form_sha256": saved_result.get("form_sha256"),
+        }
     prior_hash = saved_result.get("script_sha256") or (saved_deps.get("final") or {}).get("script_sha256")
-    changed = bool(invalidated) or (prior_hash is not None and final_script_sha256 is not None and prior_hash != final_script_sha256)
+    prior_deps_sha = saved_result.get("deps_sha256") or _deps_sha256(
+        (saved_deps.get("final") or {}).get("briefs_sha256"),
+        (saved_deps.get("final") or {}).get("plan_sha256"),
+    )
+    script_changed = prior_hash is not None and final_script_sha256 != prior_hash
+    deps_changed = (prior_deps_sha is not None and current_deps_sha256 is not None
+                    and prior_deps_sha != current_deps_sha256)
+    changed = bool(invalidated) or stale_downstream or script_changed or deps_changed
+    if prior_invalidated:
+        is_new_result = result_sha256 != prior_approval.get("invalidated_result_sha256")
+        is_new_form = (saved_result.get("form_sha256") is None
+                       or saved_result.get("form_sha256") != prior_approval.get("invalidated_form_sha256"))
+        reapproved = (
+            not changed
+            and is_new_result
+            and is_new_form
+            and saved_result.get("status") == "SCORED"
+            and saved_result.get("official_verdict") in ("PASS", "PASS_WITH_MINOR_EDITS")
+            and saved_result.get("script_sha256") is not None
+            and final_script_sha256 is not None
+            and saved_result["script_sha256"] == final_script_sha256
+            and (saved_result.get("deps_sha256") is None
+                 or current_deps_sha256 is None
+                 or saved_result["deps_sha256"] == current_deps_sha256)
+        )
+        if reapproved:
+            return None
+        return {
+            **prior_approval,
+            "status": "INVALIDATED",
+            "current_script_sha256": final_script_sha256,
+            "current_deps_sha256": current_deps_sha256,
+        }
     if not changed:
         return None
     return {
@@ -926,6 +1225,10 @@ def _check_approval_invalidation(
         "previous_verdict": saved_result.get("official_verdict"),
         "previous_script_sha256": prior_hash,
         "current_script_sha256": final_script_sha256,
+        "previous_deps_sha256": prior_deps_sha,
+        "current_deps_sha256": current_deps_sha256,
+        "invalidated_result_sha256": result_sha256,
+        "invalidated_form_sha256": saved_result.get("form_sha256"),
     }
 
 
@@ -957,12 +1260,50 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
     saved_deps: Dict[str, Any] = dict((saved or {}).get("artifact_dependencies") or {})
     deps: Dict[str, Any] = dict(saved_deps)
 
+    # F1: preserve legacy aggregate baseline across all future resumes without fabricating call records.
+    legacy_baseline: Optional[Dict[str, Any]] = None
+    if resume and saved is not None:
+        if isinstance(saved.get("usage_baseline"), dict):
+            legacy_baseline = dict(saved["usage_baseline"])
+        elif not has_prior_call_log and (
+            _nonneg_int(saved.get("model_calls")) > 0 or _usage_has_nonzero(saved.get("usage"))
+        ):
+            legacy_baseline = {
+                "source": "legacy_manifest_without_call_log",
+                "model_calls": _nonneg_int(saved.get("model_calls")),
+                "usage": _normalize_usage(saved.get("usage")),
+            }
+
+    # F3: detect unclean prior exit (RUNNING left on disk) and any unlogged checkpoints.
+    unclean_prior_exit = bool(resume and saved is not None and saved.get("status") == "RUNNING")
+    saved_accounting = (saved or {}).get("usage_accounting") if isinstance((saved or {}).get("usage_accounting"), dict) else {}
+    incomplete_reason: Optional[str] = None
+    unlogged_checkpoints: List[str] = []
+    if resume and saved_accounting.get("complete") is False:
+        incomplete_reason = str(saved_accounting.get("incomplete_reason") or "prior_incomplete_accounting")
+        unlogged_checkpoints = list(saved_accounting.get("unlogged_checkpoints") or [])
+    if unclean_prior_exit and legacy_baseline is None:
+        detected_unlogged = _detect_unlogged_checkpoints(out_dir, scope, background, saved or {}, prior_entries)
+        if detected_unlogged:
+            incomplete_reason = "unclean_crash_unlogged_checkpoints"
+            unlogged_checkpoints = sorted(set(unlogged_checkpoints + detected_unlogged))
+
     out_dir.mkdir(parents=True, exist_ok=True)
     if hasattr(client, "for_run"):
         client = client.for_run(out_dir.name)
-    log = CallLog(include_provider=not locked)
     started = time.time()
     invocation_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    def _persist_call_log(_entry: Dict[str, Any]) -> None:
+        all_entries = prior_entries + log.entries
+        calls_text = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in all_entries)
+        atomic_write_text(calls_path, calls_text)
+
+    log = CallLog(include_provider=not locked, on_add=_persist_call_log)
+    init_calls, init_usage, init_accounting = _accounting_snapshot(
+        prior_entries, legacy_baseline,
+        incomplete_reason=incomplete_reason, unlogged_checkpoints=unlogged_checkpoints,
+    )
     manifest: Dict[str, Any] = {
         "pipeline_version": PIPELINE_VERSION,
         "run_id": out_dir.name,
@@ -989,7 +1330,28 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         "source_warnings": layout_warnings([*background, *scope.chapters]),
         "versions": [],
         "status": "RUNNING",
+        "model_calls": init_calls,
+        "usage": init_usage,
+        "usage_accounting": init_accounting,
+        "seconds": round(prior_seconds, 1),
+        "active_invocation": {
+            "started_utc": invocation_started,
+            "resumed": resume,
+            "calls_at_start": len(prior_entries),
+        },
     }
+    if legacy_baseline is not None:
+        manifest["usage_baseline"] = legacy_baseline
+    if resume and saved is not None and isinstance(saved.get("approval_state"), dict):
+        manifest["approval_state"] = dict(saved["approval_state"])
+    if resume and saved is not None and isinstance(saved.get("latest_invocation"), dict):
+        manifest["latest_invocation"] = dict(saved["latest_invocation"])
+    if unclean_prior_exit:
+        manifest["recovery"] = {
+            "recovered_from_unclean_exit": True,
+            "previous_status": "RUNNING",
+            "unlogged_checkpoints": list(unlogged_checkpoints),
+        }
     # Unversioned checkpoints cannot establish the provenance of their reused artifacts.
     if not locked and (saved is None or "source_identity" in saved):
         manifest["source_identity"] = _source_identity(scope, background)
@@ -999,22 +1361,43 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
     if deps:
         manifest["artifact_dependencies"] = deps
 
+    def _checkpoint_manifest() -> None:
+        if locked and resume and not log.entries:
+            return
+        manifest["updated_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        c_calls, c_usage, c_accounting = _accounting_snapshot(
+            prior_entries + log.entries, legacy_baseline,
+            incomplete_reason=incomplete_reason, unlogged_checkpoints=unlogged_checkpoints,
+        )
+        manifest["model_calls"] = c_calls
+        manifest["usage"] = c_usage
+        manifest["usage_accounting"] = c_accounting
+        if legacy_baseline is not None:
+            manifest["usage_baseline"] = legacy_baseline
+        if deps:
+            manifest["artifact_dependencies"] = deps
+        else:
+            manifest.pop("artifact_dependencies", None)
+        write_json(manifest_path, manifest)
+
     def finish(status: str, error: Optional[str] = None, *, preserve_locked_files: bool = False) -> Dict[str, Any]:
         manifest["status"] = status
         manifest["updated_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        manifest.pop("active_invocation", None)
         if error:
             manifest["error"] = error
         invocation_seconds = round(time.time() - started, 1)
         delta_usage = usage_summary(log.entries)
         all_entries = prior_entries + log.entries
-        if has_prior_call_log or not (resume and saved is not None):
-            cumulative_calls = len(all_entries)
-            cumulative_usage = usage_summary(all_entries)
-        else:
-            cumulative_calls = _nonneg_int(saved.get("model_calls")) + len(log.entries)
-            cumulative_usage = _merge_usage(saved.get("usage"), delta_usage)
+        cumulative_calls, cumulative_usage, accounting = _accounting_snapshot(
+            all_entries, legacy_baseline,
+            incomplete_reason=incomplete_reason, unlogged_checkpoints=unlogged_checkpoints,
+        )
         manifest["model_calls"] = cumulative_calls
         manifest["usage"] = cumulative_usage
+        manifest["usage_accounting"] = accounting
+        if legacy_baseline is not None:
+            manifest["usage_baseline"] = legacy_baseline
         manifest["seconds"] = round(prior_seconds + invocation_seconds, 1)
         manifest["latest_invocation"] = {
             "started_utc": invocation_started,
@@ -1028,7 +1411,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             manifest["artifact_dependencies"] = deps
         if preserve_locked_files:
             return manifest
-        if log.entries or not calls_path.exists():
+        if log.entries or (not calls_path.exists() and legacy_baseline is None):
             calls_text = "".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in all_entries)
             atomic_write_text(calls_path, calls_text)
         write_json(manifest_path, manifest)
@@ -1036,7 +1419,10 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
 
     try:
         if locked and resume:
-            _check_locked_resume_integrity(out_dir, scope, background)
+            _check_locked_resume_integrity(
+                out_dir, scope, background, profile, saved_deps,
+                memory=memory, callbacks=callbacks,
+            )
         if not (locked and resume and saved is not None):
             write_json(manifest_path, manifest)
 
@@ -1116,6 +1502,12 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         if stop_after == "brief":
             if plan_stale:
                 manifest["stale_artifacts"] = sorted([plan_path.name, *(p.name for p in _versioned_artifacts(out_dir, 1))])
+            early_approval = _check_approval_invalidation(
+                out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"), None,
+                manifest.get("invalidated_artifacts") or (), stale_downstream=plan_stale,
+            )
+            if early_approval is not None:
+                manifest["approval_state"] = early_approval
             return finish("STOPPED_AFTER_BRIEF")
 
         # One spelling per character (tools/story_memory/glossary_v0.py), kept with the memory.
@@ -1134,13 +1526,20 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         if plan_stale:
             if locked:
                 raise CheckpointError("plan", ["Locked run cannot invalidate plan.json after brief changed"], 0)
-            stale_paths = [plan_path, *_versioned_artifacts(out_dir, 1)]
-            removed = _remove_stale_artifacts(stale_paths)
             _supersede_review_record(out_dir / PLAN_REVIEW_FILE, "brief_changed")
             _supersede_review_record(out_dir / OWNER_REVIEW_FILE, "brief_changed")
             for key in list(deps):
                 if key == "plan" or key == "final" or key.startswith(("script_v", "critic_v", "source_check_v")):
                     deps.pop(key, None)
+            pre_approval = _check_approval_invalidation(
+                out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"), None,
+                [{"stage": "plan", "reason": "brief_changed"}], stale_downstream=True,
+            )
+            if pre_approval is not None:
+                manifest["approval_state"] = pre_approval
+            _checkpoint_manifest()
+            stale_paths = [plan_path, *_versioned_artifacts(out_dir, 1)]
+            removed = _remove_stale_artifacts(stale_paths)
             manifest.setdefault("invalidated_artifacts", []).append(
                 {"stage": "plan", "reason": "brief_changed", "artifacts": removed})
 
@@ -1156,6 +1555,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             allow_reuse=not plan_stale,
         )
         deps["plan"] = {"briefs_sha256": briefs_digest, "profile_sha256": profile_digest}
+        if not plan_existed:
+            _checkpoint_manifest()
         # M8: plan checks, the review page and the owner's beat edits (before the script).
         plan, plan_review_added = plan_review_step(out_dir, plan, briefs, recap, glossary, manifest, resume,
                                                    locked=locked)
@@ -1175,16 +1576,31 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         if stop_after == "plan":
             if script_v1_stale:
                 manifest["stale_artifacts"] = sorted(p.name for p in _versioned_artifacts(out_dir, 1))
+            early_approval = _check_approval_invalidation(
+                out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
+                _deps_sha256(briefs_digest, plan_digest),
+                manifest.get("invalidated_artifacts") or (), stale_downstream=script_v1_stale,
+            )
+            if early_approval is not None:
+                manifest["approval_state"] = early_approval
             return finish("STOPPED_AFTER_PLAN")
 
         if script_v1_stale:
             if locked:
                 raise CheckpointError("script", ["Locked run cannot invalidate script_v1.json after plan changed"], 0)
-            removed = _remove_stale_artifacts(_versioned_artifacts(out_dir, 1))
             _supersede_review_record(out_dir / OWNER_REVIEW_FILE, "plan_changed")
             for key in list(deps):
                 if key == "final" or key.startswith(("script_v", "critic_v", "source_check_v")):
                     deps.pop(key, None)
+            pre_approval = _check_approval_invalidation(
+                out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
+                _deps_sha256(briefs_digest, plan_digest),
+                [{"stage": "script_v1", "reason": "plan_changed"}], stale_downstream=True,
+            )
+            if pre_approval is not None:
+                manifest["approval_state"] = pre_approval
+            _checkpoint_manifest()
+            removed = _remove_stale_artifacts(_versioned_artifacts(out_dir, 1))
             if removed:
                 manifest.setdefault("invalidated_artifacts", []).append(
                     {"stage": "script_v1", "reason": "brief_changed" if plan_stale else "plan_changed",
@@ -1206,6 +1622,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             "plan_sha256": plan_digest,
             "profile_sha256": profile_digest,
         }
+        if not script_v1_existed:
+            _checkpoint_manifest()
         atomic_write_text(out_dir / "script_v1.md", script_markdown(script, "v1"))
         declared_pronouns = script.get("pronouns")  # a full revision may drop them
         critic: Optional[Dict[str, Any]] = None
@@ -1240,8 +1658,6 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     if locked:
                         raise CheckpointError(
                             "critic", [f"Locked run cannot invalidate {critic_path.name} after script changed"], 0)
-                    removed = _remove_stale_artifacts(
-                        _versioned_artifacts(out_dir, version, include_script_from=version + 1))
                     for key in list(deps):
                         if key == "final":
                             deps.pop(key, None)
@@ -1249,6 +1665,16 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                             ver_num = int(m.group(2))
                             if ver_num > version or (ver_num == version and m.group(1) != "script"):
                                 deps.pop(key, None)
+                    pre_approval = _check_approval_invalidation(
+                        out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
+                        _deps_sha256(briefs_digest, plan_digest),
+                        [{"stage": f"critic_v{version}", "reason": "script_changed"}], stale_downstream=True,
+                    )
+                    if pre_approval is not None:
+                        manifest["approval_state"] = pre_approval
+                    _checkpoint_manifest()
+                    removed = _remove_stale_artifacts(
+                        _versioned_artifacts(out_dir, version, include_script_from=version + 1))
                     if removed:
                         manifest.setdefault("invalidated_artifacts", []).append(
                             {"stage": f"critic_v{version}", "reason": "script_changed", "artifacts": removed})
@@ -1270,6 +1696,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     allow_reuse=not critic_stale,
                 )
                 deps[f"critic_v{version}"] = {"script_sha256": script_digest, "briefs_sha256": briefs_digest}
+                if not critic_reused:
+                    _checkpoint_manifest()
                 audit = stages.strength_audit(critic, briefs, recap, units, profile.target_language,
                                               profile.brief_language)
                 audit += stages.hedge_audit(critic, briefs, recap, units, profile.target_language,
@@ -1428,6 +1856,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         # The narration alone (no comment line, no Markdown), ready for a voice-over tool.
         atomic_write_text(out_dir / "script_final.txt", checks.script_text(script).strip() + "\n")
         final_script_sha256 = _file_sha256(out_dir / "script_final.md")
+        current_deps_sha256 = _deps_sha256(briefs_digest, plan_digest)
         deps["final"] = {
             "version": version,
             "script_sha256": final_script_sha256,
@@ -1435,9 +1864,13 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             "plan_sha256": plan_digest,
         }
         approval_state = _check_approval_invalidation(
-            out_dir, saved_deps, final_script_sha256, manifest.get("invalidated_artifacts") or ())
+            out_dir, saved, saved_deps, final_script_sha256, current_deps_sha256,
+            manifest.get("invalidated_artifacts") or (),
+        )
         if approval_state is not None:
             manifest["approval_state"] = approval_state
+        else:
+            manifest.pop("approval_state", None)
         final_units = checks.split_units(checks.script_text(script))
         final_audit = (stages.strength_audit(critic, briefs, recap, final_units, profile.target_language,
                                              profile.brief_language)

@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 150 — test functions: 1532
+Suites: 13 — test files: 150 — test functions: 1535
 
 ## canonical_story
 
@@ -606,7 +606,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`,
 
 - `QuotaReaderTests.test_ledger_without_quota_table_provides_today_only`
 
-### test_run_reader (5)
+### test_run_reader (6)
 Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RunReaderTests.test_scan_reads_newest_fifty_manifests_and_ignores_corrupt_input`
@@ -614,6 +614,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`
 - `RunReaderTests.test_episode_status_and_latest_invocation_fallback`
 - `RunReaderTests.test_call_log_falls_back_to_manifest_per_total`
 - `RunReaderTests.test_call_log_line_cap_marks_totals_partial`
+- `RunReaderTests.test_legacy_resumed_run_reports_cumulative_baseline_and_partial_call_log`
 
 ### test_server (7)
 Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.data_source`, `tools.ops_dashboard.server`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -2043,8 +2044,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_rout
 - `CliTests.test_bad_episode_plan_is_rejected_before_any_call`
 - `CliTests.test_rerun_resumes_completed_episode_when_brief_or_plan_review_is_pending`
 
-### test_story_pipeline_v0 (68)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
+### test_story_pipeline_v0 (70)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
 
 - `test_profile`
 - `SourceTests.test_parse_range`
@@ -2114,6 +2115,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, 
 - `RuntimeIntegrityAndRecoveryTests.test_editing_script_invalidates_critic_source_check_and_approval_while_reusing_upstream`
 - `RuntimeIntegrityAndRecoveryTests.test_atomic_write_preserves_previous_checkpoint_on_interruption`
 - `RuntimeIntegrityAndRecoveryTests.test_locked_benchmark_artifacts_are_never_mutated_or_auto_regenerated`
+- `RuntimeIntegrityAndRecoveryTests.test_approval_invalidation_is_durable_and_requires_new_valid_review`
+- `RuntimeIntegrityAndRecoveryTests.test_crash_recovery_preserves_running_manifest_durable_calls_and_flags_incomplete_accounting`
 
 ## story_retrieval
 

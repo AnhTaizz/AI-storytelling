@@ -244,6 +244,22 @@ class CommandLineTests(unittest.TestCase):
             stale = gr.score_forms([run])[0]
             self.assertEqual((stale["status"], stale["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
             self.assertIn("changed", stale["stale_reason"])
+            # Deleting script_final.md after form generation also marks the review STALE.
+            script_path.unlink()
+            missing = gr.score_forms([run])[0]
+            self.assertEqual((missing["status"], missing["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
+            self.assertIn("missing", missing["stale_reason"])
+
+            # A legacy form lacking <!-- script_sha256: ... --> must NOT silently adopt current script_final.md hash.
+            legacy_run = make_run(Path(directory), "ep2")
+            legacy_script = legacy_run / "script_final.md"
+            legacy_script.write_text("<!-- final v1 -->\n\nNội dung legacy.\n", encoding="utf-8")
+            legacy_form = gr.write_forms([legacy_run])[0]
+            stripped = "\n".join(line for line in legacy_form.read_text(encoding="utf-8").splitlines()
+                                 if "script_sha256:" not in line) + "\n"
+            legacy_form.write_text(fill(stripped, decisions={1: "không"}), encoding="utf-8")
+            legacy_result = gr.score_forms([legacy_run])[0]
+            self.assertNotIn("script_sha256", legacy_result)
 
 
 if __name__ == "__main__":
