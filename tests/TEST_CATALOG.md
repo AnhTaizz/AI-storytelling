@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 150 — test functions: 1535
+Suites: 13 — test files: 150 — test functions: 1537
 
 ## canonical_story
 
@@ -2044,7 +2044,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_rout
 - `CliTests.test_bad_episode_plan_is_rejected_before_any_call`
 - `CliTests.test_rerun_resumes_completed_episode_when_brief_or_plan_review_is_pending`
 
-### test_story_pipeline_v0 (70)
+### test_story_pipeline_v0 (72)
 Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
 
 - `test_profile`
@@ -2117,6 +2117,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, 
 - `RuntimeIntegrityAndRecoveryTests.test_locked_benchmark_artifacts_are_never_mutated_or_auto_regenerated`
 - `RuntimeIntegrityAndRecoveryTests.test_approval_invalidation_is_durable_and_requires_new_valid_review`
 - `RuntimeIntegrityAndRecoveryTests.test_crash_recovery_preserves_running_manifest_durable_calls_and_flags_incomplete_accounting`
+- `RuntimeIntegrityAndRecoveryTests.test_strict_reapproval_binding_requires_script_deps_form_and_human_review`
+- `RuntimeIntegrityAndRecoveryTests.test_interrupted_invalidation_recovers_idempotently_across_stages_and_repeated_crashes`
 
 ## story_retrieval
 

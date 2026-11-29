@@ -1192,21 +1192,35 @@ def _check_approval_invalidation(
                     and prior_deps_sha != current_deps_sha256)
     changed = bool(invalidated) or stale_downstream or script_changed or deps_changed
     if prior_invalidated:
-        is_new_result = result_sha256 != prior_approval.get("invalidated_result_sha256")
-        is_new_form = (saved_result.get("form_sha256") is None
-                       or saved_result.get("form_sha256") != prior_approval.get("invalidated_form_sha256"))
+        # Strict reapproval binding (F2.1): clearing an INVALIDATED approval requires a newly
+        # completed valid human review with verifiable script, dependency, and form identities.
+        saved_script_sha = saved_result.get("script_sha256")
+        saved_deps_sha = saved_result.get("deps_sha256")
+        saved_form_sha = saved_result.get("form_sha256")
+        is_new_result = (
+            result_sha256 is not None
+            and result_sha256 != prior_approval.get("invalidated_result_sha256")
+        )
+        is_new_form = (
+            isinstance(saved_form_sha, str)
+            and bool(saved_form_sha)
+            and saved_form_sha != prior_approval.get("invalidated_form_sha256")
+        )
         reapproved = (
             not changed
             and is_new_result
             and is_new_form
             and saved_result.get("status") == "SCORED"
+            and saved_result.get("reviewer_kind") == "human"
             and saved_result.get("official_verdict") in ("PASS", "PASS_WITH_MINOR_EDITS")
-            and saved_result.get("script_sha256") is not None
+            and isinstance(saved_script_sha, str)
+            and bool(saved_script_sha)
             and final_script_sha256 is not None
-            and saved_result["script_sha256"] == final_script_sha256
-            and (saved_result.get("deps_sha256") is None
-                 or current_deps_sha256 is None
-                 or saved_result["deps_sha256"] == current_deps_sha256)
+            and saved_script_sha == final_script_sha256
+            and isinstance(saved_deps_sha, str)
+            and bool(saved_deps_sha)
+            and current_deps_sha256 is not None
+            and saved_deps_sha == current_deps_sha256
         )
         if reapproved:
             return None
@@ -1344,6 +1358,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         manifest["usage_baseline"] = legacy_baseline
     if resume and saved is not None and isinstance(saved.get("approval_state"), dict):
         manifest["approval_state"] = dict(saved["approval_state"])
+    if resume and saved is not None and isinstance(saved.get("pending_invalidation"), dict):
+        manifest["pending_invalidation"] = dict(saved["pending_invalidation"])
     if resume and saved is not None and isinstance(saved.get("latest_invocation"), dict):
         manifest["latest_invocation"] = dict(saved["latest_invocation"])
     if unclean_prior_exit:
@@ -1379,6 +1395,41 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         else:
             manifest.pop("artifact_dependencies", None)
         write_json(manifest_path, manifest)
+
+    def _execute_invalidation(
+        stage: str,
+        reason: str,
+        stale_paths: Sequence[Path],
+        dep_keys: Sequence[str],
+        *,
+        supersede_reviews: Sequence[str] = (),
+        pre_approval: Optional[Dict[str, Any]] = None,
+    ) -> List[str]:
+        """Crash-safe, idempotent invalidation boundary (F3.1): persist durable invalidation
+        intent while retaining existing dependency metadata until all stale files are removed."""
+        artifact_names = sorted({p.name for p in stale_paths})
+        manifest["pending_invalidation"] = {
+            "stage": stage,
+            "reason": reason,
+            "artifacts": artifact_names,
+            "dep_keys": sorted(set(dep_keys)),
+            "supersede_reviews": list(supersede_reviews),
+        }
+        if pre_approval is not None:
+            manifest["approval_state"] = pre_approval
+        _checkpoint_manifest()
+        for review_file in supersede_reviews:
+            _supersede_review_record(out_dir / review_file, reason)
+        removed = _remove_stale_artifacts([out_dir / name for name in artifact_names])
+        for key in dep_keys:
+            deps.pop(key, None)
+            saved_deps.pop(key, None)
+        manifest.pop("pending_invalidation", None)
+        _checkpoint_manifest()
+        if removed:
+            manifest.setdefault("invalidated_artifacts", []).append(
+                {"stage": stage, "reason": reason, "artifacts": removed})
+        return removed
 
     def finish(status: str, error: Optional[str] = None, *, preserve_locked_files: bool = False) -> Dict[str, Any]:
         manifest["status"] = status
@@ -1419,12 +1470,23 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
 
     try:
         if locked and resume:
+            if isinstance((saved or {}).get("pending_invalidation"), dict):
+                raise CheckpointError("invalidation", ["Locked run has interrupted pending_invalidation"], 0)
             _check_locked_resume_integrity(
                 out_dir, scope, background, profile, saved_deps,
                 memory=memory, callbacks=callbacks,
             )
         if not (locked and resume and saved is not None):
             write_json(manifest_path, manifest)
+        if resume and not locked and isinstance(manifest.get("pending_invalidation"), dict):
+            pending = manifest["pending_invalidation"]
+            _execute_invalidation(
+                str(pending.get("stage") or "recovery"),
+                str(pending.get("reason") or "interrupted_invalidation"),
+                [out_dir / name for name in (pending.get("artifacts") or ()) if isinstance(name, str)],
+                [key for key in (pending.get("dep_keys") or ()) if isinstance(key, str)],
+                supersede_reviews=[name for name in (pending.get("supersede_reviews") or ()) if isinstance(name, str)],
+            )
 
         brief_schema = stages.load_schema("story_brief_v0")
         plan_schema = stages.load_schema("narrative_plan_v0")
@@ -1526,22 +1588,19 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         if plan_stale:
             if locked:
                 raise CheckpointError("plan", ["Locked run cannot invalidate plan.json after brief changed"], 0)
-            _supersede_review_record(out_dir / PLAN_REVIEW_FILE, "brief_changed")
-            _supersede_review_record(out_dir / OWNER_REVIEW_FILE, "brief_changed")
-            for key in list(deps):
-                if key == "plan" or key == "final" or key.startswith(("script_v", "critic_v", "source_check_v")):
-                    deps.pop(key, None)
+            dep_keys = [key for key in deps if key == "plan" or key == "final"
+                        or key.startswith(("script_v", "critic_v", "source_check_v"))]
             pre_approval = _check_approval_invalidation(
                 out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"), None,
                 [{"stage": "plan", "reason": "brief_changed"}], stale_downstream=True,
             )
-            if pre_approval is not None:
-                manifest["approval_state"] = pre_approval
-            _checkpoint_manifest()
-            stale_paths = [plan_path, *_versioned_artifacts(out_dir, 1)]
-            removed = _remove_stale_artifacts(stale_paths)
-            manifest.setdefault("invalidated_artifacts", []).append(
-                {"stage": "plan", "reason": "brief_changed", "artifacts": removed})
+            _execute_invalidation(
+                "plan", "brief_changed",
+                [plan_path, *_versioned_artifacts(out_dir, 1)],
+                dep_keys,
+                supersede_reviews=(PLAN_REVIEW_FILE, OWNER_REVIEW_FILE),
+                pre_approval=pre_approval,
+            )
 
         plan_existed = resume and not plan_stale and plan_path.is_file()
         progress("plan")
@@ -1588,23 +1647,20 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         if script_v1_stale:
             if locked:
                 raise CheckpointError("script", ["Locked run cannot invalidate script_v1.json after plan changed"], 0)
-            _supersede_review_record(out_dir / OWNER_REVIEW_FILE, "plan_changed")
-            for key in list(deps):
-                if key == "final" or key.startswith(("script_v", "critic_v", "source_check_v")):
-                    deps.pop(key, None)
+            dep_keys = [key for key in deps if key == "final" or key.startswith(("script_v", "critic_v", "source_check_v"))]
+            reason = "brief_changed" if plan_stale else "plan_changed"
             pre_approval = _check_approval_invalidation(
                 out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
                 _deps_sha256(briefs_digest, plan_digest),
-                [{"stage": "script_v1", "reason": "plan_changed"}], stale_downstream=True,
+                [{"stage": "script_v1", "reason": reason}], stale_downstream=True,
             )
-            if pre_approval is not None:
-                manifest["approval_state"] = pre_approval
-            _checkpoint_manifest()
-            removed = _remove_stale_artifacts(_versioned_artifacts(out_dir, 1))
-            if removed:
-                manifest.setdefault("invalidated_artifacts", []).append(
-                    {"stage": "script_v1", "reason": "brief_changed" if plan_stale else "plan_changed",
-                     "artifacts": removed})
+            _execute_invalidation(
+                "script_v1", reason,
+                _versioned_artifacts(out_dir, 1),
+                dep_keys,
+                supersede_reviews=(OWNER_REVIEW_FILE,),
+                pre_approval=pre_approval,
+            )
 
         script_v1_existed = resume and not script_v1_stale and script_v1_path.is_file()
         progress("script v1")
@@ -1658,26 +1714,24 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     if locked:
                         raise CheckpointError(
                             "critic", [f"Locked run cannot invalidate {critic_path.name} after script changed"], 0)
-                    for key in list(deps):
-                        if key == "final":
-                            deps.pop(key, None)
-                        elif (m := re.fullmatch(r"(script|critic|source_check)_v(\d+)", key)):
-                            ver_num = int(m.group(2))
-                            if ver_num > version or (ver_num == version and m.group(1) != "script"):
-                                deps.pop(key, None)
+                    dep_keys = [
+                        key for key in deps
+                        if key == "final" or (
+                            (m := re.fullmatch(r"(script|critic|source_check)_v(\d+)", key))
+                            and (int(m.group(2)) > version or (int(m.group(2)) == version and m.group(1) != "script"))
+                        )
+                    ]
                     pre_approval = _check_approval_invalidation(
                         out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
                         _deps_sha256(briefs_digest, plan_digest),
                         [{"stage": f"critic_v{version}", "reason": "script_changed"}], stale_downstream=True,
                     )
-                    if pre_approval is not None:
-                        manifest["approval_state"] = pre_approval
-                    _checkpoint_manifest()
-                    removed = _remove_stale_artifacts(
-                        _versioned_artifacts(out_dir, version, include_script_from=version + 1))
-                    if removed:
-                        manifest.setdefault("invalidated_artifacts", []).append(
-                            {"stage": f"critic_v{version}", "reason": "script_changed", "artifacts": removed})
+                    _execute_invalidation(
+                        f"critic_v{version}", "script_changed",
+                        _versioned_artifacts(out_dir, version, include_script_from=version + 1),
+                        dep_keys,
+                        pre_approval=pre_approval,
+                    )
                     downstream_invalidated = True
 
                 critic_reused = resume and not critic_stale and critic_path.is_file()
@@ -1817,11 +1871,25 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     if locked:
                         raise CheckpointError(
                             "revise", [f"Locked run cannot invalidate {next_script_path.name}"], 0)
-                    removed = _remove_stale_artifacts(_versioned_artifacts(out_dir, version))
-                    if removed:
-                        manifest.setdefault("invalidated_artifacts", []).append(
-                            {"stage": f"script_v{version}", "reason": "parent_script_or_findings_changed",
-                             "artifacts": removed})
+                    dep_keys = [
+                        key for key in deps
+                        if key == "final" or (
+                            (m := re.fullmatch(r"(script|critic|source_check)_v(\d+)", key))
+                            and int(m.group(2)) >= version
+                        )
+                    ]
+                    pre_approval = _check_approval_invalidation(
+                        out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
+                        _deps_sha256(briefs_digest, plan_digest),
+                        [{"stage": f"script_v{version}", "reason": "parent_script_or_findings_changed"}],
+                        stale_downstream=True,
+                    )
+                    _execute_invalidation(
+                        f"script_v{version}", "parent_script_or_findings_changed",
+                        _versioned_artifacts(out_dir, version),
+                        dep_keys,
+                        pre_approval=pre_approval,
+                    )
                     downstream_invalidated = True
                 next_existed = resume and not next_stale and next_script_path.is_file()
                 # Later rounds edit only the sentences at fault: a full rewrite to fix the last
