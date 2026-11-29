@@ -110,3 +110,42 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(self.clock.waits, [])
         self.actions.clear()
         self.assertEqual(self.generate(router)["slot_id"], "gemini_slot_4")
+
+    def test_error_classification_refinements_preserve_slots_on_non_auth_403(self):
+        # HTTP 413 -> REQUEST_TOO_LARGE, HTTP 404 -> MODEL_UNAVAILABLE, HTTP 400 -> REQUEST_FAILURE / REQUEST_TOO_LARGE.
+        for err, expected in (
+            (Error(413), "REQUEST_TOO_LARGE"),
+            (Error(404), "MODEL_UNAVAILABLE"),
+            (Error(400), "REQUEST_FAILURE"),
+            (type("SizeErr", (Exception,), {"code": 400})("input token count exceeds maximum"), "REQUEST_TOO_LARGE"),
+        ):
+            with self.subTest(expected=expected):
+                self.actions = [err]
+                router = self.router("p")
+                with self.assertRaises(GeminiTransportError) as caught:
+                    self.generate(router)
+                self.assertEqual(caught.exception.code, expected)
+                self.assertEqual(caught.exception.attempts, 1)
+
+        # HTTP 403 with location/permission evidence -> FORBIDDEN (must NOT permanently disable slot!).
+        loc_err = type("LocErr", (Exception,), {
+            "code": 403, "status": "PERMISSION_DENIED",
+            "response_json": {"error": {"status": "PERMISSION_DENIED", "message": "User location is not supported"}},
+        })("User location is not supported")
+        self.actions = [loc_err]
+        router = self.router("p")
+        with self.assertRaises(GeminiTransportError) as caught:
+            self.generate(router)
+        self.assertEqual(caught.exception.code, "FORBIDDEN")
+        # Slot is still usable for the next request!
+        self.actions = []
+        self.assertEqual(self.generate(router)["slot_id"], "gemini_slot_1")
+
+        # HTTP 403 edge block -> EDGE_BLOCKED (must NOT disable slot!).
+        edge_err = type("EdgeErr", (Exception,), {"code": 403})("Cloudflare error code: 1010")
+        self.actions = [edge_err]
+        with self.assertRaises(GeminiTransportError) as caught:
+            self.generate(router)
+        self.assertEqual(caught.exception.code, "EDGE_BLOCKED")
+        self.actions = []
+        self.assertEqual(self.generate(router)["slot_id"], "gemini_slot_1")

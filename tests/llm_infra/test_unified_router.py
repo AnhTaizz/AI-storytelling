@@ -149,3 +149,125 @@ class UnifiedTests(unittest.TestCase):
                                          "input_tokens, reasoning_tokens, error_code FROM llm_requests ORDER BY id").fetchall()
         self.assertEqual(rows, [("ep01", "script", "gemini", MODELS["gemini"], "reported", 8, 2, None),
                                 ("ep01", "revise", "gemini", MODELS["gemini"], "unknown", None, None, "SERVER_FAILURE")])
+
+    def test_large_context_admitted_and_oversized_rejected_without_dispatch_or_truncation(self):
+        from tools.llm_infra.model_capabilities_v1 import ModelCapability
+
+        large_cap = ModelCapability(
+            context_tokens=131_072, max_request_tokens=None, json_mode="native", reasoning=True,
+            source="https://example.invalid/gemini", verified_on="2026-11-29",
+            max_output_tokens=8192, verification_status="verified",
+        )
+        small_out_cap = ModelCapability(
+            context_tokens=131_072, max_request_tokens=None, json_mode="native", reasoning=True,
+            source="https://example.invalid/gemini", verified_on="2026-11-29",
+            max_output_tokens=2048, verification_status="verified",
+        )
+        caps = CAPABILITIES | {("gemini", "gemini-3.8-flash"): large_cap}
+        evidence_payload = "EVIDENCE_START_" + ("x" * (20_000 * 3)) + "_EVIDENCE_END"
+        gem = adapter("gemini")
+        client = UnifiedLLMClient(policy(["gemini:*"], cross=False), {"gemini": gem}, capabilities=caps)
+        res = complete(client, stage="script", user=evidence_payload)
+        self.assertEqual(res["provider"], "gemini")
+        self.assertEqual(gem.complete.call_count, 1)
+        # Verify zero silent truncation of evidence/user prompt.
+        self.assertEqual(gem.complete.call_args.kwargs["user"], evidence_payload)
+
+        # Output cap exceeded -> rejected preflight with 0 dispatches and actionable metadata.
+        gem_small = adapter("gemini")
+        caps_small = CAPABILITIES | {("gemini", "gemini-3.8-flash"): small_out_cap}
+        client_small = UnifiedLLMClient(policy(["gemini:*"], cross=False), {"gemini": gem_small}, capabilities=caps_small)
+        with self.assertRaises(RuntimeError) as raised:
+            complete(client_small, stage="script", user="short")
+        gem_small.complete.assert_not_called()
+        msg = str(raised.exception)
+        self.assertIn("REQUEST_TOO_LARGE", msg)
+        self.assertIn("max_output_tokens", msg)
+        self.assertIn("[estimated]", msg)
+        self.assertIn("limit=2048", msg)
+        self.assertIn("fallback_eligible=False", msg)
+
+    def test_same_provider_and_cross_provider_fallback_decision_matrix(self):
+        from tools.story_pipeline.run_pipeline import _provider_attempts
+
+        def multi_model_adapter(provider, models, fail_models):
+            stub = Mock()
+            stub.models = tuple(models)
+            stub.allows.return_value = True
+            stub.availability.return_value = (None, None)
+
+            def _complete(**kwargs):
+                m = kwargs["model"]
+                if m in fail_models:
+                    raise ProviderFailure(fail_models[m])
+                return {"raw_content": "{}", "provider": provider, "model_requested": m,
+                        "usage": {"input_tokens": 12, "output_tokens": 6, "reasoning_tokens": 0}}
+
+            stub.complete.side_effect = _complete
+            return stub
+
+        # 1. cross_provider_fallback=False, same_provider_fallback=True:
+        #    gemini-3.8-flash fails -> falls back to gemini-3.6-flash (same provider), NEVER crosses to cloudflare!
+        for code in ("SERVER_FAILURE", "QUOTA_EXHAUSTED", "MODEL_UNAVAILABLE"):
+            with self.subTest(case="same_allowed_cross_denied", code=code):
+                gem = multi_model_adapter("gemini", ("gemini-3.8-flash", "gemini-3.6-flash"),
+                                          {"gemini-3.8-flash": code})
+                cf = multi_model_adapter("cloudflare", ("@cf/openai/gpt-oss-120b",), {})
+                tier = Tier(("gemini:*", "cloudflare:*"), cross_provider_fallback=False,
+                            max_output_tokens=4096, same_provider_fallback=True)
+                telemetry = Telemetry(":memory:")
+                client = UnifiedLLMClient(RoutingPolicy({"default": "t"}, {"t": tier}, "b" * 64),
+                                          {"gemini": gem, "cloudflare": cf}, telemetry=telemetry)
+                result = complete(client, stage="plan")
+                self.assertEqual((result["provider"], result["model_requested"]), ("gemini", "gemini-3.6-flash"))
+                self.assertEqual(result["fallback_from"],
+                                 [{"provider": "gemini", "model": "gemini-3.8-flash", "code": code}])
+                self.assertEqual(_provider_attempts(result), 2)
+                cf.complete.assert_not_called()
+                rows = telemetry._memory.execute(
+                    "SELECT provider, model_requested, outcome, error_code, tokens_source "
+                    "FROM llm_requests ORDER BY id").fetchall()
+                self.assertEqual(rows, [
+                    ("gemini", "gemini-3.8-flash", "FAILED", code, "unknown"),
+                    ("gemini", "gemini-3.6-flash", "SUCCESS", None, "reported"),
+                ])
+
+        # 2. cross_provider_fallback=False, same_provider_fallback=False:
+        #    gemini-3.8-flash fails -> NO fallback even to gemini-3.6-flash.
+        gem2 = multi_model_adapter("gemini", ("gemini-3.8-flash", "gemini-3.6-flash"),
+                                   {"gemini-3.8-flash": "SERVER_FAILURE"})
+        tier2 = Tier(("gemini:*",), cross_provider_fallback=False, max_output_tokens=4096,
+                     same_provider_fallback=False)
+        client2 = UnifiedLLMClient(RoutingPolicy({"default": "t"}, {"t": tier2}, "c" * 64), {"gemini": gem2})
+        with self.assertRaisesRegex(ProviderFailure, "SERVER_FAILURE"):
+            complete(client2, stage="plan")
+        self.assertEqual(gem2.complete.call_count, 1)
+
+        # 3. cross_provider_fallback=True, same_provider_fallback=False:
+        #    groq model 1 fails -> skips groq model 2, falls back to cloudflare.
+        groq3 = multi_model_adapter("groq", ("openai/gpt-oss-120b", "openai/gpt-oss-20b"),
+                                    {"openai/gpt-oss-120b": "SERVER_FAILURE"})
+        cf3 = multi_model_adapter("cloudflare", ("@cf/openai/gpt-oss-120b",), {})
+        tier3 = Tier(("groq:*", "cloudflare:*"), cross_provider_fallback=True, max_output_tokens=4096,
+                     same_provider_fallback=False)
+        client3 = UnifiedLLMClient(RoutingPolicy({"default": "t"}, {"t": tier3}, "d" * 64),
+                                   {"groq": groq3, "cloudflare": cf3})
+        res3 = complete(client3, stage="utility")
+        self.assertEqual((res3["provider"], res3["model_requested"]), ("cloudflare", "@cf/openai/gpt-oss-120b"))
+        self.assertEqual(groq3.complete.call_count, 1)
+
+        # 4. Non-fallback codes NEVER trigger same-provider or cross-provider fallback.
+        for code in ("AUTH_FAILURE", "FORBIDDEN", "EDGE_BLOCKED", "REQUEST_FAILURE",
+                     "REQUEST_TOO_LARGE", "MALFORMED_RESPONSE", "PAID_USAGE_DETECTED"):
+            with self.subTest(non_fallback=code):
+                gem4 = multi_model_adapter("gemini", ("gemini-3.8-flash", "gemini-3.6-flash"),
+                                           {"gemini-3.8-flash": code})
+                cf4 = multi_model_adapter("cloudflare", ("@cf/openai/gpt-oss-120b",), {})
+                tier4 = Tier(("gemini:*", "cloudflare:*"), cross_provider_fallback=True,
+                             max_output_tokens=4096, same_provider_fallback=True)
+                client4 = UnifiedLLMClient(RoutingPolicy({"default": "t"}, {"t": tier4}, "e" * 64),
+                                           {"gemini": gem4, "cloudflare": cf4})
+                with self.assertRaisesRegex(ProviderFailure, code):
+                    complete(client4, stage="utility")
+                self.assertEqual(gem4.complete.call_count, 1)
+                cf4.complete.assert_not_called()

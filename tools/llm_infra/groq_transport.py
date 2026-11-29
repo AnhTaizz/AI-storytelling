@@ -78,11 +78,18 @@ def _error_kind(status, body):
     if status == 403 and not error:
         # A 403 without the API's JSON error comes from the edge, not from the key.
         return "EDGE_BLOCKED"
+    code = error.get("code") if isinstance(error, dict) else None
+    err_type = error.get("type") if isinstance(error, dict) else None
+    if status == 403 and (
+        err_type == "permissions_error"
+        or code in ("permission_denied", "permissions_error", "model_access_denied",
+                    "organization_restricted", "region_not_supported", "access_denied")
+    ):
+        return "FORBIDDEN"
     if status in (401, 403):
         return "AUTH_FAILURE"
     if status in (498, 500, 502, 503, 504):
         return "SERVER_FAILURE"
-    code = error.get("code") if isinstance(error, dict) else None
     if status == 404 or code in ("model_not_found", "model_decommissioned"):
         return "MODEL_UNAVAILABLE"
     return "REQUEST_FAILURE"
