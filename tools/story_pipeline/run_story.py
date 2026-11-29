@@ -185,7 +185,8 @@ def run_season(client: LLMClient, manifest_path: Path | str, ranges: Sequence[Tu
         story_id = scope.story_id
         review = options.get("owner_review")
         if previous and previous.get("status") == "COMPLETED" and not (
-                review and run_pipeline.pending_owner_errors(path, review)):
+                review and run_pipeline.pending_owner_errors(path, review)) and not (
+                not locked and run_pipeline.has_pending_stage_reviews(path)):
             progress(f"episode {index} (chapters {chapters[0]}-{chapters[1]}): already completed")
             rows.append(_episode_row(index, chapters, path, previous, season_dir, skipped=True))
             continue
@@ -233,11 +234,11 @@ def _write_season(season_dir: Path, story_id: Optional[str], ranges: Sequence[Tu
     season = {"season_version": SEASON_VERSION, "story_id": story_id, "status": status,
               "stop_reason": stop_reason, "chapters": [ranges[0][0], ranges[-1][1]],
               "episodes": rows, "totals": totals}
-    (season_dir / "season.json").write_text(json.dumps(season, ensure_ascii=False, indent=1) + "\n",
-                                            encoding="utf-8")
-    (season_dir / "season.md").write_text(season_markdown(season), encoding="utf-8")
-    (season_dir / "season.html").write_text(season_html(season), encoding="utf-8")
-    (season_dir / "season_script.md").write_text(season_script(season_dir, rows), encoding="utf-8")
+    run_pipeline.atomic_write_text(
+        season_dir / "season.json", json.dumps(season, ensure_ascii=False, indent=1) + "\n")
+    run_pipeline.atomic_write_text(season_dir / "season.md", season_markdown(season))
+    run_pipeline.atomic_write_text(season_dir / "season.html", season_html(season))
+    run_pipeline.atomic_write_text(season_dir / "season_script.md", season_script(season_dir, rows))
     return season
 
 

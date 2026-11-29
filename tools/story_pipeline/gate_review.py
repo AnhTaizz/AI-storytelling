@@ -72,6 +72,7 @@ _YES = {"có", "co", "yes", "y", "x", "rồi", "roi"}
 _NO = {"không", "khong", "no", "n"}
 _NOT_APPLICABLE = {"n/a", "na", "không áp dụng", "khong ap dung"}
 _FIELD = re.compile(r"^-\s*(?P<label>[^:]+?)\s*:\s*(?P<value>.*)$")
+_SCRIPT_SHA_COMMENT = re.compile(r"<!--\s*script_sha256:\s*([0-9a-f]{64})\s*-->")
 
 
 @lru_cache(maxsize=1)
@@ -144,6 +145,8 @@ def request_record(run_dir: Path) -> Dict[str, Any]:
     check = report.get("final_check") or {}
     last = max(chapters) if chapters else None
     recap = f"; tóm tắt chương {min(background)}–{max(background)} từ story memory" if background else ""
+    script_final = run_dir / "script_final.md"
+    script_sha256 = _sha256(script_final) if script_final.is_file() else None
     return {
         "run_id": manifest.get("run_id") or run_dir.name,
         "scope": f"{scope.get('label', '')}; thông tin được phép tới hết chương {last}",
@@ -157,15 +160,17 @@ def request_record(run_dir: Path) -> Dict[str, Any]:
                    f"{profile.get('humor_level', '')}; bình luận {profile.get('commentary_intensity', '')}; "
                    f"mở đầu {profile.get('hook_style', '')}",
         "model": manifest.get("client") or "unknown",
+        "script_sha256": script_sha256,
         "candidates": _candidates(report),
     }
 
 
 def render_form(record: Mapping[str, Any]) -> str:
     c = contract()
+    sha_comment = [f"<!-- script_sha256: {record['script_sha256']} -->"] if record.get("script_sha256") else []
     lines = [
         f"# Phiếu chấm Script Quality Gate — {record['run_id']}", "",
-        f"<!-- {FORM_VERSION}; {c['version']}; {PROTOCOL_ID} -->", "",
+        f"<!-- {FORM_VERSION}; {c['version']}; {PROTOCOL_ID} -->", *sha_comment, "",
         "Đọc `script_final.md`, đối chiếu nguyên văn trong `review.html`. Chỉ ghi vào các ô trống; "
         "gate và verdict do lệnh `score` tự tính. Không dùng ký tự `|` trong ô.", "",
         "## 0. Yêu cầu (tự điền)", "",
@@ -444,14 +449,29 @@ def _forms(paths: Iterable[Path]) -> List[Path]:
 
 
 def score_forms(paths: Sequence[Path]) -> List[Dict[str, Any]]:
+    from tools.story_pipeline.run_pipeline import atomic_write_text
+
     results = []
     for form in _forms(paths):
         if not form.is_file():
             results.append({"form": str(form), "status": "MISSING", "errors": ["form not written"]})
             continue
-        result = score_review(parse_form(form.read_text(encoding="utf-8"), str(form)))
-        (form.parent / RESULT_NAME).write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n",
-                                               encoding="utf-8")
+        text = form.read_text(encoding="utf-8")
+        result = score_review(parse_form(text, str(form)))
+        match = _SCRIPT_SHA_COMMENT.search(text)
+        recorded_sha = match.group(1) if match else None
+        script_final = form.parent / "script_final.md"
+        current_sha = _sha256(script_final) if script_final.is_file() else None
+        if recorded_sha is not None:
+            result["script_sha256"] = recorded_sha
+        elif current_sha is not None:
+            result["script_sha256"] = current_sha
+        if recorded_sha is not None and current_sha is not None and recorded_sha != current_sha:
+            result["status"] = "STALE"
+            result["official_verdict"] = "REVIEW_REQUIRED"
+            result["stale_reason"] = "script_final.md changed after gate review form was generated"
+            result["current_script_sha256"] = current_sha
+        atomic_write_text(form.parent / RESULT_NAME, json.dumps(result, ensure_ascii=False, indent=1) + "\n")
         results.append(result)
     return results
 

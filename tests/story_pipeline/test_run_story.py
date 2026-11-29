@@ -421,6 +421,22 @@ class CliTests(unittest.TestCase):
     def test_bad_episode_plan_is_rejected_before_any_call(self):
         self.assertEqual(run_story.main(["--chapters", "1-5", "--episodes", "1,3-5"]), 2)
 
+    def test_rerun_resumes_completed_episode_when_brief_or_plan_review_is_pending(self):
+        season = run_story.run_season(ScriptedLLMClient(FakeModel()), DEFAULT_MANIFEST, [(1, 1)],
+                                      test_profile(), self.season_dir, memory=None)
+        self.assertEqual(season["episodes"][0]["status"], "COMPLETED")
+        ep_dir = self.season_dir / "ep01_ch1"
+        form = (ep_dir / "plan_review_form.md").read_text(encoding="utf-8")
+        (ep_dir / "plan_review_form.md").write_text(
+            form.replace("vị trí: 2 | số từ: 30 | ghi chú: ", "vị trí: 2 | số từ: 55 | ghi chú: chỉnh nhịp"),
+            encoding="utf-8",
+        )
+        client = ScriptedLLMClient(FakeModel())
+        resumed = run_story.run_season(client, DEFAULT_MANIFEST, [(1, 1)], test_profile(), self.season_dir, memory=None)
+        self.assertEqual(resumed["status"], "COMPLETED")
+        self.assertFalse(resumed["episodes"][0]["skipped_as_completed"])
+        self.assertEqual([c["stage"] for c in client.calls][0], "script")
+
 
 if __name__ == "__main__":
     unittest.main()

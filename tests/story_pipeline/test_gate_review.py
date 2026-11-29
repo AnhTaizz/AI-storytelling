@@ -230,6 +230,21 @@ class CommandLineTests(unittest.TestCase):
                 gr.main(["summary", str(season)])
             self.assertEqual(gr.score_forms([season])[-1]["status"], "MISSING")
 
+    def test_score_marks_review_stale_when_script_changes_after_form_generation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = make_run(Path(directory), "ep1")
+            script_path = run / "script_final.md"
+            script_path.write_text("<!-- final v1 -->\n\nNội dung bản 1.\n", encoding="utf-8")
+            form = gr.write_forms([run])[0]
+            form.write_text(fill(form.read_text(encoding="utf-8"), decisions={1: "không"}), encoding="utf-8")
+            fresh = gr.score_forms([run])[0]
+            self.assertEqual((fresh["status"], fresh["official_verdict"]), ("SCORED", "PASS"))
+            # Modifying script_final.md invalidates the earlier approval on rescoring.
+            script_path.write_text("<!-- final v2 -->\n\nNội dung đã thay đổi.\n", encoding="utf-8")
+            stale = gr.score_forms([run])[0]
+            self.assertEqual((stale["status"], stale["official_verdict"]), ("STALE", "REVIEW_REQUIRED"))
+            self.assertIn("changed", stale["stale_reason"])
+
 
 if __name__ == "__main__":
     unittest.main()
