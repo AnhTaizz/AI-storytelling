@@ -115,6 +115,7 @@ class GeminiLLMClient:
         enable_resilience: bool = False,
         rate_limits: Optional[Dict[Any, Any]] = None,
         resilience_limits: Optional[Any] = None,
+        max_output_tokens: Optional[int] = None,
     ) -> None:
         from tools.llm_infra.gemini_config import load_routing_config
         from tools.llm_infra.gemini_router import GeminiRouter
@@ -131,6 +132,7 @@ class GeminiLLMClient:
         pool = GeminiKeyPool(config.credentials, clock=clock)
         self.model = self.models[0]
         self.temperature = temperature
+        self.max_output_tokens = max_output_tokens
         self.name = "gemini:" + ",".join(self.models)
         self._transport_error = GeminiTransportError
         factory = client_factory or official_client_factory
@@ -170,6 +172,9 @@ class GeminiLLMClient:
         failed: List[Dict[str, Any]] = []
         self.attempt_failures.clear()
         budget = active_resilience_budget() if self._enable_resilience else None
+        generation_config = {"temperature": self.temperature}
+        if self.max_output_tokens is not None:
+            generation_config["max_output_tokens"] = self.max_output_tokens
         for index, model in enumerate(self.models):
             if budget is not None:
                 budget.consume_candidate()
@@ -182,7 +187,7 @@ class GeminiLLMClient:
                             system_instruction=system,
                             user_content=user,
                             model=model,
-                            generation_config={"temperature": self.temperature},
+                            generation_config=generation_config,
                             request_id=request_id,
                         )
                 else:
@@ -190,7 +195,7 @@ class GeminiLLMClient:
                         system_instruction=system,
                         user_content=user,
                         model=model,
-                        generation_config={"temperature": self.temperature},
+                        generation_config=generation_config,
                         request_id=request_id,
                     )
             except _BudgetStop as stop:

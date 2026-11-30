@@ -1778,3 +1778,19 @@ eligibility remains an owner decision under the one-attempt rule.
 M9 r2 is PAUSED and the gate is NOT EVALUATED.
 [DEC-043](DECISIONS.md#dec-043--m9-gate-sample-re-locked-on-gemini-36-flash) ·
 [Protocol and operational status](research/m9/M9_SCRIPT_QUALITY_GATE_PROTOCOL_V0.md#10-operational-status-of-r2--2026-11-26).
+
+## PFS-02B · opt-in episode evidence integration (2026-11-30)
+
+Implementation pending independent review and owner acceptance. The unlocked
+pipeline and season entrypoints can assemble a versioned episode evidence pack,
+preserve current CORE/source-first coverage and retrieve strictly earlier context
+through the existing AdaptiveEvidenceEngineV1, with an explicitly recorded lexical
+fallback. Planner and Writer receive original source evidence under model-aware
+admission, deterministic atomic-set pruning and crash-recoverable dependency
+invalidation. Default legacy execution and locked M9 remain unchanged.
+
+Offline production-path acceptance and cached-E5 smoke evidence, CLI instructions,
+artifact example, limits and an unexecuted bounded paired quality evaluation are
+recorded in the [PFS-02B handoff](engineering/PFS_02B_EPISODE_EVIDENCE_INTEGRATION.md).
+This is prototype integration, not a milestone completion or script-quality verdict.
+No live evaluation ran and PFS-03 has not started.
