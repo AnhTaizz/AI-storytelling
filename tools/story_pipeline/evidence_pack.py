@@ -246,6 +246,7 @@ def _sorted_passages(registry: Mapping[str, Dict[str, Any]]) -> List[Dict[str, A
 def advance_advisory_refs(
     result: Dict[str, Any], before: Mapping[str, Any], after: Mapping[str, Any],
     removed_refs: Set[str], removal_reason: str, *, initialize: bool = False,
+    applied_edits: Sequence[Mapping[str, Any]] = (),
 ) -> None:
     """Carry snapshot-bound refs through known edits, without inventing durable item IDs.
 
@@ -259,6 +260,19 @@ def advance_advisory_refs(
     def container(item: Any) -> Tuple[str, str]:
         return item.kind, item.ref.split(".")[1] if item.kind in ("fact", "event") else ""
 
+    edited_text: Dict[str, str] = {}
+    edited_labels: Dict[str, str] = {}
+    for edit in applied_edits:
+        if edit.get("corrected_text"):
+            edited_text[edit["ref"]] = edit["corrected_text"]
+        if edit.get("corrected_label"):
+            edited_labels[edit["ref"]] = edit["corrected_label"]
+
+    def pre_removal_signature(item: Any) -> Tuple[Any, ...]:
+        summary = edited_text.get(item.ref, item.summary)
+        context = item.text[:-len(item.summary)] if item.kind != "event" else item.ref
+        return context, summary, item.evidence, item.quote, edited_labels.get(item.ref, item.epistemic)
+
     transitions: Dict[str, Optional[str]] = {item.ref: None for item in old_items}
     ambiguous_refs: Set[str] = set()
     for key in {container(item) for item in old_items}:
@@ -267,7 +281,8 @@ def advance_advisory_refs(
         targets = [item for item in new_items if container(item) == key]
         # Fidelity removal uses value equality. Identical entries cannot establish
         # which original occurrence survived, even if a positional ref was reported.
-        signatures = {(item.text, item.evidence, item.quote, item.epistemic) for item in originals}
+        # Account for accepted text/label edits that made distinct originals equal.
+        signatures = {pre_removal_signature(item) for item in originals}
         if (len(survivors) != len(targets)
                 or (any(item.ref in removed_refs for item in originals) and len(signatures) != len(originals))
                 or len({item.ref for item in survivors}) != len(survivors)

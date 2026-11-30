@@ -1023,7 +1023,7 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
                 evidence_packs.advance_advisory_refs(
                     coverage_out[chapter.order], brief, fixed,
                     {item["ref"] for item in applied if item.get("removed")},
-                    "original_ref_removed_by_fidelity", initialize=True)
+                    "original_ref_removed_by_fidelity", initialize=True, applied_edits=applied)
         entry_summary: Dict[str, Any] = {"findings": len(result["findings"]), "applied": applied, "rejected": rejected}
         if coverage_dev:
             if "coverage_gaps" in result:

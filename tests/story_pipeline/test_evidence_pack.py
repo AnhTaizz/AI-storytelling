@@ -227,35 +227,44 @@ class EvidencePackIntegrationTests(unittest.TestCase):
                 if stage == "brief":
                     return json.dumps(original)
                 if stage == "brief_check":
-                    return json.dumps({"findings": [{
+                    findings = [{
                         "ref": "c1.CH1.F2", "verdict": "NOT_SUPPORTED", "explanation": "sai",
-                        "corrected_text": None, "corrected_label": None}], "coverage_gaps": [{
+                        "corrected_text": None, "corrected_label": None}]
+                    if converge:
+                        findings.insert(0, {"ref": "c1.CH1.F1", "verdict": "NOT_SUPPORTED",
+                                            "explanation": "sai", "corrected_label": None,
+                                            "corrected_text": original["characters"][0]["facts"][1]["text"]})
+                    return json.dumps({"findings": findings, "coverage_gaps": [{
                             "kind": "REVIEW", "ref": "c1.CH1.F1", "claim": "Kiểm tra",
                             "epistemic": "EXPLICIT", "evidence": [{
                                 "passage_id": "1.2", "quote": PASSAGE_TEXT["1.2"][:12]}]}]})
                 return super().__call__(stage, system, user)
 
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            run_pipeline.run(ScriptedLLMClient(DuplicateModel()), scope, test_profile(), out,
-                             stop_after="plan", evidence_mode="lexical", max_repairs=0)
-            pack = json.loads((out / "episode_evidence.json").read_text(encoding="utf-8"))
-            gap = pack["current_episode"]["coverage_gaps"][0]
-            self.assertIsNone(gap["ref"])
-            self.assertEqual(gap["original_ref"], "c1.CH1.F1")
-            self.assertIn("original_ref_identity_ambiguous_or_untracked", gap["notes"])
-            # A standalone caller with no original-snapshot lineage must also fail closed.
-            checked = json.loads((out / "brief_check/chapter_001.json").read_text(encoding="utf-8"))
-            pack = evidence_pack.build_episode_evidence_pack(
-                scope=scope, briefs=[original], background=(), all_briefs=[original], profile=test_profile(),
-                coverage_results={1: checked}, requested_mode="lexical")
-            gap = pack["current_episode"]["coverage_gaps"][0]
-            self.assertIsNone(gap["ref"])
-            self.assertEqual(gap["original_ref"], "c1.CH1.F1")
-            self.assertIn("original_ref_identity_unavailable", gap["notes"])
-            self.assertTrue(gap["advisory_only"])
-            self.assertEqual(gap["evidence"][0]["passage_id"], "1.2")
-            self.assertIn(PASSAGE_TEXT["1.2"], [p["text"] for p in pack["current_episode"]["passages"]])
+        for converge in (False, True):
+            with self.subTest(converge=converge), tempfile.TemporaryDirectory() as tmp:
+                if converge:
+                    original["characters"][0]["facts"][1] = {
+                        **original["characters"][0]["facts"][0], "text": "Mang theo ô"}
+                out = Path(tmp)
+                run_pipeline.run(ScriptedLLMClient(DuplicateModel()), scope, test_profile(), out,
+                                 stop_after="plan", evidence_mode="lexical", max_repairs=0)
+                pack = json.loads((out / "episode_evidence.json").read_text(encoding="utf-8"))
+                gap = pack["current_episode"]["coverage_gaps"][0]
+                self.assertIsNone(gap["ref"])
+                self.assertEqual(gap["original_ref"], "c1.CH1.F1")
+                self.assertIn("original_ref_identity_ambiguous_or_untracked", gap["notes"])
+                # A standalone caller with no original-snapshot lineage must also fail closed.
+                checked = json.loads((out / "brief_check/chapter_001.json").read_text(encoding="utf-8"))
+                pack = evidence_pack.build_episode_evidence_pack(
+                    scope=scope, briefs=[original], background=(), all_briefs=[original], profile=test_profile(),
+                    coverage_results={1: checked}, requested_mode="lexical")
+                gap = pack["current_episode"]["coverage_gaps"][0]
+                self.assertIsNone(gap["ref"])
+                self.assertEqual(gap["original_ref"], "c1.CH1.F1")
+                self.assertIn("original_ref_identity_unavailable", gap["notes"])
+                self.assertTrue(gap["advisory_only"])
+                self.assertEqual(gap["evidence"][0]["passage_id"], "1.2")
+                self.assertIn(PASSAGE_TEXT["1.2"], [p["text"] for p in pack["current_episode"]["passages"]])
 
     def test_current_episode_core_coverage_errors_memory_isolation_and_fidelity_preservation(self):
         ch1 = load_scope(run_pipeline.DEFAULT_MANIFEST, (1, 1))

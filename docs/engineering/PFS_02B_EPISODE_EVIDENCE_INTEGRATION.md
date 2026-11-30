@@ -211,7 +211,8 @@ container; text and epistemic edits do not change that identity. A surviving ite
 can receive its new positional ref. A removed, ambiguous or untracked item has a
 null resolved ref, the original ref and an explicit reason. Its validated source
 passages and advisory-only status are retained. Identical occurrences affected by
-value-based fidelity removal are conservatively unresolved. No permanent IDs are
+value-based fidelity removal, including entries made identical by accepted text
+or label corrections before deletion, are conservatively unresolved. No permanent IDs are
 invented, no historical artifact is edited, and no advisory writes to memory.
 
 The sidecar is recomputed from original Briefs, cached fidelity results and saved
