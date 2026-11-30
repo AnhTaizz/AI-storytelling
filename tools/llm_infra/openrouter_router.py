@@ -6,6 +6,7 @@ import time
 
 from tools.llm_infra.openrouter_quota_policy import decide_openrouter_rate_limit
 from tools.llm_infra.openrouter_transport import OpenRouterClient, OpenRouterHTTPError, redact_openrouter_data
+from tools.llm_infra.resilience import budgeted_sleep, dispatch_context_scope
 from tools.story_extraction.gemini_key_pool_v1 import GeminiConfigError
 from tools.story_extraction.gemini_transport_v1 import _utc_iso
 
@@ -83,7 +84,7 @@ class OpenRouterRouter:
                     raise OpenRouterTransportError("NO_USABLE_CREDENTIAL", len(attempts))
                 if waited or resume - now > self._max_wait:
                     raise OpenRouterQuotaPaused(len(attempts), resume)
-                self._sleep(resume - now)
+                budgeted_sleep(self._sleep, resume - now)
                 waited = True
                 continue
             quota_key = (PROVIDER, ACCOUNT_WIDE_MODEL, slot.scope)
@@ -91,10 +92,11 @@ class OpenRouterRouter:
             attempt = {"attempt": len(attempts) + 1, **metadata}
             attempts.append(attempt)
             try:
-                response = self._client_factory(slot._api_key).generate(
-                    model=model, system_instruction=system_instruction, user_content=user_content,
-                    generation_config=generation_config,
-                )
+                with dispatch_context_scope(provider=PROVIDER, model=model, scope=slot.scope, request_id=request_id):
+                    response = self._client_factory(slot._api_key).generate(
+                        model=model, system_instruction=system_instruction, user_content=user_content,
+                        generation_config=generation_config,
+                    )
             except OpenRouterHTTPError as error:
                 failure = error
             else:
@@ -130,7 +132,7 @@ class OpenRouterRouter:
                 with self._lock:
                     self._disabled.add(slot.slot_id)
             elif kind in ("SERVER_FAILURE", "TRANSPORT_FAILURE") and retries < self._retries:
-                self._sleep(self._backoff * 2 ** retries)
+                budgeted_sleep(self._sleep, self._backoff * 2 ** retries)
                 retries += 1
             else:
                 raise OpenRouterTransportError(

@@ -638,6 +638,8 @@ def _nonneg_int(value: Any) -> int:
 
 def _provider_attempts(entry: Dict[str, Any]) -> int:
     """Physical provider attempts represented by one logged logical response."""
+    if "physical_attempts" in entry and type(entry["physical_attempts"]) is int and entry["physical_attempts"] >= 0:
+        return entry["physical_attempts"]
     transport = _nonneg_int(entry.get("transport_attempts"))
     attempt_failures = entry.get("attempt_failures")
     fallback_from = entry.get("fallback_from")
@@ -1257,10 +1259,18 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         full_recheck: bool = False, source_check_chunk: int = 4, owner_review: Optional[Path | str] = None,
         callbacks: bool = True, check_briefs: bool = True, brief_normalization: bool = False,
         invocation: Optional[Dict[str, Any]] = None, locked: bool = False,
+        reset_resilience_budget: bool = False,
         progress: Callable[[str], None] = lambda message: None) -> Dict[str, Any]:
     """`scope` is the episode. `background` are earlier chapters, summarised from memory as a
     recap (never later chapters). With `memory`, chapter briefs are reused across runs."""
+    from contextlib import nullcontext
+    from uuid import uuid4
+    from tools.llm_infra.quota_state import QuotaStateStore
+    from tools.llm_infra.resilience import dispatch_context_scope
+
     check_brief_normalization(brief_normalization, locked)
+    if reset_resilience_budget and locked:
+        raise ValueError("Cannot reset resilience budget on a locked run")
     fingerprint = stages.brief_fingerprint(profile, scope.source_language,
                                            brief_normalization=brief_normalization)
     manifest_path = out_dir / "run_manifest.json"
@@ -1305,8 +1315,16 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             unlogged_checkpoints = sorted(set(unlogged_checkpoints + detected_unlogged))
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    saved_execution_id = (saved or {}).get("execution_id") if resume else None
+    execution_id: Optional[str] = None
+    if not locked:
+        execution_id = (
+            saved_execution_id.strip()
+            if isinstance(saved_execution_id, str) and saved_execution_id.strip()
+            else f"exec-{uuid4().hex}"
+        )
     if hasattr(client, "for_run"):
-        client = client.for_run(out_dir.name)
+        client = client.for_run(execution_id if execution_id is not None else out_dir.name)
     started = time.time()
     invocation_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -1374,8 +1392,21 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
     if not locked and (saved is None or "source_identity" in saved):
         manifest["source_identity"] = _source_identity(scope, background)
     if not locked:
+        manifest["execution_id"] = execution_id
         manifest["settings"]["brief_normalization"] = brief_normalization_mode(brief_normalization)
         manifest["brief_fingerprint"] = fingerprint
+        if reset_resilience_budget:
+            res_store = getattr(client, "resilience_store", None)
+            cleared = (
+                res_store.reset_run_budgets(execution_id)
+                if isinstance(res_store, QuotaStateStore) and execution_id is not None
+                else 0
+            )
+            manifest["resilience_budget_reset"] = {
+                "reset_utc": invocation_started,
+                "execution_id": execution_id,
+                "budgets_cleared": cleared,
+            }
     if deps:
         manifest["artifact_dependencies"] = deps
 
@@ -1462,6 +1493,21 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         }
         if deps:
             manifest["artifact_dependencies"] = deps
+        prior_failed = list((saved or {}).get("failed_dispatches") or []) if resume else []
+        all_failed = prior_failed + log.failed_entries
+        if all_failed:
+            manifest["failed_dispatches"] = all_failed
+        if not locked and execution_id is not None:
+            res_store = getattr(client, "resilience_store", None)
+            if isinstance(res_store, QuotaStateStore):
+                attempts = res_store.list_dispatch_attempts(run_id=execution_id)
+                if attempts:
+                    manifest["dispatch_journal"] = {
+                        "total": len(attempts),
+                        "succeeded": sum(1 for a in attempts if a["status"] == "SUCCESS"),
+                        "failed": sum(1 for a in attempts if a["status"] == "FAILED"),
+                        "uncertain": sum(1 for a in attempts if a["status"] == "RESERVED"),
+                    }
         if preserve_locked_files:
             return manifest
         if log.entries or (not calls_path.exists() and legacy_baseline is None):
@@ -1470,6 +1516,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         write_json(manifest_path, manifest)
         return manifest
 
+    run_scope = nullcontext() if (locked or execution_id is None) else dispatch_context_scope(run_id=execution_id)
+    run_scope.__enter__()
     try:
         if locked and resume:
             if isinstance((saved or {}).get("pending_invalidation"), dict):
@@ -2035,6 +2083,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         return finish("FAILED", str(exc))
     except RuntimeError as exc:  # e.g. GeminiTransportError after transport retries
         return finish("FAILED", f"{type(exc).__name__}: {exc}")
+    finally:
+        run_scope.__exit__(None, None, None)
 
 
 # --------------------------------------------------------------------------- CLI
@@ -2093,6 +2143,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--stop-after", choices=STAGES, default="revise")
     parser.add_argument("--out", default=None, help="run directory (default: .local/story_pipeline_runs/<id>)")
     parser.add_argument("--resume", default=None, help="existing run directory; reuse its stage outputs")
+    parser.add_argument("--reset-resilience-budget", action="store_true",
+                        help="owner-authorized recovery: clear persisted resilience budgets for this run before resuming (rejected on locked runs)")
     return parser
 
 
@@ -2198,7 +2250,7 @@ def make_client(args: argparse.Namespace) -> Optional[LLMClient]:
         telemetry = Telemetry(settings.get("LLM_TELEMETRY_PATH") or DEFAULT_TELEMETRY, secrets=secrets)
         if args.provider == "gemini":
             client = GeminiLLMClient(args.model, dotenv_path=args.dotenv, temperature=args.temperature,
-                                     quota_state_path=path, environ=settings)
+                                     quota_state_path=path, environ=settings, enable_resilience=not args.locked)
             return client if args.locked else ObservedGeminiClient(client, telemetry)
         if any(secret in str(path) for secret in secrets):
             raise GeminiConfigError("Quota state path contains credential material")
@@ -2233,7 +2285,8 @@ def run_options(args: argparse.Namespace) -> Dict[str, Any]:
             "source_check_samples": args.source_check_samples, "source_check_chunk": args.source_check_chunk,
             "full_revision_rounds": args.full_revision_rounds, "full_recheck": args.full_recheck,
             "owner_review": args.apply_review, "callbacks": not args.no_callbacks,
-            "check_briefs": not args.no_brief_check, "brief_normalization": args.brief_normalization}
+            "check_briefs": not args.no_brief_check, "brief_normalization": args.brief_normalization,
+            "reset_resilience_budget": getattr(args, "reset_resilience_budget", False)}
 
 
 # Options a resumed run takes from its own manifest unless given again on the command line.

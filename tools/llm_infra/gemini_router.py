@@ -3,6 +3,7 @@ import json
 import time
 
 from tools.llm_infra.quota_policy import decide_rate_limit
+from tools.llm_infra.resilience import budgeted_sleep, dispatch_context_scope
 from tools.story_extraction.gemini_errors_v1 import provider_reason, status_code
 from tools.story_extraction.gemini_key_pool_v1 import GeminiConfigError, GeminiPoolExhausted
 from tools.story_extraction.gemini_transport_v1 import (
@@ -110,7 +111,7 @@ class GeminiRouter:
                 resume = min(blocked.values())
                 if waited or resume - now > self.max_wait or len(attempts) >= cap:
                     raise GeminiQuotaPaused(len(attempts), resume) from None
-                self.sleep(resume - now)
+                budgeted_sleep(self.sleep, resume - now)
                 waited = True
                 continue
             if len(attempts) >= cap:
@@ -119,8 +120,9 @@ class GeminiRouter:
             attempt = {"attempt": len(attempts) + 1, **lease.public_metadata()}
             attempts.append(attempt)
             try:
-                response = self.factory(lease.api_key).generate(model=model, system_instruction=system_instruction,
-                    user_content=user_content, generation_config=dict(generation_config))
+                with dispatch_context_scope(provider="gemini", model=model, scope=lease.group_id, request_id=request_id):
+                    response = self.factory(lease.api_key).generate(model=model, system_instruction=system_instruction,
+                        user_content=user_content, generation_config=dict(generation_config))
                 content = getattr(response, "text", None)
                 if content is None:
                     content = json.dumps(getattr(response, "parsed", None), ensure_ascii=False, separators=(",", ":"))
@@ -149,7 +151,7 @@ class GeminiRouter:
                 elif last_code == "AUTH_FAILURE":
                     self.pool.disable_slot(lease.slot_id)
                 elif last_code in ("SERVER_FAILURE", "TRANSPORT_FAILURE") and len(attempts) <= self.retries:
-                    self.sleep(self.backoff * 2 ** (len(attempts) - 1))
+                    budgeted_sleep(self.sleep, self.backoff * 2 ** (len(attempts) - 1))
                 else:
                     raise GeminiTransportError(last_code, len(attempts)) from None
                 continue

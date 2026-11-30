@@ -94,14 +94,15 @@ def _observed_counters(rows):
     return list(latest.values())
 
 
-def provider_summaries(config, rows, blocks, neurons):
+def provider_summaries(config, rows, blocks, neurons, *, circuits=()):
     for provider, name in PROVIDER_NAMES.items():
         events = [row for row in rows if row[FIELDS["provider"]] == provider]
         latest = next((row for row in events if row[FIELDS["outcome"]] != "SKIPPED"), None)
         errors = (row[FIELDS["error"]] for row in events)
         active = [block for block in blocks if block["provider"] == provider]
+        active_circuits = [circuit for circuit in circuits if circuit["provider"] == provider]
         status = "NotConfigured"
-        if active:
+        if active or any(c["state"] == "OPEN" for c in active_circuits):
             status = "Cooldown"
         elif config[provider]["status"] == "configured":
             status = "Unobserved" if latest is None else (
@@ -114,11 +115,14 @@ def provider_summaries(config, rows, blocks, neurons):
                         for key in ("context_tokens", "max_request_tokens")},
             "verified_on": capability.verified_on,
         } for (slug, model), capability in CAPABILITIES.items() if slug == provider]
+        cooldown_stamps = [block["until_utc"] for block in active] + [
+            c["cooldown_until"] for c in active_circuits if c.get("cooldown_until")
+        ]
         yield {
             "slug": provider, "name": name, "status": status, "scope": SCOPES[provider],
             "models": [model["model"] for model in models], "model_details": models,
             "configuration": config[provider], "limits": _limits(provider, neurons),
-            "blocks": active, "quota_counters": _observed_counters(events),
+            "blocks": active, "circuits": active_circuits, "quota_counters": _observed_counters(events),
             "last_error": next((error for error in errors if error), None),
-            "cooldown_until": min((block["until_utc"] for block in active), default=None),
+            "cooldown_until": min(cooldown_stamps, default=None),
         }

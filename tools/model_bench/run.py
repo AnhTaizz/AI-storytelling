@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from jsonschema import ValidationError
 
+from tools.llm_infra.gemini_config import state_path
 from tools.llm_infra.pipeline_clients import (ProviderFailure, build_adapter, configured_secrets,
                                                transport_budget)
 from tools.llm_infra.quota_state import QuotaStateStore
@@ -390,7 +391,7 @@ def main(argv=None):
 
             def factory():
                 try:
-                    return build_adapter(args.provider, settings, QuotaStateStore(RUNS / "quota.sqlite3"),
+                    return build_adapter(args.provider, settings, QuotaStateStore(state_path(settings)),
                                          model=args.model, temperature=TEMPERATURE, strict=True, secrets=secrets)
                 except Exception:
                     raise ValueError("Provider adapter configuration failed") from None
