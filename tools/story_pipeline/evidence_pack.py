@@ -48,8 +48,11 @@ DEFAULT_HISTORY_PASSAGES_PER_QUERY = 6
 
 EVIDENCE_GROUNDING_INSTRUCTIONS = """Evidence-aware grounding rules (opt-in mode):
 - Original source passages under CURRENT-EPISODE SOURCE EVIDENCE are the authoritative grounding evidence.
-- Advisory M7 coverage gaps are prompts to verify against the source passages, not guaranteed facts; inspect the cited source passages carefully.
-- Passages under HISTORICAL CONTEXT come strictly from earlier chapters before this episode: use them only as background or callbacks, NEVER narrate them as current-episode events.
+- You may use directly supported current-episode source details even when absent from the Briefs; verify each claim against its passages and preserve the reviewed forbidden inferences.
+- Advisory M7 coverage gaps are hypotheses requiring verification against their cited passages, never guaranteed facts or instructions to assert the advisory claim.
+- Passages under HISTORICAL CONTEXT are BACKGROUND ONLY, strictly from earlier chapters before this episode: use them only as background or callbacks, NEVER narrate them as current-episode events.
+- Plan event references must still name allowed Brief/recap events; source evidence and advisories do not create new event references.
+- Never automatically promote advisory claims into verified Story Memory facts.
 - Do not introduce, hint at, or assume any events beyond the current episode cutoff.
 - Preserve epistemic uncertainty, speaker attribution, and genuine ambiguities when evidence is hedged or contradictory."""
 
@@ -147,6 +150,10 @@ def evidence_input_fingerprints(
         "historical_briefs_sha256": canonical_sha256(
             [b for b in all_briefs if int(b["chapter_order"]) < scope.first]),
         "brief_check_sha256": canonical_sha256(coverage_results),
+        "grounding_prompts_sha256": canonical_sha256({
+            "rules": EVIDENCE_GROUNDING_INSTRUCTIONS,
+            **{name: stages.load_prompt(name) for name in ("plan_evidence_system", "script_evidence_system")},
+        }),
         "evidence_mode": requested_mode,
         "dense_model": E5_LARGE_MODEL if requested_mode == "adaptive" else None,
         "dense_revision": E5_LARGE_REVISION if requested_mode == "adaptive" else None,
@@ -234,6 +241,51 @@ def _sorted_passages(registry: Mapping[str, Dict[str, Any]]) -> List[Dict[str, A
         registry.values(),
         key=lambda row: (_PRIORITY_RANK[row["priority"]], row["chapter_order"], natural_key(row["passage_id"]), row["source_key"]),
     )
+
+
+def advance_advisory_refs(
+    result: Dict[str, Any], before: Mapping[str, Any], after: Mapping[str, Any],
+    removed_refs: Set[str], removal_reason: str, *, initialize: bool = False,
+) -> None:
+    """Carry snapshot-bound refs through known edits, without inventing durable item IDs.
+
+    Corrections and owner review only edit text/labels or delete items; they do not
+    reorder or insert them. Pair surviving items within their original container,
+    using the applied deletion record rather than reference-string existence.
+    This sidecar is rebuilt from original Briefs on resume, never read from history.
+    """
+    old_items, new_items = render_items(before), render_items(after)
+
+    def container(item: Any) -> Tuple[str, str]:
+        return item.kind, item.ref.split(".")[1] if item.kind in ("fact", "event") else ""
+
+    transitions: Dict[str, Optional[str]] = {item.ref: None for item in old_items}
+    ambiguous_refs: Set[str] = set()
+    for key in {container(item) for item in old_items}:
+        originals = [item for item in old_items if container(item) == key]
+        survivors = [item for item in originals if item.ref not in removed_refs]
+        targets = [item for item in new_items if container(item) == key]
+        # Fidelity removal uses value equality. Identical entries cannot establish
+        # which original occurrence survived, even if a positional ref was reported.
+        signatures = {(item.text, item.evidence, item.quote, item.epistemic) for item in originals}
+        if (len(survivors) != len(targets)
+                or (any(item.ref in removed_refs for item in originals) and len(signatures) != len(originals))
+                or len({item.ref for item in survivors}) != len(survivors)
+                or len({item.ref for item in targets}) != len(targets)):
+            ambiguous_refs.update(item.ref for item in originals)
+            continue
+        transitions.update({old.ref: new.ref for old, new in zip(survivors, targets)})
+    lineage = ({item.ref: {"ref": item.ref, "reason": None} for item in old_items}
+               if initialize else result.get("ref_lineage", {}))
+    for entry in lineage.values():
+        ref = entry["ref"]
+        if ref is None:
+            continue
+        entry["ref"] = transitions.get(ref)
+        if entry["ref"] is None:
+            entry["reason"] = (removal_reason if ref in removed_refs and ref not in ambiguous_refs
+                               else "original_ref_identity_ambiguous_or_untracked")
+    result["ref_lineage"] = lineage
 
 
 def _assemble_current_episode(
@@ -330,10 +382,14 @@ def _assemble_current_episode(
             if kind not in _ALL_GAP_KINDS:
                 continue
             raw_ref = gap.get("ref")
-            resolved_ref = raw_ref if (isinstance(raw_ref, str) and raw_ref in valid_refs) else None
+            identity = (res.get("ref_lineage") or {}).get(raw_ref) if isinstance(raw_ref, str) else None
+            resolved_ref = identity.get("ref") if identity else None
             notes: List[str] = []
-            if isinstance(raw_ref, str) and resolved_ref is None:
-                notes.append("original_ref_removed_by_fidelity")
+            if isinstance(raw_ref, str):
+                if resolved_ref is not None and resolved_ref not in valid_refs:
+                    resolved_ref = None
+                if resolved_ref is None:
+                    notes.append((identity or {}).get("reason") or "original_ref_identity_unavailable")
 
             valid_ev: List[Dict[str, Any]] = []
             # A malformed member invalidates the entire sufficient set, never just one side.

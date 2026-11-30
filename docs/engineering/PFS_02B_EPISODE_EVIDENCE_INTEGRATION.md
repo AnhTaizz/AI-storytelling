@@ -3,6 +3,9 @@
 Status: implementation submitted for independent review; owner acceptance and merge pending.
 Scope: unlocked production entrypoints, opt-in only. PFS-03 is not started.
 
+Final-review continuation: F1 advisory identity and F2 prompt grounding fixes are
+submitted on the same PR #61. Owner acceptance and merge remain pending.
+
 ## Takeover baseline and preservation
 
 The existing `feat/pfs-02b-episode-evidence-integration` worktree started at
@@ -190,6 +193,69 @@ reported no changed tools lines. An additional exact staged-diff check against t
 collected coverage, using the existing 80% policy comparison, measured **92.4% of 576
 changed executable lines** with no findings. Submission repeats the standard coverage
 gate on the committed branch; the PR records the final revision and required CI result.
+
+## Final review fixes: F1 and F2 (2026-11-30)
+
+The continuation reused the clean existing worktree at reviewed HEAD
+`d035e949a403d8996223826365083634671be1e9`. PR #61 was open on the expected
+branch; refreshed `origin/main` remained `a4964ca3382dc67bf18e5124dc0d8a3e179c1d92`.
+The implementation and earlier verification evidence above are preserved.
+
+**F1 reproduction and fix.** Production-path regressions reproduced a deleted
+`c1.CH1.F1` still resolving after the surviving F2 moved into F1, both after M7
+correction and owner deletion. Relationships had the same positional collision.
+An in-memory sidecar now binds advisory refs to the original Brief snapshot and
+composes the actual applied deletions through corrections and each owner-review
+round. Pairing is restricted to each original event/character/relationship
+container; text and epistemic edits do not change that identity. A surviving item
+can receive its new positional ref. A removed, ambiguous or untracked item has a
+null resolved ref, the original ref and an explicit reason. Its validated source
+passages and advisory-only status are retained. Identical occurrences affected by
+value-based fidelity removal are conservatively unresolved. No permanent IDs are
+invented, no historical artifact is edited, and no advisory writes to memory.
+
+The sidecar is recomputed from original Briefs, cached fidelity results and saved
+owner rounds on every resume. Its hash participates in evidence dependencies,
+so an old pack using positional existence cannot be silently reused.
+
+**F2 reproduction and fix.** Captured opt-in requests reproduced Brief-only
+Planner closing-hook/foreshadow restrictions and the Writer's "only truth boundary"
+restriction alongside instructions declaring original passages authoritative.
+Separate opt-in system templates now consistently allow directly supported
+current-episode source details absent from Briefs. The shared rules require
+verification of M7 hypotheses against their citations, preserve uncertainty and
+forbidden inferences, and restrict history to background. Event refs still must
+pass the existing Brief/recap validator; neither passages nor advisories create
+event IDs. Full revisions use the same Writer grounding rules. No advisory is
+automatically promoted into a verified Story Memory fact.
+The opt-in system templates and shared rules are fingerprinted, so pre-fix packs
+and their dependent Plan/Script caches are rebuilt even with Brief checking off.
+
+Captured-request regressions cover Planner, Writer and full revision. Legacy
+system/user request pairs are pinned by canonical hashes (including rendered
+schemas); their bytes remain unchanged. The existing locked-M9 rejection of
+non-legacy mode and legacy-default/resume tests remain in place. No legacy prompt,
+locked artifact, declared gate, default, retrieval algorithm or threshold changed.
+
+**Downstream boundary and remaining limitation.** The Critic still receives only
+reviewed Briefs and earlier memory. It may flag source-supported claims absent
+from Briefs. Existing Source Check receives the episode's original source and
+critic flags; returned `IN_SOURCE` verdicts can move those flags to `brief_gaps`
+rather than script errors. This is a separate LLM verification stage, not proof
+that an advisory claim is true. If Source Check is disabled, fails, is skipped by
+the existing source-size limit, or cannot resolve the claim, this reconciliation
+is unavailable and owner review remains necessary. Brief-based deterministic
+strength/hedge/attribution audits are also unchanged and may still flag such
+claims independently. The default sentence-patch stage remains Brief-based;
+only full revisions receive the evidence pack. No downstream verification
+redesign is included here.
+
+The focused evidence suite passes 13 tests, including the five requested identity
+cases, combined fidelity/owner deletions, owner text edits, ambiguous/missing
+identity, saved-review replay and captured prompts. Both issues were observed to
+fail their new regressions before the fixes. Full local/committed coverage and
+final-HEAD GitHub gate results are recorded in the PR closeout. No live LLM call,
+paid API call, E5 rerun, sealed access or PFS-03 work was needed.
 
 ## Proposed bounded paired quality evaluation — not executed
 

@@ -1015,10 +1015,15 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
             if coverage_dev:
                 dep_entry["coverage_dev"] = True
             deps[dep_key] = dep_entry
-        if coverage_out is not None:
-            coverage_out[chapter.order] = result
         fixed, applied, rejected = brief_checker.apply_corrections(brief, result["findings"], chapter,
                                                                    scope.source_language, profile.brief_language)
+        if coverage_out is not None:
+            coverage_out[chapter.order] = dict(result)
+            if coverage_dev:
+                evidence_packs.advance_advisory_refs(
+                    coverage_out[chapter.order], brief, fixed,
+                    {item["ref"] for item in applied if item.get("removed")},
+                    "original_ref_removed_by_fidelity", initialize=True)
         entry_summary: Dict[str, Any] = {"findings": len(result["findings"]), "applied": applied, "rejected": rejected}
         if coverage_dev:
             if "coverage_gaps" in result:
@@ -1034,7 +1039,8 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
 
 def story_brief_step(out_dir: Path, scope: StoryScope, briefs: List[Dict[str, Any]],
                      recap: Optional[Dict[str, Any]], memory: Optional[StoryMemory],
-                     manifest: Dict[str, Any], resume: bool, *, locked: bool = False) -> Tuple[List[Dict[str, Any]], bool]:
+                     manifest: Dict[str, Any], resume: bool, *, locked: bool = False,
+                     coverage_out: Optional[Dict[int, Dict[str, Any]]] = None) -> Tuple[List[Dict[str, Any]], bool]:
     """Apply the owner's recorded brief edits, then write story_brief.json/.md/.html and a
     review form. A filled form found on resume becomes a new round in brief_review.json (so
     later resumes replay it) and is kept as brief_review_form_reviewed_N.md."""
@@ -1058,7 +1064,15 @@ def story_brief_step(out_dir: Path, scope: StoryScope, briefs: List[Dict[str, An
     changes: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
     for review in rounds:  # each round's refs name items of the brief the owner saw then
+        before = briefs
         briefs, report = episode_brief.apply_brief_review(briefs, review["edits"])
+        if coverage_out is not None:
+            removed_refs = {item["ref"] for item in report["changes"] if item["action"] == "drop"}
+            for old, new in zip(before, briefs):
+                result = coverage_out.get(old["chapter_order"])
+                if result is not None:
+                    evidence_packs.advance_advisory_refs(
+                        result, old, new, removed_refs, "original_ref_removed_by_owner_review")
         changes += report["changes"]
         rejected += report["rejected"]
     if rounds:
@@ -1672,7 +1686,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         # M7: the episode's Story Brief, the reviewable factual boundary. The owner's edits
         # (brief_review_form.md) apply to this run's briefs before planning, never to memory.
         briefs, brief_review_added = story_brief_step(out_dir, scope, briefs, recap, memory, manifest, resume,
-                                                      locked=locked)
+                                                      locked=locked,
+                                                      coverage_out=coverage_results if evidence_mode != "legacy" else None)
         briefs_digest = _canonical_sha256({"briefs": briefs, "recap": recap})
         profile_digest = _canonical_sha256(profile.to_dict())
 

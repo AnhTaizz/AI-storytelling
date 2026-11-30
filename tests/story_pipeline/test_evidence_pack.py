@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO / "tests" / "llm_infra"))
 
 from fixtures import Error, settings as gemini_settings  # noqa: E402
-from test_story_pipeline_v0 import FakeModel, PASSAGE_TEXT, PLAN, brief_json, test_profile  # noqa: E402
+from test_story_pipeline_v0 import FakeModel, PASSAGE_TEXT, PLAN, SCRIPT, brief_json, test_profile  # noqa: E402
 
 from tools.llm_infra.model_capabilities_v1 import ModelCapability, check_context_admission  # noqa: E402
 from tools.llm_infra.pipeline_clients import build_adapter  # noqa: E402
@@ -26,8 +26,8 @@ from tools.llm_infra.resilience import ResilienceLimits, active_dispatch_context
 from tools.llm_infra.routing_policy import RoutingPolicy, Tier  # noqa: E402
 from tools.llm_infra.unified_router import ObservedGeminiClient, UnifiedLLMClient  # noqa: E402
 from tools.story_memory.memory_v0 import StoryMemory  # noqa: E402
-from tools.story_pipeline import evidence_pack, run_pipeline, run_story  # noqa: E402
-from tools.story_pipeline.llm import GeminiLLMClient, ScriptedLLMClient  # noqa: E402
+from tools.story_pipeline import evidence_pack, run_pipeline, run_story, stages  # noqa: E402
+from tools.story_pipeline.llm import CallLog, GeminiLLMClient, ScriptedLLMClient  # noqa: E402
 from tools.story_pipeline.source import Chapter, Passage, StoryScope, load_scope  # noqa: E402
 from tools.story_retrieval.retrieval_v0 import DenseE5RetrieverV0  # noqa: E402
 
@@ -92,6 +92,171 @@ def _make_brief_for_custom(order: int, ch_spec: list[tuple[str, str]], *, core_p
 
 
 class EvidencePackIntegrationTests(unittest.TestCase):
+    def test_advisory_identity_survives_corrections_and_owner_review(self):
+        scope = load_scope(run_pipeline.DEFAULT_MANIFEST, (1, 1))
+        original = brief_json(1)
+        facts = original["characters"][0]["facts"]
+        facts.append({**facts[0], "text": "Mang theo ô"})
+        original["relationships"].append({**original["relationships"][0], "state": "Bạn cùng trường"})
+        refs = ["c1.CH1.F1", "c1.CH1.F2", "c1.R1", "c1.R2"]
+        citation = {"passage_id": "1.2", "quote": PASSAGE_TEXT["1.2"][:12]}
+
+        class IdentityModel(FakeModel):
+            def __call__(self, stage, system, user):
+                if stage == "brief":
+                    return json.dumps(original, ensure_ascii=False)
+                if stage == "brief_check":
+                    return json.dumps({
+                        "findings": [{"ref": ref, "verdict": "NOT_SUPPORTED", "explanation": "sai",
+                                      "corrected_text": None, "corrected_label": None} for ref in removals],
+                        "coverage_gaps": [{"kind": "REVIEW", "ref": ref, "claim": ref,
+                                           "epistemic": "EXPLICIT", "evidence": [citation]} for ref in refs],
+                    })
+                return super().__call__(stage, system, user)
+
+        for source in ("fidelity", "owner", "both", "edited_survivors"):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                removals = refs[::2] if source != "owner" else []
+                run_pipeline.run(ScriptedLLMClient(IdentityModel()), scope, test_profile(), out,
+                                 stop_after="brief", evidence_mode="lexical", max_repairs=0)
+                if source != "fidelity":
+                    # In the combined case, delete the now-first surviving items in a second stage.
+                    form = out / "brief_review_form.md"
+                    edits = ([f"- [x] sai [ ] bỏ `{ref}` → Đã sửa" for ref in refs[::2]]
+                             if source == "edited_survivors" else
+                             [f"- [ ] sai [x] bỏ `{ref}`" for ref in refs[::2]])
+                    form.write_text("\n".join(edits),
+                                    encoding="utf-8")
+                    run_pipeline.run(ScriptedLLMClient(IdentityModel()), scope, test_profile(), out,
+                                     resume=True, stop_after="plan", evidence_mode="lexical", max_repairs=0)
+                pack = json.loads((out / "episode_evidence.json").read_text(encoding="utf-8"))
+                gaps = pack["current_episode"]["coverage_gaps"]
+                self.assertEqual(len(gaps), 4)
+                for index, gap in enumerate(gaps):
+                    removed = index % 2 == 0 or source == "both"
+                    self.assertEqual(gap["ref"], None if removed else refs[index - 1])
+                    self.assertEqual(gap["original_ref"], refs[index])
+                    if removed:
+                        self.assertTrue(any("removed" in note for note in gap["notes"]))
+                    self.assertTrue(gap["advisory_only"])
+                    self.assertEqual(gap["evidence"][0]["quote"], citation["quote"])
+                self.assertFalse(evidence_pack.validate_evidence_pack(pack))
+                # Replay the saved owner rounds and cached check without losing the original identity.
+                run_pipeline.run(ScriptedLLMClient(IdentityModel()), scope, test_profile(), out,
+                                 resume=True, stop_after="plan", evidence_mode="lexical", max_repairs=0)
+                self.assertEqual(json.loads((out / "episode_evidence.json").read_text(encoding="utf-8"))[
+                    "current_episode"]["coverage_gaps"], gaps)
+
+    def test_captured_grounding_prompts_are_consistent_and_legacy_bytes_unchanged(self):
+        scope = load_scope(run_pipeline.DEFAULT_MANIFEST, (1, 1))
+
+        class CaptureModel(FakeModel):
+            def __init__(self):
+                super().__init__()
+                self.captured = {}
+
+            def __call__(self, stage, system, user):
+                self.captured[stage] = (system, user)
+                if stage == "brief_check":
+                    return json.dumps({"findings": [], "coverage_gaps": []})
+                return super().__call__(stage, system, user)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            models = {}
+            for mode in ("legacy", "lexical"):
+                model = models[mode] = CaptureModel()
+                run_pipeline.run(ScriptedLLMClient(model), scope, test_profile(), Path(tmp) / mode,
+                                 stop_after="script", evidence_mode=mode, max_repairs=0)
+                pack = (None if mode == "legacy" else json.loads(
+                    (Path(tmp) / mode / "episode_evidence.json").read_text(encoding="utf-8")))
+                if pack is not None:
+                    self.assertIn("grounding_prompts_sha256", pack["fingerprints"]["inputs"])
+                    old_inputs = dict(pack["fingerprints"]["inputs"])
+                    del old_inputs["grounding_prompts_sha256"]
+                    # Emulate a previously valid pack/dependency from before the grounding fix.
+                    pack["fingerprints"]["inputs"] = old_inputs
+                    pack["fingerprints"]["pack_sha256"] = evidence_pack._compute_pack_sha256(pack)
+                    directory = Path(tmp) / mode
+                    (directory / "episode_evidence.json").write_text(json.dumps(pack), encoding="utf-8")
+                    manifest_path = directory / "run_manifest.json"
+                    saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    saved["artifact_dependencies"]["episode_evidence"].update(
+                        inputs_sha256=evidence_pack.canonical_sha256(old_inputs),
+                        pack_sha256=pack["fingerprints"]["pack_sha256"])
+                    manifest_path.write_text(json.dumps(saved), encoding="utf-8")
+                    resumed = run_pipeline.run(
+                        ScriptedLLMClient(model), scope, test_profile(), directory,
+                        resume=True, stop_after="script", evidence_mode=mode, max_repairs=0)
+                    self.assertFalse(resumed["evidence_pack"]["reused"])
+                    pack = json.loads((directory / "episode_evidence.json").read_text(encoding="utf-8"))
+                stages.run_revision(ScriptedLLMClient(model), scope, [brief_json(1)], PLAN, SCRIPT,
+                                    [], [], test_profile(), CallLog(), 0, 2, evidence_pack=pack)
+            for stage in ("plan", "script", "revise"):
+                system, user = models["lexical"].captured[stage]
+                self.assertNotIn("only truth boundary", system)
+                self.assertNotIn("must come from the briefs", system)
+                self.assertNotIn("anything the briefs do not contain", system)
+                self.assertNotIn("Story Briefs (truth boundary)", user)
+                self.assertIn("even when absent from the Briefs", system)
+                self.assertIn("hypotheses", system)
+                self.assertIn("BACKGROUND ONLY", system)
+                self.assertIn("Story Memory", system)
+                self.assertIn(PASSAGE_TEXT["1.2"], user)
+            invalid_plan = json.loads(json.dumps(PLAN))
+            invalid_plan["beats"][0]["event_refs"] = ["c1.E999"]
+            self.assertTrue(any("c1.E999" in error for error in stages.plan_semantic_errors(
+                invalid_plan, [brief_json(1)], test_profile())))
+            # Complete captured requests from the reviewed baseline, including rendered schemas.
+            expected_hashes = {
+                "plan": "97186dd41b6415e4c925fc2c355e2f92a7a7f92d5af99a0574f7cb5b08f8c5d4",
+                "script": "3990b88f66507390667574b201c52e0cb2ebd4fcc0668310b2b4a458186cf5d1",
+                "revise": "40114c074b7a3dcc6405d645235a71c7a198162c0b318d600754f354429ad7ed",
+            }
+            for stage, expected in expected_hashes.items():
+                request = models["legacy"].captured[stage]
+                self.assertEqual(evidence_pack.canonical_sha256(request), expected)
+
+    def test_advisory_identity_missing_or_ambiguous_keeps_sources_without_resolving_ref(self):
+        scope = load_scope(run_pipeline.DEFAULT_MANIFEST, (1, 1))
+        original = brief_json(1)
+        original["characters"][0]["facts"] *= 2
+
+        class DuplicateModel(FakeModel):
+            def __call__(self, stage, system, user):
+                if stage == "brief":
+                    return json.dumps(original)
+                if stage == "brief_check":
+                    return json.dumps({"findings": [{
+                        "ref": "c1.CH1.F2", "verdict": "NOT_SUPPORTED", "explanation": "sai",
+                        "corrected_text": None, "corrected_label": None}], "coverage_gaps": [{
+                            "kind": "REVIEW", "ref": "c1.CH1.F1", "claim": "Kiểm tra",
+                            "epistemic": "EXPLICIT", "evidence": [{
+                                "passage_id": "1.2", "quote": PASSAGE_TEXT["1.2"][:12]}]}]})
+                return super().__call__(stage, system, user)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            run_pipeline.run(ScriptedLLMClient(DuplicateModel()), scope, test_profile(), out,
+                             stop_after="plan", evidence_mode="lexical", max_repairs=0)
+            pack = json.loads((out / "episode_evidence.json").read_text(encoding="utf-8"))
+            gap = pack["current_episode"]["coverage_gaps"][0]
+            self.assertIsNone(gap["ref"])
+            self.assertEqual(gap["original_ref"], "c1.CH1.F1")
+            self.assertIn("original_ref_identity_ambiguous_or_untracked", gap["notes"])
+            # A standalone caller with no original-snapshot lineage must also fail closed.
+            checked = json.loads((out / "brief_check/chapter_001.json").read_text(encoding="utf-8"))
+            pack = evidence_pack.build_episode_evidence_pack(
+                scope=scope, briefs=[original], background=(), all_briefs=[original], profile=test_profile(),
+                coverage_results={1: checked}, requested_mode="lexical")
+            gap = pack["current_episode"]["coverage_gaps"][0]
+            self.assertIsNone(gap["ref"])
+            self.assertEqual(gap["original_ref"], "c1.CH1.F1")
+            self.assertIn("original_ref_identity_unavailable", gap["notes"])
+            self.assertTrue(gap["advisory_only"])
+            self.assertEqual(gap["evidence"][0]["passage_id"], "1.2")
+            self.assertIn(PASSAGE_TEXT["1.2"], [p["text"] for p in pack["current_episode"]["passages"]])
+
     def test_current_episode_core_coverage_errors_memory_isolation_and_fidelity_preservation(self):
         ch1 = load_scope(run_pipeline.DEFAULT_MANIFEST, (1, 1))
         chapter = ch1.chapters[0]

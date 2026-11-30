@@ -505,6 +505,7 @@ def _apply_stage_evidence(
         select_and_budget_evidence,
     )
 
+    user = user.replace("Story Briefs (truth boundary):", "Reviewed Story Briefs (with source evidence below):", 1)
     section, _report = select_and_budget_evidence(
         evidence_pack,
         client=client,
@@ -521,7 +522,8 @@ def run_plan(client: LLMClient, scope: StoryScope, briefs: Sequence[Dict[str, An
              recap: Optional[Dict[str, Any]] = None,
              evidence_pack: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     schema = load_schema("narrative_plan_v0")
-    system = render("plan_system", min_words=profile.min_words, max_words=profile.max_words,
+    system = render("plan_evidence_system" if evidence_pack is not None else "plan_system",
+                    min_words=profile.min_words, max_words=profile.max_words,
                     target_language_name=profile.target_language_name, schema=dump(schema))
     user = render("plan_user", scope_label=scope.label(), profile=profile.render(),
                   briefs=briefs_for_prompt(briefs), background=background_text(recap))
@@ -548,10 +550,11 @@ def script_soft_errors(script: Dict[str, Any], profile: NarrativeProfile) -> Lis
     return checks.script_check_errors(report)
 
 
-def _script_system(profile: NarrativeProfile) -> str:
+def _script_system(profile: NarrativeProfile, *, evidence_aware: bool = False) -> str:
     cta = ("End with a short call to action." if profile.call_to_action
            else "No call to action, no outro asking to like or subscribe: just end the story.")
-    return render("script_system", target_language_name=profile.target_language_name,
+    return render("script_evidence_system" if evidence_aware else "script_system",
+                  target_language_name=profile.target_language_name,
                   name_policy=profile.name_policy, min_words=profile.min_words,
                   max_words=profile.max_words, cta_rule=cta, schema=dump(load_schema("script_v0")))
 
@@ -560,7 +563,7 @@ def run_script(client: LLMClient, scope: StoryScope, briefs: Sequence[Dict[str, 
                plan: Dict[str, Any], profile: NarrativeProfile, log: CallLog,
                max_repairs: int, recap: Optional[Dict[str, Any]] = None,
                evidence_pack: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    system = _script_system(profile)
+    system = _script_system(profile, evidence_aware=evidence_pack is not None)
     user = render("script_user", scope_label=scope.label(), profile=profile.render(),
                   briefs=briefs_for_prompt(briefs), plan=dump(plan), background=background_text(recap))
     client, system, user = _apply_stage_evidence(client, "script", system, user, evidence_pack)
@@ -592,7 +595,7 @@ def run_revision(client: LLMClient, scope: StoryScope, briefs: Sequence[Dict[str
         lines.append(f"- [{f['severity']}] {f['claim_type']} ({f['failure_category']}) in paragraph: "
                      f"\"{unit_text.get(f['unit_id'], '')[:300]}\"\n  claim: {f['claim']}\n"
                      f"  why: {f['explanation']}\n  suggested fix: {f['suggested_fix']}")
-    system = _script_system(profile)
+    system = _script_system(profile, evidence_aware=evidence_pack is not None)
     user = render("revise_user", scope_label=scope.label(), profile=profile.render(),
                   briefs=briefs_for_prompt(briefs), background=background_text(recap),
                   plan=dump(plan), script=dump(script),
