@@ -113,6 +113,27 @@ class ExperimentATests(unittest.TestCase):
         self.assertEqual(result, 2)
         self.assertIn("UNVERIFIED_ENTITLEMENT", output.getvalue())
         network.assert_not_called()
+        # Exercise the real CLI -> execution -> SDK-boundary callback chain offline.
+        execute = e.execute
+        for delay in (0, 1):
+            with self.subTest(start_delay=delay), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                records = root/"record.json"; e.write_json(records, {"synthetic": True})
+                lock = {"outputs": "outputs", "code_revision": "r", "inputs_sha256": "i", "evidence_pack_sha256": "p"}
+                def delayed_execute(*args, **kwargs):
+                    return execute(*args, **kwargs, clock=lambda: 1, wall_clock=lambda: 1000 + delay)
+                def sdk(secret, request, remaining, *, before_dispatch):
+                    before_dispatch()
+                    return responding(request, remaining)
+                with mock.patch.object(e, "load_lock", return_value=(lock, inputs_fixture())), \
+                     mock.patch.object(e, "live_credentials", return_value=("gemini_slot_1", "fake-secret",
+                         {"authorization": 4600, "entitlement": 4600})), \
+                     mock.patch.object(e, "execute", side_effect=delayed_execute), \
+                     mock.patch.object(e, "sdk_once", side_effect=sdk) as network, redirect_stdout(StringIO()):
+                    result = e.main(["run", "--manifest", str(root/"lock.json"), "--manifest-sha256", "h",
+                        "--authorization", str(records), "--entitlement", str(records), "--dotenv", "unused", "--attestation", "unused"])
+                self.assertEqual(result, 2 if delay else 0)
+                self.assertEqual(network.call_count, 0 if delay else 4)
 
     def test_four_dispatches_and_each_writer_uses_its_exact_plan_with_pre_dispatch_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,7 +174,8 @@ class ExperimentATests(unittest.TestCase):
                         ("context", {**first, "system": "x" * 24000}, "gemini_slot_1")]
             for label, request, slot in variants:
                 with self.subTest(label=label), self.assertRaises(e.ExperimentBlocked):
-                    journal.dispatch(request, slot, lambda *a: calls.append(a))
+                    rejected = e.FourDispatches(root / label, "gemini_slot_1", clock=lambda: clock[0])
+                    rejected.dispatch(request, slot, lambda *a: calls.append(a))
             clock[0] = 3602
             with self.assertRaisesRegex(e.ExperimentBlocked, "EXPIRED"):
                 journal.dispatch(first, "gemini_slot_1", lambda *a: calls.append(a))
@@ -259,10 +281,10 @@ class ExperimentATests(unittest.TestCase):
             lock = {"code_revision": "r", "credential_slot": "gemini_slot_1", "pool_revision": "1"}
             auth = {"manifest_sha256": "h", "code_revision": "r", "owner_approved": True, "brief_approved": True,
                     "accept_incomplete_check": True, "revision_approved": True, "budget": e.BUDGET,
-                    "context_policy": e.POLICY, "expires_at": 2000}
+                    "context_policy": e.POLICY, "expires_at": 5000}
             evidence = root / "review.txt"; evidence.write_text("synthetic provider evidence fixture")
             free = {"model": e.MODEL, "free_tier": True, "billing_disabled": True, "model_available": True,
-                    "non_inference": True, "authority": "owner_review_of_provider_evidence", "expires_at": 2000,
+                    "non_inference": True, "authority": "owner_review_of_provider_evidence", "expires_at": 5000,
                     "credential_slot": "gemini_slot_1", "pool_revision": "1", "evidence_file": "review.txt",
                     "evidence_sha256": e.digest(evidence.read_bytes())}
             att = {"scope": "ai-storytelling:gemini-dev", "source": "owner_project_review", "confirmed_on": "1970-01-01",
@@ -271,7 +293,21 @@ class ExperimentATests(unittest.TestCase):
             for f, data in (("auth.json", auth), ("free.json", free), ("att.json", att)):
                 e.write_json(root / f, data)
             args = (lock, "h", root/"auth.json", root/"free.json", env, root/"att.json")
-            self.assertEqual(e.live_credentials(*args, now=1000), ("gemini_slot_1", "fake-first"))
+            self.assertEqual(e.live_credentials(*args, now=1000), ("gemini_slot_1", "fake-first",
+                             {"authorization": 5000, "entitlement": 5000}))
+            for owner_expiry, provider_expiry, code in ((999, 5000, "EXPIRED"),
+                    (4600 - 1, 5000, "INSUFFICIENT"), (5000, 4600 - 1, "INSUFFICIENT"),
+                    (True, 5000, "EXPIRED"), (5000, float("nan"), "EXPIRED")):
+                with self.subTest(owner=owner_expiry, provider=provider_expiry):
+                    e.write_json(root/"auth.json", {**auth, "expires_at": owner_expiry})
+                    e.write_json(root/"free.json", {**free, "expires_at": provider_expiry})
+                    with self.assertRaisesRegex(e.ExperimentBlocked, code), \
+                         mock.patch.object(e, "inspect_settings") as credentials, mock.patch.object(e, "sdk_once") as network:
+                        e.live_credentials(*args, now=1000)
+                    credentials.assert_not_called()
+                    network.assert_not_called()
+            e.write_json(root/"auth.json", auth)
+            e.write_json(root/"free.json", free)
             for field in ("free_tier", "billing_disabled", "model_available", "non_inference"):
                 with self.subTest(field=field):
                     e.write_json(root/"free.json", {**free, field: False})
@@ -286,7 +322,7 @@ class ExperimentATests(unittest.TestCase):
                 with self.assertRaisesRegex(e.ExperimentBlocked, "OVERRIDE"):
                     e.live_credentials(*args, now=1000)
             with self.assertRaisesRegex(e.ExperimentBlocked, "EXPIRED"):
-                e.live_credentials(*args, now=3000)
+                e.live_credentials(*args, now=6000)
             state = root / ".local/llm_quota_state.sqlite3"; state.parent.mkdir()
             from tools.llm_infra.gemini_config import inspect_settings, merged_settings
             cfg = inspect_settings(merged_settings(env, {}), model=e.MODEL)
@@ -300,6 +336,98 @@ class ExperimentATests(unittest.TestCase):
                 e.live_credentials(*args, now=1000)
             self.assertEqual(state.read_bytes(), before)
 
+    def test_authorizations_bind_actual_start_and_recheck_before_each_dispatch(self):
+        for mode in ("expired", "short_owner", "short_provider", "start_delay", "valid", "subsequent_expiry", "write_delay", "sdk_delay"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                wall, monotonic, calls = [1000.0], [10.0], []
+                expiries = {"authorization": 4600, "entitlement": 4600}
+                if mode == "expired": expiries["authorization"] = 999
+                if mode == "short_owner": expiries["authorization"] = 4599
+                if mode == "short_provider": expiries["entitlement"] = 4599
+                # These records covered the full window at initial validation, before the start delay.
+                if mode == "start_delay": wall[0] = 1001
+                out = Path(tmp)
+                original_write = e.write_json
+                def write(path, value):
+                    original_write(path, value)
+                    if mode == "write_delay" and path.name == "state.json" and value.get("attempts"):
+                        wall[0] = 4601
+                    if mode == "subsequent_expiry" and path.name == "A0_PLAN.validated.json":
+                        wall[0] = 5001
+                def send(request, remaining):
+                    if mode == "sdk_delay": wall[0] = 4601
+                    request["before_dispatch"]()
+                    calls.append(request["id"])
+                    return responding(request, remaining)
+                with mock.patch.object(e, "write_json", side_effect=write):
+                    if mode == "valid":
+                        state = e.execute(inputs_fixture(), out, "gemini_slot_1", send,
+                            clock=lambda: monotonic[0], wall_clock=lambda: wall[0], expiries=expiries)
+                        self.assertEqual(calls, list(e.ORDER))
+                        self.assertEqual(state["deadline_unix"], 4600)
+                        self.assertEqual(state["approval_expiries"], expiries)
+                    else:
+                        with self.assertRaises(e.ExperimentBlocked):
+                            e.execute(inputs_fixture(), out, "gemini_slot_1", send,
+                                clock=lambda: monotonic[0], wall_clock=lambda: wall[0], expiries=expiries)
+                        state = e.read_json(out/"state.json")
+                        self.assertEqual(state["status"], "FAILED")
+                        self.assertEqual(calls, ["A0_PLAN"] if mode == "subsequent_expiry" else [])
+                        self.assertEqual(sum(a["physical_dispatches"] for a in state["attempts"]), len(calls))
+                        if mode == "subsequent_expiry":
+                            self.assertEqual(e.read_json(out/"A0_PLAN.validated.json"), plan_fixture())
+                self.assertEqual(expiries["entitlement"], 4599 if mode == "short_provider" else 4600)
+
+    def test_a1_writer_overflow_preserves_completed_outputs_and_atomic_diagnostic(self):
+        for padding in (18000, 40000):
+            with self.subTest(padding=padding), tempfile.TemporaryDirectory() as tmp:
+                inputs, out, calls, saved = inputs_fixture(), Path(tmp), [], {}
+                plan = plan_fixture("A1")
+                plan["logline"] += "x" * padding
+                def send(request, remaining):
+                    calls.append(request["id"])
+                    if request["id"] == "A1_PLAN":
+                        for path in out.glob("A0_*.json"):
+                            saved[path.name] = path.read_bytes()
+                        response = responding(request, remaining)
+                        response["raw_content"] = json.dumps(plan, ensure_ascii=False)
+                        return response
+                    return responding(request, remaining)
+                with self.assertRaisesRegex(e.ExperimentBlocked, "CONTEXT_OR_INPUT_BUDGET"):
+                    e.execute(inputs, out, "gemini_slot_1", send)
+                self.assertEqual(calls, list(e.ORDER[:3]))
+                state = e.read_json(out/"state.json")
+                self.assertEqual(state["status"], "FAILED")
+                self.assertEqual(len(state["attempts"]), 3)
+                path = out/"A1_SCRIPT.admission-rejected.json"
+                diagnostic = e.read_json(path)
+                self.assertEqual(state["rejected_admission"]["sha256"], e.digest(path.read_bytes()))
+                self.assertEqual((diagnostic["arm"], diagnostic["stage"]), ("A1", "SCRIPT"))
+                self.assertEqual(diagnostic["status"], "REJECTED_ADMISSION_NOT_DISPATCHED")
+                self.assertEqual(diagnostic["physical_dispatches_already_consumed"], 3)
+                self.assertEqual(diagnostic["physical_dispatches_consumed"], 0)
+                self.assertEqual(diagnostic["plan_sha256"], e.digest(e.compact(plan).encode("utf-8")))
+                self.assertEqual(e.read_json(out/"A1_PLAN.validated.json"), plan)
+                self.assertEqual(diagnostic["parent_response_sha256"], e.digest((out/"A1_PLAN.response.json").read_bytes()))
+                self.assertEqual(diagnostic["evidence_pack_sha256"], inputs["evidence"]["fingerprints"]["pack_sha256"])
+                self.assertEqual(diagnostic["output_reservation"], 8192)
+                self.assertEqual(diagnostic["safety_margin"], 512)
+                self.assertEqual(diagnostic["application_context_guard"], 16384)
+                self.assertEqual(diagnostic["experiment_input_budget"], 12000)
+                self.assertEqual(diagnostic["total_admission_estimate"], diagnostic["estimated_input_tokens"] + 8704)
+                self.assertEqual(diagnostic["overflow_tokens"]["context"], diagnostic["total_admission_estimate"] - 16384)
+                self.assertEqual(diagnostic["overflow_tokens"]["experiment_input"], max(0, diagnostic["estimated_input_tokens"] - 12000))
+                self.assertEqual("experiment_input_budget" in diagnostic["rejection_reasons"], padding == 40000)
+                compiled = e.compile_request("A1", "script", inputs, plan)
+                self.assertEqual(diagnostic["components"], compiled["components"])
+                self.assertTrue(all(c["characters"] >= 0 and c["estimated_tokens"] >= 0 for c in diagnostic["components"]))
+                for name, content in saved.items(): self.assertEqual((out/name).read_bytes(), content)
+                self.assertFalse((out/"A1_SCRIPT.request.json").exists())
+                self.assertFalse((out/"A1_SCRIPT.response.json").exists())
+                self.assertEqual(list(out.glob("*.tmp")), [])
+                with self.assertRaises(FileExistsError): e.execute(inputs, out, "gemini_slot_1", send)
+                self.assertEqual(len(calls), 3)
+
     def test_sdk_transport_disables_retries_redirects_and_bounds_timeout_without_network(self):
         from google import genai
         response = SimpleNamespace(text='{}', candidates=[SimpleNamespace(finish_reason="STOP")],
@@ -307,13 +435,25 @@ class ExperimentATests(unittest.TestCase):
         client = mock.Mock()
         client.models.generate_content.return_value = response
         with mock.patch.object(genai, "Client", return_value=client) as factory:
-            result = e.sdk_once("fake-secret", {"system": "s", "user": "u"}, 2.5)
+            result = e.sdk_once("fake-secret", {"system": "s", "user": "u"}, 2.5,
+                                before_dispatch=lambda: 1.5)
         options = factory.call_args.kwargs["http_options"]
         self.assertEqual(options.retry_options.attempts, 1)
         self.assertFalse(options.client_args["follow_redirects"])
         self.assertEqual(options.timeout, 2500)
         config = client.models.generate_content.call_args.kwargs["config"]
         self.assertEqual((config.candidate_count, config.max_output_tokens, config.temperature), (1, 8192, 0.4))
+        self.assertEqual(config.http_options.timeout, 1500)
         self.assertEqual(result["candidate_count"], 1)
         client.models.generate_content.assert_called_once()
+        client.close.assert_called_once()
+        client.reset_mock()
+        def expired_before_network():
+            factory.assert_called()
+            raise e.ExperimentBlocked("EXPIRED_APPROVAL")
+        with mock.patch.object(genai, "Client", return_value=client) as factory:
+            with self.assertRaisesRegex(e.ExperimentBlocked, "EXPIRED_APPROVAL"):
+                e.sdk_once("fake-secret", {"system": "s", "user": "u"}, 2.5,
+                           before_dispatch=expired_before_network)
+        client.models.generate_content.assert_not_called()
         client.close.assert_called_once()

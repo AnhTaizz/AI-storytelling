@@ -280,14 +280,23 @@ def load_lock(path: Path, expected: str) -> tuple[dict, dict]:
     return lock, inputs
 
 
-def live_credentials(lock: dict, manifest_sha: str, authorization: Path, entitlement: Path,
-                     dotenv: Path, attestation: Path, *, now: float) -> tuple[str, str]:
-    """Check explicit owner/provider evidence declarations; never upgrade UNKNOWN ourselves."""
-    auth, free = read_json(authorization), read_json(entitlement)
-    for record in (auth, free):
-        expiry = record.get("expires_at", 0)
+def check_validity(expiries: dict[str, float], deadline: float, now: float) -> None:
+    """Neither a standing declaration nor a later start extends the reviewed records."""
+    if set(expiries) != {"authorization", "entitlement"}:
+        raise ExperimentBlocked("INVALID_APPROVAL_VALIDITY")
+    for expiry in expiries.values():
         if type(expiry) not in (int, float) or not math.isfinite(expiry) or expiry <= now:
             raise ExperimentBlocked("EXPIRED_APPROVAL")
+        if expiry < deadline:
+            raise ExperimentBlocked("INSUFFICIENT_APPROVAL_WINDOW")
+
+
+def live_credentials(lock: dict, manifest_sha: str, authorization: Path, entitlement: Path,
+                     dotenv: Path, attestation: Path, *, now: float) -> tuple[str, str, dict[str, float]]:
+    """Check explicit owner/provider evidence declarations; never upgrade UNKNOWN ourselves."""
+    auth, free = read_json(authorization), read_json(entitlement)
+    expiries = {"authorization": auth.get("expires_at", 0), "entitlement": free.get("expires_at", 0)}
+    check_validity(expiries, now + BUDGET["seconds"], now)
     if (auth.get("manifest_sha256") != manifest_sha or auth.get("code_revision") != lock["code_revision"]
             or auth.get("owner_approved") is not True or auth.get("brief_approved") is not True
             or auth.get("accept_incomplete_check") is not True or auth.get("revision_approved") is not True
@@ -334,10 +343,10 @@ def live_credentials(lock: dict, manifest_sha: str, authorization: Path, entitle
                                  ("gemini", MODEL, slots[0].group_id)).fetchone()
                 if row and row[0] != "CLOSED":
                     raise ExperimentBlocked("LOCAL_CIRCUIT_BLOCK")
-    return slots[0].slot_id, slots[0]._api_key
+    return slots[0].slot_id, slots[0]._api_key, expiries
 
 
-def sdk_once(secret: str, request: dict, remaining: float) -> dict:
+def sdk_once(secret: str, request: dict, remaining: float, *, before_dispatch=None) -> dict:
     """One SDK HTTP attempt, no router/key pool/fallback; deadline bounds HTTP timeout."""
     from google import genai
     from google.genai import types
@@ -345,9 +354,12 @@ def sdk_once(secret: str, request: dict, remaining: float) -> dict:
         timeout=max(1, int(remaining * 1000)), client_args={"follow_redirects": False},
         retry_options=types.HttpRetryOptions(attempts=1)))
     try:
+        if before_dispatch is not None:
+            remaining = before_dispatch()
         response = client.models.generate_content(model=MODEL, contents=request["user"],
             config=types.GenerateContentConfig(system_instruction=request["system"], temperature=0.4,
-                candidate_count=1, max_output_tokens=8192, response_mime_type="application/json"))
+                candidate_count=1, max_output_tokens=8192, response_mime_type="application/json",
+                http_options=types.HttpOptions(timeout=max(1, int(remaining * 1000)))))
         candidates = getattr(response, "candidates", None) or []
         finish = str(getattr(candidates[0], "finish_reason", "")) if len(candidates) == 1 else ""
         return {"raw_content": response.text, "usage_metadata": _safe_usage(response),
@@ -360,8 +372,10 @@ def sdk_once(secret: str, request: dict, remaining: float) -> dict:
 class FourDispatches:
     """One non-resumable execution. RESERVED attempts survive crashes and cannot be refunded."""
 
-    def __init__(self, directory: Path, credential_id: str, *, clock=time.monotonic):
+    def __init__(self, directory: Path, credential_id: str, *, clock=time.monotonic,
+                 wall_clock=time.time, expiries: dict[str, float] | None = None):
         self.directory, self.credential_id, self.clock = directory, credential_id, clock
+        self.wall_clock, self.expiries = wall_clock, deepcopy(expiries)
         directory.mkdir(parents=True, exist_ok=True)
         self.state_path = directory / "state.json"
         # Exclusive permanent claim prevents concurrent or resumed runs from resetting the budget.
@@ -370,10 +384,24 @@ class FourDispatches:
             claim.flush()
             os.fsync(claim.fileno())
         self.started = clock()
-        self.state = {"status": "RUNNING", "started_at": self.started, "deadline": self.started + 3600,
+        self.started_unix = wall_clock()
+        self.deadline_unix = self.started_unix + BUDGET["seconds"]
+        self.state = {"status": "RUNNING", "started_at": self.started, "deadline": self.started + BUDGET["seconds"],
                       "clock": "monotonic", "started_utc": datetime.now(timezone.utc).isoformat(),
+                      "deadline_unix": self.deadline_unix, "approval_expiries": self.expiries,
                       "credential_id": credential_id, "attempts": []}
         write_json(self.state_path, self.state)
+
+    def remaining_window(self) -> float:
+        # A backwards wall-clock adjustment must not replenish authorization time.
+        elapsed = self.clock() - self.started
+        now = max(self.wall_clock(), self.started_unix + elapsed)
+        if self.expiries is not None:
+            check_validity(self.expiries, self.deadline_unix, now)
+        remaining = min(BUDGET["seconds"] - elapsed, self.deadline_unix - now)
+        if remaining <= 0:
+            raise ExperimentBlocked("EXECUTION_EXPIRED")
+        return remaining
 
     def dispatch(self, request: dict, credential_id: str, send) -> dict:
         persisted = read_json(self.state_path)
@@ -384,27 +412,64 @@ class FourDispatches:
             raise ExperimentBlocked("DISPATCH_LIMIT")
         if credential_id != self.credential_id:
             raise ExperimentBlocked("CREDENTIAL_SWITCH")
-        remaining = self.state["deadline"] - self.clock()
-        if remaining <= 0:
-            raise ExperimentBlocked("EXECUTION_EXPIRED")
+        self.remaining_window()
         if request["id"] != ORDER[count] or request["generation"] != BUDGET or request["model"] != MODEL:
             raise ExperimentBlocked("REQUEST_ORDER_OR_BUDGET")
         decision = admission(request, request["id"][:2])
         if not decision["admitted"]:
+            guard = decision["limits"]["context_tokens"] or decision["limits"]["unknown_context_guard"]
+            overflow = {"context": max(0, decision["estimated_total_tokens"] - guard),
+                        "experiment_input": max(0, decision["estimated_input_tokens"] - BUDGET["input_estimate"])}
+            if decision["applicable_limit"] is not None:
+                value = decision["reserved_output_tokens"] if decision["constraint"] == "max_output_tokens" else (
+                    decision["estimated_input_tokens"] if decision["constraint"] == "max_input_tokens" else decision["estimated_total_tokens"])
+                overflow["application_constraint"] = max(0, value - decision["applicable_limit"])
+            components = request["components"]
+            if sum(c["utf8_bytes"] for c in components) != sum(len(request[k].encode("utf-8")) for k in ("system", "user")):
+                components = context_parts([(k + "_instructions", request[k]) for k in ("system", "user")])
+            diagnostic = {"status": "REJECTED_ADMISSION_NOT_DISPATCHED", "arm": request["id"][:2],
+                "stage": request["id"].split("_", 1)[1], "reason": "CONTEXT_OR_INPUT_BUDGET",
+                "rejection_reasons": ([decision["constraint"]] if decision["constraint"] else []) +
+                    (["experiment_input_budget"] if overflow["experiment_input"] else []),
+                "estimated_input_tokens": decision["estimated_input_tokens"],
+                "output_reservation": decision["reserved_output_tokens"], "safety_margin": decision["reasoning_budget_tokens"],
+                "total_admission_estimate": decision["estimated_total_tokens"], "application_context_guard": guard,
+                "experiment_input_budget": BUDGET["input_estimate"], "overflow_tokens": overflow,
+                "overflow_amount": max(overflow.values()), "components": components,
+                "plan_sha256": request["plan_sha256"], "parent_response_sha256": request["parent_response_sha256"],
+                "evidence_pack_sha256": request.get("evidence_pack_sha256"), "admission": decision,
+                "physical_dispatches_already_consumed": sum(a["physical_dispatches"] for a in self.state["attempts"]),
+                "physical_dispatches_consumed": 0}
+            path = self.directory / (request["id"] + ".admission-rejected.json")
+            write_json(path, diagnostic)
+            self.state.update(status="FAILED", error_code="CONTEXT_OR_INPUT_BUDGET",
+                              rejected_admission={"path": path.name, "sha256": digest(path.read_bytes())})
+            write_json(self.state_path, self.state)
             raise ExperimentBlocked("CONTEXT_OR_INPUT_BUDGET")
         body = {k: request[k] for k in ("id", "model", "generation", "system", "user", "plan_sha256", "parent_response_sha256")}
         request_path = self.directory / (request["id"] + ".request.json")
         write_json(request_path, body)
         # Bind actual written payload bytes, not an assumed SDK wire serialization.
         payload_sha = digest(request_path.read_bytes())
-        attempt = {"id": request["id"], "status": "RESERVED", "payload_sha256": payload_sha,
+        attempt = {"id": request["id"], "status": "RESERVED", "physical_dispatches": 0, "payload_sha256": payload_sha,
                    "plan_sha256": request["plan_sha256"], "parent_response_sha256": request["parent_response_sha256"],
                    "admission": decision, "credential_id": credential_id, "reserved_at": self.clock()}
         self.state["attempts"].append(attempt)
         write_json(self.state_path, self.state)
         start = time.monotonic()
+        dispatched = False
+        def before_dispatch():
+            nonlocal dispatched
+            dispatched = False
+            available = self.remaining_window()
+            dispatched = True
+            return available
         try:
-            result = send(request, remaining)
+            self.remaining_window()
+            attempt["physical_dispatches"] = 1
+            write_json(self.state_path, self.state)
+            remaining = before_dispatch()
+            result = send({**request, "before_dispatch": before_dispatch}, remaining)
             write_json(self.directory / (request["id"] + ".response.json"), result)
             attempt.update(status="RESPONDED", response_sha256=digest((self.directory / (request["id"] + ".response.json")).read_bytes()),
                            latency_seconds=time.monotonic() - start)
@@ -413,9 +478,10 @@ class FourDispatches:
             reported = result.get("model_reported")
             if reported and reported.removeprefix("models/") != MODEL and not reported.removeprefix("models/").startswith(MODEL + "-"):
                 raise ExperimentBlocked("MODEL_SWITCH")
-            if self.clock() > self.state["deadline"]:
-                raise ExperimentBlocked("EXECUTION_EXPIRED")
+            self.remaining_window()
         except Exception as error:
+            if not dispatched:
+                attempt["physical_dispatches"] = 0
             attempt.update(status="FAILED", error_code=str(error) if isinstance(error, ExperimentBlocked) else "PROVIDER_FAILURE",
                            latency_seconds=time.monotonic() - start)
             self.state["status"] = "FAILED"
@@ -426,19 +492,21 @@ class FourDispatches:
 
 
 def execute(inputs: dict, directory: Path, credential_id: str, send, *, clock=time.monotonic,
-            provenance: dict | None = None) -> dict:
+            wall_clock=time.time, expiries: dict[str, float] | None = None, provenance: dict | None = None) -> dict:
     """Existing validators, exactly Plan/Writer per arm, with no orchestration side stages."""
     verify_inputs(inputs)
-    journal = FourDispatches(directory, credential_id, clock=clock)
+    journal = FourDispatches(directory, credential_id, clock=clock, wall_clock=wall_clock, expiries=expiries)
     journal.state["provenance"] = provenance or {"mode": "offline_injected_transport"}
     write_json(journal.state_path, journal.state)
     try:
+        journal.remaining_window()
         for arm in ("A0", "A1"):
             plan, parent_response = None, None
             profile = NarrativeProfile(**inputs["profile"])
             for stage in ("plan", "script"):
                 compiled = compile_request(arm, stage, inputs, plan)
                 request = {**compiled, "id": arm + "_" + stage.upper(), "model": MODEL, "generation": BUDGET,
+                           "evidence_pack_sha256": inputs["evidence"]["fingerprints"]["pack_sha256"],
                            "plan_sha256": digest(compact(plan).encode("utf-8")) if plan else None,
                            "parent_response_sha256": parent_response}
                 class Adapter:
@@ -492,15 +560,15 @@ def main(argv=None) -> int:
             print("PREPARED_OFFLINE; live authorization remains blocked")
         else:
             lock, inputs = load_lock(args.manifest, args.manifest_sha256)
-            slot, secret = live_credentials(lock, args.manifest_sha256, args.authorization, args.entitlement,
+            slot, secret, expiries = live_credentials(lock, args.manifest_sha256, args.authorization, args.entitlement,
                                              args.dotenv, args.attestation, now=time.time())
             # Closure retains one credential. It is never part of any request or persisted identity.
             def send(request, remaining):
-                result = sdk_once(secret, request, remaining)
+                result = sdk_once(secret, request, remaining, before_dispatch=request["before_dispatch"])
                 if secret in compact(result):
                     raise ExperimentBlocked("SECRET_IN_PROVIDER_RESPONSE")
                 return result
-            execute(inputs, args.manifest.parent / lock["outputs"], slot, send, provenance={
+            execute(inputs, args.manifest.parent / lock["outputs"], slot, send, expiries=expiries, provenance={
                 "manifest_sha256": args.manifest_sha256, "code_revision": lock["code_revision"],
                 "inputs_sha256": lock["inputs_sha256"], "evidence_pack_sha256": lock["evidence_pack_sha256"],
                 "context_policy": POLICY, "authorization_sha256": digest(args.authorization.read_bytes()),

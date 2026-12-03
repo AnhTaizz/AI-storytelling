@@ -149,6 +149,23 @@ object), `context_policy`, `owner_approved=true`, `brief_approved=true`,
 `accept_incomplete_check=true`, `revision_approved=true` and an `expires_at` Unix timestamp.
 This is distinct from the reusable Gemini DEV attestation.
 
+Both owner authorization and provider entitlement must cover the full 3,600-second
+window. Initial validation rejects a shorter window. Execution records both immutable
+expiry timestamps against its actual Unix deadline, alongside its monotonic deadline;
+a delayed start must still have the entire window available. Validity is checked before
+each dispatch, after durable reservation writes, and again after SDK initialization
+immediately before the model request. Wall-clock rollback cannot replenish validity.
+An insufficient or expired record stops execution; no expiry is renewed automatically.
+
+Every context/input admission rejection writes an atomic
+`<ARM>_<STAGE>.admission-rejected.json` artifact before any physical reservation. It
+records the admission reason, estimates, output reservation, safety margin, application
+guard, experiment input budget, overflow by constraint, and component character/token
+breakdown. The exact parent Plan/response hashes and frozen evidence-pack identity are
+included. Consumed physical calls are reported separately from the rejected request's
+zero dispatches. State records FAILED and the diagnostic file hash; previous outputs
+and reservations remain intact. The one-shot claim still forbids automatic restart.
+
 Provider evidence review JSON must record `authority=owner_review_of_provider_evidence`,
 `model=gemini-3.5-flash-lite`, `credential_slot`, `pool_revision`, `non_inference=true`,
 `free_tier=true`, `billing_disabled=true`, `model_available=true`, `expires_at`, and
