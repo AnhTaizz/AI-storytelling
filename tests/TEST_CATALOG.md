@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 153 — test functions: 1577
+Suites: 13 — test files: 154 — test functions: 1586
 
 ## canonical_story
 
@@ -2004,6 +2004,19 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilit
 - `EvidencePackIntegrationTests.test_long_historical_co_citations_survive_retrieval_and_prune_as_a_set`
 - `EvidencePackIntegrationTests.test_changed_evidence_invalidation_recovers_after_interrupted_removal`
 - `EvidencePackIntegrationTests.test_cli_entrypoints_capture_evidence_and_resume_without_dispatch`
+
+### test_experiment_a (9)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.experiment_a`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
+
+- `ExperimentATests.test_prepare_binds_inputs_code_and_output_location_and_rejects_changed_locks`
+- `ExperimentATests.test_cli_run_cannot_contact_provider_when_live_gate_is_blocked`
+- `ExperimentATests.test_four_dispatches_and_each_writer_uses_its_exact_plan_with_pre_dispatch_hash`
+- `ExperimentATests.test_fifth_switch_deadline_and_input_or_context_overflow_reject_before_transport`
+- `ExperimentATests.test_invalid_plan_provider_failure_and_soft_validation_stop_without_retry`
+- `ExperimentATests.test_interrupted_reserved_attempt_is_durable_and_cannot_restart`
+- `ExperimentATests.test_compaction_preserves_all_evidence_schema_and_legacy_bytes`
+- `ExperimentATests.test_live_gates_reject_unverified_entitlement_and_pin_single_declared_slot`
+- `ExperimentATests.test_sdk_transport_disables_retries_redirects_and_bounds_timeout_without_network`
 
 ### test_gate_review (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.gate_review`
