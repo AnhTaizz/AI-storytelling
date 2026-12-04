@@ -37,11 +37,16 @@ Record project declarations in the git-ignored `.local/gemini-dev-owner-attestat
   "pool_revision": "1",
   "credential_access": "active",
   "free_tier": "active",
-  "operator_eligibility": "unverified"
+  "operator_eligibility": "unverified",
+  "billing_disabled": {"gemini_slot_1": "unverified"}
 }
 ```
 
 Use `owner_project_chat` or `owner_project_review` for the source category and the actual owner confirmation date. Set a claim to `active` when it is applicable and undisputed, `unverified` when its applicability is unresolved, or `revoked` when withdrawn. `operator_eligibility` records only the status of an internal declaration for the current operator. Keep API keys, personal documents, dates of birth and chat transcripts out of the record. Keep it out of commits and PRs.
+
+Ordinary DEV uses `GEMINI_DEV_EXECUTION/v2` ([DEC-047](../DECISIONS.md#dec-047--simplify-ordinary-gemini-dev-execution)). Reuse truthful current owner declarations without external provider evidence files, screenshots, project IDs or evidence hashes. The optional `billing_disabled` map records the owner's declaration for each covered credential slot. An older record remains readable; an absent slot is unknown and cannot clear execution. Ask only whether billing is disabled for the selected slot's project when that fact is unknown. Free Tier alone does not establish billing-disabled status. Record `active` only after truthful confirmation; reject known paid credentials and conflicting configuration. Do not demand a review of the rest of the pool.
+
+Provider entitlement, billing and model availability are not independently verified by these declarations. No availability probe or documentary proof is required for ordinary DEV. The authorized request supplies the actual availability outcome; stop on provider rejection, without retry, credential switch or fallback. Applicable provider terms and execution-environment restrictions still apply separately. Run approval remains bound to the specific versioned manifest and budget. Historical locks, official benchmarks and M9 retain their original contracts; never apply v2 silently to an old lock.
 
 Reuse an active record across sessions, agent handoffs and worktrees using the same project config. Review the affected declaration when usage rights, billing, credentials, the operator or relevant conditions change, or when evidence conflicts. The pool revision defaults to `1`. When editing the credential inventory or billing in `.env`, increment `GEMINI_DEV_POOL_REVISION` there and update the local record once the changed pool is covered. This revision is maintained with the configuration. The preflight also detects process overrides that would change the credential or billing inputs. It never saves a key or a credential fingerprint.
 

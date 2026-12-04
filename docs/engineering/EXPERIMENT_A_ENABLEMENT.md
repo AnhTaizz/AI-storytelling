@@ -1,7 +1,8 @@
 # Experiment A: context compilation and four-request adapter
 
-Scope: offline implementation and verification only. This change depends on PR #61 at
-`930c3787a659ce47a0612eb900119c9fa59713ee`; owner acceptance/merge remains separate. It does
+Scope: offline implementation and verification only. Prerequisite PRs #61 and #62 were
+integrated at `b9f4f09a5e8e6cfe2103ef2cb59d5ea6a768e5bc`. This document now describes
+`GEMINI_DEV_EXECUTION/v2` under [DEC-047](../DECISIONS.md#dec-047--simplify-ordinary-gemini-dev-execution). It does
 not implement PFS-03, narrative-style changes, Experiment B, long-form generation or M9.
 
 ## Root cause and context measurements
@@ -136,22 +137,29 @@ manifest nor a dirty/other revision can execute by reusing old approval.
 The separately gated execution command is:
 
 ```powershell
-python -m tools.story_pipeline.experiment_a run --manifest <new-package>/EXPERIMENT_A_MANIFEST.json --manifest-sha256 <exact-sha256> --authorization <owner-authorization.json> --entitlement <provider-evidence-review.json> --dotenv <workspace-dotenv> --attestation <local-owner-attestation.json>
+python -m tools.story_pipeline.experiment_a run --manifest <new-package>/EXPERIMENT_A_MANIFEST.json --manifest-sha256 <exact-sha256> --authorization <owner-authorization.json> --dotenv <workspace-dotenv> --attestation <local-owner-attestation.json>
 ```
 
 This task does not authorize running it live. CLI validation has been exercised offline;
 only injected/mocked transports were used. `run` refuses missing/expired hash-bound owner
-approval, unapproved revision/Brief, unaccepted incomplete advisory, unknown entitlement,
-unverified operator declarations, credential/pool changes and context/budget failures.
+approval, unapproved revision/Brief, unaccepted incomplete advisory, missing billing-disabled
+declaration, unverified operator declarations, credential/pool changes and context/budget failures.
+
+Preparation writes `EXPERIMENT_A_LOCK/v2` with `execution_policy=GEMINI_DEV_EXECUTION/v2`;
+`context_policy=EXPERIMENT_A_COMPACT_CONTEXT/v1` is unchanged. The adapter refuses v1 locks.
+Preserve the integrated v1 manifest SHA-256
+`49e0b28fc369ca247d1e1b18f15d546e0bef59fbe8310692fe411b62df889954` and its artifacts.
+Its authorization cannot authorize a v2 successor. Prepare again at the final merged
+revision and obtain approval for that new hash; a feature-branch package is review-only.
 
 Owner authorization JSON must bind `manifest_sha256`, `code_revision`, `budget` (exact BUDGET
-object), `context_policy`, `owner_approved=true`, `brief_approved=true`,
+object), `context_policy`, `execution_policy=GEMINI_DEV_EXECUTION/v2`, `owner_approved=true`, `brief_approved=true`,
 `accept_incomplete_check=true`, `revision_approved=true` and an `expires_at` Unix timestamp.
 This is distinct from the reusable Gemini DEV attestation.
 
-Both owner authorization and provider entitlement must cover the full 3,600-second
-window. Initial validation rejects a shorter window. Execution records both immutable
-expiry timestamps against its actual Unix deadline, alongside its monotonic deadline;
+Owner authorization must cover the full 3,600-second window. Initial validation rejects
+a shorter window. Execution records its immutable expiry timestamp against its actual
+Unix deadline, alongside its monotonic deadline;
 a delayed start must still have the entire window available. Validity is checked before
 each dispatch, after durable reservation writes, and again after SDK initialization
 immediately before the model request. Wall-clock rollback cannot replenish validity.
@@ -166,26 +174,29 @@ included. Consumed physical calls are reported separately from the rejected requ
 zero dispatches. State records FAILED and the diagnostic file hash; previous outputs
 and reservations remain intact. The one-shot claim still forbids automatic restart.
 
-Provider evidence review JSON must record `authority=owner_review_of_provider_evidence`,
-`model=gemini-3.5-flash-lite`, `credential_slot`, `pool_revision`, `non_inference=true`,
-`free_tier=true`, `billing_disabled=true`, `model_available=true`, `expires_at`, and
-`evidence_file`/`evidence_sha256` identifying the actual non-inference evidence reviewed by
-the owner. These are owner declarations bound to evidence, not independent API verification
-by this code. No synthetic test records or historical smoke result establish live entitlement.
+No external provider evidence review, dashboard screenshot, project-specific file/hash or
+model-availability proof is required under v2. Reuse the scoped local DEV attestation:
+`credential_access`, `free_tier`, `operator_eligibility` must be `active`, and
+`billing_disabled[<selected-slot>]` must be `active` for the current pool revision.
+Missing billing-disabled confirmation stays unknown; ask the owner only for that fact.
+Known paid/incompatible configuration still blocks. These are owner declarations, not
+independent verification of provider facts. Availability is observed only through the
+authorized request; a rejection stops the run with no retry, fallback or model change.
 
-No real approval or entitlement record is fabricated by `prepare`. The fixed Brief remains
-not owner-approved, coverage remains `incomplete_check`, and current model availability/Free
-entitlement remain UNKNOWN until actual evidence is supplied. PR #61 and this PR still need
-owner disposition. **ENGINEERING READY** means the adapter is offline-tested and enforces
-the request limits; **LIVE AUTHORIZATION READY** additionally requires those unresolved facts
-and explicit permission for the exact frozen successor.
+`prepare` grants no approval and never contacts the provider. The original Brief bytes,
+`incomplete_check`, evidence coverage limitations and production quality standards remain
+unchanged. The owner must accept the Brief and limitations for DEV in the separate
+authorization. Applicable provider terms and environment restrictions remain separate.
+An offline pass never clears an actual provider rejection or execution restriction.
 
 ## Offline verification and review
 
 `tests/story_pipeline/test_experiment_a.py` extends the existing suite with real compilation,
 mocked physical boundary, pre-dispatch hash/Plan binding, fifth-call refusal, budget/context
 refusal, invalid/soft-invalid output, provider failure/route mismatch, deadlines, interrupted
-reservation, credential pinning, unknown entitlement, parent/code/input/output-location
+reservation, credential pinning, truthful declaration reuse without provider artifacts,
+unknown/revoked billing-disabled declarations, paid configuration rejection, versioned policy,
+parent/code/input/output-location
 locks, legacy prompt equality, whole-pack provenance and SDK retry/redirect configuration.
 Existing evidence-pack/locked-M9 fixtures remain applicable and unchanged. All provider
 clients are injected/mocked; no model downloads or inference are part of these checks.
