@@ -16,7 +16,7 @@ import subprocess
 import time
 from typing import Any
 
-from tools.llm_infra.dev_gemini_preflight import read_attestation
+from tools.llm_infra.dev_gemini_preflight import DEV_EXECUTION_POLICY, excluded_credentials, read_attestation
 from tools.llm_infra.gemini_config import inspect_settings, merged_settings
 from tools.llm_infra.model_capabilities_v1 import check_context_admission, effective_capabilities, model_capability
 from tools.llm_infra.token_estimate import estimate_input_tokens
@@ -46,7 +46,7 @@ CODE_FILES = ("tools/story_pipeline/experiment_a.py", "tools/story_pipeline/stag
               "tools/story_pipeline/evidence_pack.py", "tools/story_pipeline/llm.py",
               "tools/story_pipeline/profile.py", "tools/story_pipeline/checks.py",
               "tools/story_pipeline/plan_review.py", "tools/llm_infra/model_capabilities_v1.py",
-              "tools/llm_infra/token_estimate.py")
+              "tools/llm_infra/token_estimate.py", "tools/llm_infra/dev_gemini_preflight.py")
 
 
 class ExperimentBlocked(RuntimeError):
@@ -238,14 +238,15 @@ def prepare(parent: Path, out: Path, credential_slot: str) -> dict:
     verify_inputs(inputs)
     out.mkdir(parents=True)
     write_json(out / "inputs.json", inputs)
-    manifest = {"version": "EXPERIMENT_A_LOCK/v1", "parent_sha256": digest(raw), "code_revision": revision(),
+    manifest = {"version": "EXPERIMENT_A_LOCK/v2", "execution_policy": DEV_EXECUTION_POLICY,
+                "parent_sha256": digest(raw), "code_revision": revision(),
                 "code_hashes": code_hashes(), "inputs_sha256": digest((out / "inputs.json").read_bytes()),
                 "context_policy": POLICY, "model": MODEL, "budget": BUDGET,
                 "credential_slot": credential_slot, "pool_revision": "1", "order": list(ORDER),
                 "evidence_pack_sha256": inputs["evidence"]["fingerprints"]["pack_sha256"],
                 "brief_sha256": old["brief"]["sha256"], "brief_owner_approved": False,
                 "engineering_status": "ADAPTER_IMPLEMENTED_ACTUAL_REQUEST_ADMISSION_REQUIRED",
-                "live_status": "BLOCKED_OWNER_APPROVAL_ENTITLEMENT_AND_REVISION_DISPOSITION",
+                "live_status": "BLOCKED_NEW_MANIFEST_AUTHORIZATION_AND_DEV_PREFLIGHT",
                 "evidence_delivery": "Every frozen pack passage; no optional context pruning. Owner approves this explicit experiment configuration.",
                 "authorization": "Separate manifest-hash-bound owner record required; this file grants no dispatches.",
                 "writer_dependency": "Exact validated Plan from same arm; raw response and canonical JSON hashes bound before dispatch.",
@@ -261,7 +262,8 @@ def load_lock(path: Path, expected: str) -> tuple[dict, dict]:
     if digest(path.read_bytes()) != expected:
         raise ExperimentBlocked("MANIFEST_HASH")
     lock = read_json(path)
-    if (lock.get("version") != "EXPERIMENT_A_LOCK/v1" or lock.get("budget") != BUDGET or lock.get("model") != MODEL
+    if (lock.get("version") != "EXPERIMENT_A_LOCK/v2" or lock.get("execution_policy") != DEV_EXECUTION_POLICY
+            or lock.get("budget") != BUDGET or lock.get("model") != MODEL
             or lock.get("context_policy") != POLICY or lock.get("order") != list(ORDER)
             or lock.get("code_revision") != revision() or lock.get("code_hashes") != code_hashes()
             or lock.get("outputs") != "outputs"
@@ -281,8 +283,8 @@ def load_lock(path: Path, expected: str) -> tuple[dict, dict]:
 
 
 def check_validity(expiries: dict[str, float], deadline: float, now: float) -> None:
-    """Neither a standing declaration nor a later start extends the reviewed records."""
-    if set(expiries) != {"authorization", "entitlement"}:
+    """Standing declarations never extend the run-specific authorization."""
+    if set(expiries) != {"authorization"}:
         raise ExperimentBlocked("INVALID_APPROVAL_VALIDITY")
     for expiry in expiries.values():
         if type(expiry) not in (int, float) or not math.isfinite(expiry) or expiry <= now:
@@ -291,28 +293,23 @@ def check_validity(expiries: dict[str, float], deadline: float, now: float) -> N
             raise ExperimentBlocked("INSUFFICIENT_APPROVAL_WINDOW")
 
 
-def live_credentials(lock: dict, manifest_sha: str, authorization: Path, entitlement: Path,
+def live_credentials(lock: dict, manifest_sha: str, authorization: Path,
                      dotenv: Path, attestation: Path, *, now: float) -> tuple[str, str, dict[str, float]]:
-    """Check explicit owner/provider evidence declarations; never upgrade UNKNOWN ourselves."""
-    auth, free = read_json(authorization), read_json(entitlement)
-    expiries = {"authorization": auth.get("expires_at", 0), "entitlement": free.get("expires_at", 0)}
+    """Reuse owner declarations and free-only config; provider facts remain unverified."""
+    auth = read_json(authorization)
+    expiries = {"authorization": auth.get("expires_at", 0)}
     check_validity(expiries, now + BUDGET["seconds"], now)
     if (auth.get("manifest_sha256") != manifest_sha or auth.get("code_revision") != lock["code_revision"]
             or auth.get("owner_approved") is not True or auth.get("brief_approved") is not True
             or auth.get("accept_incomplete_check") is not True or auth.get("revision_approved") is not True
-            or auth.get("budget") != BUDGET or auth.get("context_policy") != POLICY):
+            or auth.get("budget") != BUDGET or auth.get("context_policy") != POLICY
+            or auth.get("execution_policy") != DEV_EXECUTION_POLICY):
         raise ExperimentBlocked("OWNER_APPROVAL")
-    if (free.get("model") != MODEL or free.get("free_tier") is not True or free.get("billing_disabled") is not True
-            or free.get("model_available") is not True or free.get("non_inference") is not True
-            or free.get("authority") != "owner_review_of_provider_evidence"
-            or free.get("credential_slot") != lock["credential_slot"] or free.get("pool_revision") != lock["pool_revision"]):
-        raise ExperimentBlocked("UNVERIFIED_ENTITLEMENT")
-    evidence = entitlement.parent / free.get("evidence_file", "")
-    if not evidence.is_file() or digest(evidence.read_bytes()) != free.get("evidence_sha256"):
-        raise ExperimentBlocked("MISSING_PROVIDER_EVIDENCE")
     entry = read_attestation(attestation, datetime.fromtimestamp(now, timezone.utc).date())
     if any(entry[k] != "active" for k in ("credential_access", "free_tier", "operator_eligibility")):
         raise ExperimentBlocked("OWNER_ATTESTATION")
+    if entry.get("billing_disabled", {}).get(lock["credential_slot"]) != "active":
+        raise ExperimentBlocked("BILLING_DISABLED_DECLARATION_REQUIRED")
     local = merged_settings(dotenv, {})
     if any(value != local.get(name) for name, value in os.environ.items()
            if name.startswith(("GEMINI_API_KEY_", "GEMINI_PROJECT_LABEL_", "GEMINI_PROJECT_BILLING_"))
@@ -325,7 +322,9 @@ def live_credentials(lock: dict, manifest_sha: str, authorization: Path, entitle
         raise ExperimentBlocked("POOL_REVISION")
     config = inspect_settings(settings, model=MODEL)
     config.policy.check_models((MODEL,))
-    slots = [s for s in config.policy.eligible_credentials(config.credentials) if s.slot_id == lock["credential_slot"]]
+    excluded = excluded_credentials(settings)
+    slots = [s for s in config.policy.eligible_credentials(config.credentials)
+             if s.slot_id == lock["credential_slot"] and s._api_key not in excluded]
     if len(slots) != 1:
         raise ExperimentBlocked("PINNED_CREDENTIAL_UNAVAILABLE")
     # Read only: do not bypass known cooldown/circuit state or migrate/purge the shared ledger.
@@ -550,7 +549,7 @@ def main(argv=None) -> int:
     prep.add_argument("--out", type=Path, required=True)
     prep.add_argument("--credential-slot", required=True)
     run = sub.add_parser("run")
-    for key in ("manifest", "authorization", "entitlement", "dotenv", "attestation"):
+    for key in ("manifest", "authorization", "dotenv", "attestation"):
         run.add_argument("--" + key, type=Path, required=True)
     run.add_argument("--manifest-sha256", required=True)
     args = parser.parse_args(argv)
@@ -560,7 +559,7 @@ def main(argv=None) -> int:
             print("PREPARED_OFFLINE; live authorization remains blocked")
         else:
             lock, inputs = load_lock(args.manifest, args.manifest_sha256)
-            slot, secret, expiries = live_credentials(lock, args.manifest_sha256, args.authorization, args.entitlement,
+            slot, secret, expiries = live_credentials(lock, args.manifest_sha256, args.authorization,
                                              args.dotenv, args.attestation, now=time.time())
             # Closure retains one credential. It is never part of any request or persisted identity.
             def send(request, remaining):
@@ -572,7 +571,9 @@ def main(argv=None) -> int:
                 "manifest_sha256": args.manifest_sha256, "code_revision": lock["code_revision"],
                 "inputs_sha256": lock["inputs_sha256"], "evidence_pack_sha256": lock["evidence_pack_sha256"],
                 "context_policy": POLICY, "authorization_sha256": digest(args.authorization.read_bytes()),
-                "entitlement_record_sha256": digest(args.entitlement.read_bytes())})
+                "execution_policy": DEV_EXECUTION_POLICY,
+                "owner_attestation_sha256": digest(args.attestation.read_bytes()),
+                "provider_verification": "NOT_INDEPENDENTLY_VERIFIED; authorized request outcome only"})
             print("COMPLETED_RESEARCH_DRAFTS_NOT_PRODUCTION_APPROVED")
         return 0
     except Exception as error:

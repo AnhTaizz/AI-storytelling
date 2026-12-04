@@ -33,7 +33,8 @@ class DevGeminiPreflightTests(unittest.TestCase):
         self.write_request()
         self.entry = {"scope": "ai-storytelling:gemini-dev", "source": "owner_project_review",
                       "confirmed_on": "2025-06-01", "pool_revision": "1", "credential_access": "active",
-                      "free_tier": "active", "operator_eligibility": "active"}
+                      "free_tier": "active", "operator_eligibility": "active",
+                      "billing_disabled": {f"gemini_slot_{n}": "active" for n in (1, 3, 4)}}
         self.write_attestation()
         self.write_config()
 
@@ -96,7 +97,13 @@ class DevGeminiPreflightTests(unittest.TestCase):
     def test_attestation_reuses_valid_record_and_blocks_changes(self):
         cases = [({"credential_access": "revoked"}, "credential_access"), ({"free_tier": "unverified"}, "free_tier"),
                  ({"operator_eligibility": "unverified"}, "operator_eligibility"), ({"scope": "other"}, "INVALID"),
-                 ({"confirmed_on": "2027-01-01"}, "INVALID"), ({"pool_revision": "2"}, "POOL_CHANGED")]
+                 ({"confirmed_on": "2027-01-01"}, "INVALID"), ({"pool_revision": "2"}, "POOL_CHANGED"),
+                 ({"billing_disabled": {}}, "billing_disabled"),
+                 ({"billing_disabled": {"gemini_slot_1": "unverified"}}, "billing_disabled"),
+                 ({"billing_disabled": {"gemini_slot_1": "revoked"}}, "billing_disabled"),
+                 ({"billing_disabled": True}, "INVALID"),
+                 ({"billing_disabled": {"bad": "active"}}, "INVALID"),
+                 ({"billing_disabled": {"gemini_slot_1": True}}, "INVALID")]
         for changes, reason in cases:
             with self.subTest(changes=changes):
                 self.write_attestation(**changes)
@@ -104,6 +111,10 @@ class DevGeminiPreflightTests(unittest.TestCase):
                 self.assertEqual((report["status"], report["reason"]), ("BLOCKED_OWNER_ATTESTATION", reason))
         self.write_attestation()
         self.assertEqual(self.report()["status"], "PASSED_OFFLINE")
+        legacy = {k: v for k, v in self.entry.items() if k != "billing_disabled"}
+        self.attestation.write_text(json.dumps(legacy), encoding="utf-8")
+        self.assertEqual(self.report()["reason"], "billing_disabled")
+        self.write_attestation()
         self.assertEqual(self.report({"GEMINI_API_KEY_1": "replacement"})["reason"], "POOL_CHANGED")
         self.assertEqual(self.report({"GOOGLE_GENAI_USE_VERTEXAI": "true"})["reason"], "ENDPOINT_OVERRIDE")
 

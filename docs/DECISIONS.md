@@ -1172,3 +1172,23 @@ STATUS: OWNER AUTHORIZED (2026-11-27), pending review of the implementation.
 Record scoped, dated project declarations locally and reuse them while applicable. For an approved one-shot DEV run, select a single eligible Free Tier credential using the existing model, billing and cost controls. Pin model, payload hashes and dispatch budget. Require no probe request or key rotation. Distinguish local evidence and configuration from provider responses and execution restrictions.
 
 This decision authorizes the governance additions in `AGENTS.md`, `CLAUDE.md` and the [shared workflow](engineering/AGENT_WORKFLOW.md#gemini-dev-preflight). It preserves run-specific approvals and plan amendments with parent hashes. The production router, protected research artifacts, official benchmark gates, M9 and the sealed holdout stay under their existing rules.
+
+## DEC-047 — Simplify ordinary Gemini DEV execution
+
+STATUS: OWNER AUTHORIZED (2026-12-04), implementation pending PR review and merge.
+
+The owner explicitly authorizes `GEMINI_DEV_EXECUTION/v2` for ordinary DEV and a new
+Experiment A manifest. Reuse the existing local owner attestation and free-only controls.
+Accept truthful current declarations, including billing disabled for the selected
+credential's project, without mandatory external evidence files, screenshots or evidence
+hashes. Ask only for missing billing-disabled confirmation. Remove pre-execution proof
+of model availability; stop on actual provider rejection. Unknown provider facts remain
+unverified. No provider terms or execution-environment restrictions are superseded.
+
+Keep strict free-only/$0, known-paid rejection, per-run authorization covering the full
+execution window, physical dispatch/output/runtime limits, durable accounting and
+admission diagnostics. Experiment A keeps its exact Brief, 31 frozen passages, compact
+context policy, model, prompts, design and production quality criteria. Preserve old
+manifests and their authorization semantics; new policy requires a new manifest and new
+hash-bound approval after merge. No live calls are authorized by this implementation task.
+Official benchmarks, protected history, locked M9 and sealed holdouts remain unchanged.

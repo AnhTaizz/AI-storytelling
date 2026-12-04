@@ -1794,3 +1794,13 @@ artifact example, limits and an unexecuted bounded paired quality evaluation are
 recorded in the [PFS-02B handoff](engineering/PFS_02B_EPISODE_EVIDENCE_INTEGRATION.md).
 This is prototype integration, not a milestone completion or script-quality verdict.
 No live evaluation ran and PFS-03 has not started.
+
+## Experiment A · ordinary DEV execution policy v2 (2026-12-04)
+
+Owner-authorized [DEC-047](DECISIONS.md#dec-047--simplify-ordinary-gemini-dev-execution)
+replaces mandatory provider evidence files and availability proof with reusable truthful
+local declarations and existing free-only checks. Implementation awaits PR review and merge.
+New v2 manifests require new revision/hash-bound approval; historical locks remain intact.
+The Brief, frozen evidence, context guard, four-dispatch/$0 budget and durable admission
+diagnostics are unchanged. No live inference ran as part of this change.
+[Updated execution instructions](engineering/EXPERIMENT_A_ENABLEMENT.md).

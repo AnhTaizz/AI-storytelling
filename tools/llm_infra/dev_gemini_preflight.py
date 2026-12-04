@@ -13,6 +13,8 @@ from tools.llm_infra.gemini_config import inspect_settings, merged_settings, sta
 from tools.llm_infra.quota_state import QuotaStateStore
 from tools.story_extraction.gemini_key_pool_v1 import GeminiConfigError, _KEY_PATTERN
 
+DEV_EXECUTION_POLICY = "GEMINI_DEV_EXECUTION/v2"
+
 
 def check_requests(path, expected_hash, model, dispatch_budget, output_cap):
     raw = path.read_bytes()
@@ -53,7 +55,7 @@ def check_requests(path, expected_hash, model, dispatch_budget, output_cap):
 def read_attestation(path, today):
     entry = json.loads(path.read_bytes())
     if (
-        set(entry) != {"scope", "source", "confirmed_on", "pool_revision", "credential_access", "free_tier",
+        set(entry) - {"billing_disabled"} != {"scope", "source", "confirmed_on", "pool_revision", "credential_access", "free_tier",
                        "operator_eligibility"}
         or entry["scope"] != "ai-storytelling:gemini-dev"
         or entry["source"] not in ("owner_project_chat", "owner_project_review")
@@ -62,10 +64,34 @@ def read_attestation(path, today):
                for name in ("credential_access", "free_tier", "operator_eligibility"))
     ):
         raise ValueError("Invalid owner declaration record")
+    billing = entry.get("billing_disabled", {})
+    if not isinstance(billing, dict) or any(
+        not re.fullmatch(r"gemini_slot_[1-9][0-9]*", slot)
+        or status not in ("active", "unverified", "revoked") for slot, status in billing.items()
+    ):
+        raise ValueError("Invalid billing-disabled declaration")
     confirmed_on = date.fromisoformat(entry["confirmed_on"])
     if confirmed_on > today or confirmed_on.isoformat() != entry["confirmed_on"]:
         raise ValueError("Invalid owner declaration date")
     return entry
+
+
+def excluded_credentials(settings):
+    """Retain paid/conflicting declarations that credential deduplication could hide."""
+    declarations, project_by_key = [], {}
+    for name, value in settings.items():
+        match = _KEY_PATTERN.fullmatch(name)
+        key = value.strip()
+        if not match or not key:
+            continue
+        number = int(match[1])
+        label = settings.get(f"GEMINI_PROJECT_LABEL_{number}", "").strip()
+        if label and project_by_key.setdefault(key, label) != label:
+            raise GeminiConfigError("CONFLICTING_PROJECT_LABELS")
+        declarations.append((key, label, settings.get(f"GEMINI_PROJECT_BILLING_{number}", "").strip()))
+    denied = [(key, label) for key, label, billing in declarations if billing not in ("", "FREE_TIER_CONFIRMED")]
+    denied_projects = {label for _, label in denied if label}
+    return {key for key, _ in denied} | {key for key, label, _ in declarations if label in denied_projects}
 
 
 def preflight(request_lock, expected_hash, model, dispatch_budget, output_cap, *, dotenv, attestation,
@@ -102,29 +128,19 @@ def preflight(request_lock, expected_hash, model, dispatch_budget, output_cap, *
             return {**report, "status": "BLOCKED_OWNER_ATTESTATION", "reason": "POOL_CHANGED"}
 
         settings.setdefault("GEMINI_KEYS_FREE_TIER_CONFIRMED", "true")
-        # Deduplication keeps the first copy. Check project and billing declarations before that happens.
-        declarations = []
-        project_by_key = {}
-        for name, value in settings.items():
-            match = _KEY_PATTERN.fullmatch(name)
-            key = value.strip()
-            if not match or not key:
-                continue
-            number = int(match[1])
-            label = settings.get(f"GEMINI_PROJECT_LABEL_{number}", "").strip()
-            if label and project_by_key.setdefault(key, label) != label:
-                return {**report, "status": "BLOCKED_CREDENTIAL_OR_CONFIG", "reason": "CONFLICTING_PROJECT_LABELS"}
-            declarations.append((key, label, settings.get(f"GEMINI_PROJECT_BILLING_{number}", "").strip()))
+        try:
+            excluded = excluded_credentials(settings)
+        except GeminiConfigError:
+            return {**report, "status": "BLOCKED_CREDENTIAL_OR_CONFIG", "reason": "CONFLICTING_PROJECT_LABELS"}
         config = inspect_settings(settings, model=model)
         config.policy.check_models((model,))
-        denied = [(key, label) for key, label, billing in declarations if billing not in ("", "FREE_TIER_CONFIRMED")]
-        denied_projects = {label for _, label in denied if label}
-        excluded = {key for key, _ in denied}
-        excluded.update(key for key, label, _ in declarations if label in denied_projects)
         credential = next((slot for slot in config.credentials if slot._api_key not in excluded
                            and config.policy.billing[slot.slot_id] == "FREE_TIER_CONFIRMED"), None)
         if credential is None:
             return {**report, "status": "BLOCKED_CREDENTIAL_OR_CONFIG", "reason": "NO_ELIGIBLE_KEY"}
+        if entry.get("billing_disabled", {}).get(credential.slot_id) != "active":
+            return {**report, "status": "BLOCKED_OWNER_ATTESTATION", "reason": "billing_disabled",
+                    "selected_slot": credential.slot_id}
         store_path = state_path(settings) if settings.get("LLM_QUOTA_STATE_PATH") else (
             dotenv.parent / ".local" / "llm_quota_state.sqlite3"
         )

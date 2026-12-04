@@ -88,7 +88,8 @@ class ExperimentATests(unittest.TestCase):
                     with self.assertRaisesRegex(e.ExperimentBlocked, "MANIFEST_HASH"):
                         e.load_lock(lockpath, "0"*64)
                     for field, value in (("model", "other"), ("budget", {}), ("outputs", "elsewhere"),
-                                         ("code_hashes", {}), ("credential_slot", "bad")):
+                                         ("code_hashes", {}), ("credential_slot", "bad"),
+                                         ("version", "EXPERIMENT_A_LOCK/v1"), ("execution_policy", "old")):
                         with self.subTest(field=field):
                             e.write_json(lockpath, {**lock, field: value})
                             with self.assertRaises(e.ExperimentBlocked):
@@ -106,12 +107,12 @@ class ExperimentATests(unittest.TestCase):
 
     def test_cli_run_cannot_contact_provider_when_live_gate_is_blocked(self):
         with mock.patch.object(e, "load_lock", return_value=({}, inputs_fixture())), \
-             mock.patch.object(e, "live_credentials", side_effect=e.ExperimentBlocked("UNVERIFIED_ENTITLEMENT")), \
+             mock.patch.object(e, "live_credentials", side_effect=e.ExperimentBlocked("BILLING_DISABLED_DECLARATION_REQUIRED")), \
              mock.patch.object(e, "sdk_once") as network, redirect_stdout(StringIO()) as output:
             result = e.main(["run", "--manifest", "unused", "--manifest-sha256", "h", "--authorization", "a",
-                             "--entitlement", "e", "--dotenv", "d", "--attestation", "t"])
+                             "--dotenv", "d", "--attestation", "t"])
         self.assertEqual(result, 2)
-        self.assertIn("UNVERIFIED_ENTITLEMENT", output.getvalue())
+        self.assertIn("BILLING_DISABLED_DECLARATION_REQUIRED", output.getvalue())
         network.assert_not_called()
         # Exercise the real CLI -> execution -> SDK-boundary callback chain offline.
         execute = e.execute
@@ -127,11 +128,11 @@ class ExperimentATests(unittest.TestCase):
                     return responding(request, remaining)
                 with mock.patch.object(e, "load_lock", return_value=(lock, inputs_fixture())), \
                      mock.patch.object(e, "live_credentials", return_value=("gemini_slot_1", "fake-secret",
-                         {"authorization": 4600, "entitlement": 4600})), \
+                         {"authorization": 4600})), \
                      mock.patch.object(e, "execute", side_effect=delayed_execute), \
                      mock.patch.object(e, "sdk_once", side_effect=sdk) as network, redirect_stdout(StringIO()):
                     result = e.main(["run", "--manifest", str(root/"lock.json"), "--manifest-sha256", "h",
-                        "--authorization", str(records), "--entitlement", str(records), "--dotenv", "unused", "--attestation", "unused"])
+                        "--authorization", str(records), "--dotenv", "unused", "--attestation", str(records)])
                 self.assertEqual(result, 2 if delay else 0)
                 self.assertEqual(network.call_count, 0 if delay else 4)
 
@@ -275,49 +276,60 @@ class ExperimentATests(unittest.TestCase):
                 self.assertAlmostEqual(sum(r["input_percent"] for r in a1["components"]), 100)
         self.assertEqual(inputs, original)
 
-    def test_live_gates_reject_unverified_entitlement_and_pin_single_declared_slot(self):
+    def test_live_gates_reuse_declarations_without_provider_artifacts_and_pin_slot(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {}, clear=True):
             root = Path(tmp)
             lock = {"code_revision": "r", "credential_slot": "gemini_slot_1", "pool_revision": "1"}
             auth = {"manifest_sha256": "h", "code_revision": "r", "owner_approved": True, "brief_approved": True,
                     "accept_incomplete_check": True, "revision_approved": True, "budget": e.BUDGET,
-                    "context_policy": e.POLICY, "expires_at": 5000}
-            evidence = root / "review.txt"; evidence.write_text("synthetic provider evidence fixture")
-            free = {"model": e.MODEL, "free_tier": True, "billing_disabled": True, "model_available": True,
-                    "non_inference": True, "authority": "owner_review_of_provider_evidence", "expires_at": 5000,
-                    "credential_slot": "gemini_slot_1", "pool_revision": "1", "evidence_file": "review.txt",
-                    "evidence_sha256": e.digest(evidence.read_bytes())}
+                    "context_policy": e.POLICY, "execution_policy": e.DEV_EXECUTION_POLICY, "expires_at": 5000}
             att = {"scope": "ai-storytelling:gemini-dev", "source": "owner_project_review", "confirmed_on": "1970-01-01",
-                   "pool_revision": "1", "credential_access": "active", "free_tier": "active", "operator_eligibility": "active"}
+                   "pool_revision": "1", "credential_access": "active", "free_tier": "active", "operator_eligibility": "active",
+                   "billing_disabled": {"gemini_slot_1": "active"}}
             env = root / ".env"; env.write_text("GEMINI_API_KEY_1=fake-first\nGEMINI_API_KEY_2=fake-second\n")
-            for f, data in (("auth.json", auth), ("free.json", free), ("att.json", att)):
+            for f, data in (("auth.json", auth), ("att.json", att)):
                 e.write_json(root / f, data)
-            args = (lock, "h", root/"auth.json", root/"free.json", env, root/"att.json")
+            args = (lock, "h", root/"auth.json", env, root/"att.json")
             self.assertEqual(e.live_credentials(*args, now=1000), ("gemini_slot_1", "fake-first",
-                             {"authorization": 5000, "entitlement": 5000}))
-            for owner_expiry, provider_expiry, code in ((999, 5000, "EXPIRED"),
-                    (4600 - 1, 5000, "INSUFFICIENT"), (5000, 4600 - 1, "INSUFFICIENT"),
-                    (True, 5000, "EXPIRED"), (5000, float("nan"), "EXPIRED")):
-                with self.subTest(owner=owner_expiry, provider=provider_expiry):
+                             {"authorization": 5000}))
+            self.assertEqual({p.name for p in root.iterdir()}, {".env", "auth.json", "att.json"})
+            for owner_expiry, code in ((999, "EXPIRED"), (4599, "INSUFFICIENT"),
+                                       (True, "EXPIRED"), (float("nan"), "EXPIRED")):
+                with self.subTest(owner=owner_expiry):
                     e.write_json(root/"auth.json", {**auth, "expires_at": owner_expiry})
-                    e.write_json(root/"free.json", {**free, "expires_at": provider_expiry})
                     with self.assertRaisesRegex(e.ExperimentBlocked, code), \
                          mock.patch.object(e, "inspect_settings") as credentials, mock.patch.object(e, "sdk_once") as network:
                         e.live_credentials(*args, now=1000)
                     credentials.assert_not_called()
                     network.assert_not_called()
             e.write_json(root/"auth.json", auth)
-            e.write_json(root/"free.json", free)
-            for field in ("free_tier", "billing_disabled", "model_available", "non_inference"):
-                with self.subTest(field=field):
-                    e.write_json(root/"free.json", {**free, field: False})
-                    with self.assertRaises(e.ExperimentBlocked):
+            for declarations in ({}, {"gemini_slot_1": "unverified"}, {"gemini_slot_1": "revoked"},
+                                 {"gemini_slot_2": "active"}):
+                with self.subTest(declarations=declarations):
+                    e.write_json(root/"att.json", {**att, "billing_disabled": declarations})
+                    with self.assertRaisesRegex(e.ExperimentBlocked, "BILLING_DISABLED"), \
+                         mock.patch.object(e, "sdk_once") as network:
                         e.live_credentials(*args, now=1000)
-            e.write_json(root/"free.json", free)
+                    network.assert_not_called()
             e.write_json(root/"att.json", {**att, "operator_eligibility": "unverified"})
             with self.assertRaises(e.ExperimentBlocked):
                 e.live_credentials(*args, now=1000)
             e.write_json(root/"att.json", att)
+            for field, value in (("execution_policy", "old"), ("manifest_sha256", "other"),
+                                 ("owner_approved", False), ("brief_approved", False)):
+                with self.subTest(field=field):
+                    e.write_json(root/"auth.json", {**auth, field: value})
+                    with self.assertRaisesRegex(e.ExperimentBlocked, "OWNER_APPROVAL"):
+                        e.live_credentials(*args, now=1000)
+            e.write_json(root/"auth.json", auth)
+            for config in ("GEMINI_PROJECT_BILLING_1=BILLING_ENABLED\n", "LLM_ALLOW_PAID=true\n",
+                           "MAX_PAID_SPEND_USD=1\n", "LLM_FREE_ONLY=false\n",
+                           "GEMINI_API_KEY_2=fake-first\nGEMINI_PROJECT_BILLING_2=BILLING_ENABLED\n"):
+                with self.subTest(config=config):
+                    env.write_text("GEMINI_API_KEY_1=fake-first\n" + config)
+                    with self.assertRaises(RuntimeError):
+                        e.live_credentials(*args, now=1000)
+            env.write_text("GEMINI_API_KEY_1=fake-first\nGEMINI_API_KEY_2=fake-second\n")
             with mock.patch.dict(os.environ, {"GEMINI_API_KEY_1": "fake-override"}):
                 with self.assertRaisesRegex(e.ExperimentBlocked, "OVERRIDE"):
                     e.live_credentials(*args, now=1000)
@@ -337,13 +349,12 @@ class ExperimentATests(unittest.TestCase):
             self.assertEqual(state.read_bytes(), before)
 
     def test_authorizations_bind_actual_start_and_recheck_before_each_dispatch(self):
-        for mode in ("expired", "short_owner", "short_provider", "start_delay", "valid", "subsequent_expiry", "write_delay", "sdk_delay"):
+        for mode in ("expired", "short_owner", "start_delay", "valid", "subsequent_expiry", "write_delay", "sdk_delay"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 wall, monotonic, calls = [1000.0], [10.0], []
-                expiries = {"authorization": 4600, "entitlement": 4600}
+                expiries = {"authorization": 4600}
                 if mode == "expired": expiries["authorization"] = 999
                 if mode == "short_owner": expiries["authorization"] = 4599
-                if mode == "short_provider": expiries["entitlement"] = 4599
                 # These records covered the full window at initial validation, before the start delay.
                 if mode == "start_delay": wall[0] = 1001
                 out = Path(tmp)
@@ -376,7 +387,7 @@ class ExperimentATests(unittest.TestCase):
                         self.assertEqual(sum(a["physical_dispatches"] for a in state["attempts"]), len(calls))
                         if mode == "subsequent_expiry":
                             self.assertEqual(e.read_json(out/"A0_PLAN.validated.json"), plan_fixture())
-                self.assertEqual(expiries["entitlement"], 4599 if mode == "short_provider" else 4600)
+                self.assertEqual(expiries["authorization"], 999 if mode == "expired" else 4599 if mode == "short_owner" else 4600)
 
     def test_a1_writer_overflow_preserves_completed_outputs_and_atomic_diagnostic(self):
         for padding in (18000, 40000):
