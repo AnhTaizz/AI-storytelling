@@ -160,7 +160,9 @@ def run_season(client: LLMClient, manifest_path: Path | str, ranges: Sequence[Tu
     options = options or {}
     enabled = options.get("brief_normalization", False)
     locked = options.get("locked", False)
+    evidence_mode = options.get("evidence_mode", "legacy")
     run_pipeline.check_brief_normalization(enabled, locked)
+    run_pipeline.check_evidence_mode(evidence_mode, locked)
     manifests, saved_scopes = _preflight_episodes(season_dir, ranges, manifest_path, source_root, locked=locked)
     directories = [episode_dir(season_dir, index, chapters) for index, chapters in enumerate(ranges, start=1)]
     fingerprint = None
@@ -184,7 +186,10 @@ def run_season(client: LLMClient, manifest_path: Path | str, ranges: Sequence[Tu
                                                            recap=True)
         story_id = scope.story_id
         review = options.get("owner_review")
-        if previous and previous.get("status") == "COMPLETED" and not (
+        evidence_changed = bool(
+            not locked and previous is not None and run_pipeline.saved_evidence_mode(previous) != evidence_mode
+        )
+        if previous and previous.get("status") == "COMPLETED" and evidence_mode == "legacy" and not evidence_changed and not (
                 review and run_pipeline.pending_owner_errors(path, review)) and not (
                 not locked and run_pipeline.has_pending_stage_reviews(path)):
             progress(f"episode {index} (chapters {chapters[0]}-{chapters[1]}): already completed")
@@ -279,10 +284,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         previous, _ = _preflight_episodes(season_dir, ranges, args.manifest, args.source_root,
                                            locked=run_pipeline.routing_locked(season_dir))
         existing = [manifest for manifest in previous if manifest is not None]
-        if existing and "brief_normalization" not in run_pipeline.given_options(build_parser(), argv):
+        given = run_pipeline.given_options(build_parser(), argv)
+        if existing and "brief_normalization" not in given:
             args.brief_normalization = run_pipeline.saved_brief_normalization(existing[0]) is not None
+        if existing and "evidence_mode" not in given:
+            args.evidence_mode = run_pipeline.saved_evidence_mode(existing[0])
+        if existing and "evidence_cache_dir" not in given:
+            args.evidence_cache_dir = (existing[0].get("invocation") or {}).get("evidence_cache_dir")
         run_pipeline.prepare_routing(args, season_dir, existing[0] if existing else None)
         run_pipeline.check_brief_normalization(args.brief_normalization, args.locked)
+        run_pipeline.check_evidence_mode(getattr(args, "evidence_mode", "legacy"), args.locked)
         for manifest in existing:
             run_pipeline.check_brief_normalization(args.brief_normalization, args.locked, previous=manifest)
         for manifest in existing[1:]:

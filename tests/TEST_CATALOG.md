@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 152 — test functions: 1564
+Suites: 13 — test files: 153 — test functions: 1577
 
 ## canonical_story
 
@@ -1987,6 +1987,23 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `EpisodeBriefTests.test_renderings_show_every_item_with_its_sources`
 - `EpisodeBriefTests.test_owner_edits_round_trip_through_the_form`
 - `EpisodeBriefTests.test_edits_apply_to_copies_and_every_change_is_recorded`
+
+### test_evidence_pack (13)
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.evidence_pack`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`, `tools.story_retrieval.retrieval_v0`
+
+- `EvidencePackIntegrationTests.test_advisory_identity_survives_corrections_and_owner_review`
+- `EvidencePackIntegrationTests.test_captured_grounding_prompts_are_consistent_and_legacy_bytes_unchanged`
+- `EvidencePackIntegrationTests.test_advisory_identity_missing_or_ambiguous_keeps_sources_without_resolving_ref`
+- `EvidencePackIntegrationTests.test_current_episode_core_coverage_errors_memory_isolation_and_fidelity_preservation`
+- `EvidencePackIntegrationTests.test_historical_c3_causality_story_isolation_contradictions_and_lexical_fallback`
+- `EvidencePackIntegrationTests.test_budget_overflow_atomic_pruning_resume_invalidation_and_resilience_compat`
+- `EvidencePackIntegrationTests.test_unified_router_candidate_admission_cli_restore_and_crash_invalidation`
+- `EvidencePackIntegrationTests.test_structurally_corrupt_or_wrong_scope_evidence_rebuilds_on_resume`
+- `EvidencePackIntegrationTests.test_repair_growth_overflows_before_a_second_provider_dispatch`
+- `EvidencePackIntegrationTests.test_only_admitted_router_candidates_dispatch_and_prompt_json_overhead_counts`
+- `EvidencePackIntegrationTests.test_long_historical_co_citations_survive_retrieval_and_prune_as_a_set`
+- `EvidencePackIntegrationTests.test_changed_evidence_invalidation_recovers_after_interrupted_removal`
+- `EvidencePackIntegrationTests.test_cli_entrypoints_capture_evidence_and_resume_without_dispatch`
 
 ### test_gate_review (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.gate_review`

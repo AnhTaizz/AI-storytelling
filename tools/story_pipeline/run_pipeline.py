@@ -32,6 +32,7 @@ from tools.llm_infra.telemetry import usage_counts  # noqa: E402
 from tools.story_memory import glossary_v0  # noqa: E402
 from tools.story_memory.memory_v0 import StoryMemory, build_roster, recap_context, recap_event_refs  # noqa: E402
 from tools.story_pipeline import brief_check as brief_checker  # noqa: E402
+from tools.story_pipeline import evidence_pack as evidence_packs  # noqa: E402
 from tools.story_pipeline import plan_review  # noqa: E402
 from tools.story_pipeline import (PIPELINE_VERSION, checks, episode_brief, lexicon, review_page,  # noqa: E402
                                   review_summary, stages)
@@ -937,7 +938,9 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
                      profile: NarrativeProfile, log: CallLog, max_repairs: int, manifest: Dict[str, Any],
                      resume: bool, *, deps: Optional[Dict[str, Any]] = None,
                      saved_deps: Optional[Dict[str, Any]] = None,
-                     locked: bool = False) -> List[Dict[str, Any]]:
+                     locked: bool = False,
+                     coverage_dev: bool = False,
+                     coverage_out: Optional[Dict[int, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """M7 brief verification (tools/story_pipeline/brief_check.py): check each episode brief
     against its chapter's source and apply the corrections that keep the brief valid, to this
     run's copy only (memory keeps the brief the model wrote). Writes brief_check.md for the
@@ -946,26 +949,42 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
     checked: List[Dict[str, Any]] = []
     summary: Dict[str, Any] = {}
     brief_check_schema = stages.load_schema("brief_check_v0")
+    read_schema = (
+        {
+            **brief_check_schema,
+            "properties": {
+                **brief_check_schema["properties"],
+                "coverage_gaps": {},
+                "coverage_errors": {},
+            },
+        }
+        if coverage_dev else brief_check_schema
+    )
     for brief in briefs:
         chapter = chapters[brief["chapter_order"]]
         checkpoint = out_dir / "brief_check" / f"chapter_{chapter.order:03d}.json"
         dep_key = f"brief_check_ch{chapter.order}"
         brief_digest = _canonical_sha256(brief)
         recorded = (saved_deps or {}).get(dep_key) or {}
-        stale = bool(resume and checkpoint.is_file() and recorded.get("brief_sha256")
-                     and recorded["brief_sha256"] != brief_digest)
+        coverage_mismatch = bool(resume and checkpoint.is_file() and bool(recorded.get("coverage_dev", False)) != coverage_dev)
+        stale = bool(
+            (resume and checkpoint.is_file() and recorded.get("brief_sha256") and recorded["brief_sha256"] != brief_digest)
+            or (not locked and coverage_mismatch)
+        )
         if stale and locked:
             raise CheckpointError("brief_check", [f"Locked run cannot invalidate {checkpoint.name} after brief change"], 0)
         if stale:
             manifest.setdefault("invalidated_artifacts", []).append(
-                {"stage": "brief_check", "reason": "chapter_brief_changed", "artifacts": [checkpoint.name]})
+                {"stage": "brief_check", "reason": "coverage_mode_changed" if coverage_mismatch else "chapter_brief_changed",
+                 "artifacts": [checkpoint.name]})
         try:
             result = cached(
                 checkpoint, resume,
                 lambda c=chapter, b=brief: brief_checker.run_brief_check(
-                    client, c, b, profile, scope.source_language, log, max_repairs),
+                    client, c, b, profile, scope.source_language, log, max_repairs,
+                    coverage_dev=coverage_dev),
                 stage="brief_check",
-                schema=brief_check_schema,
+                schema=read_schema,
                 semantic_check=lambda r, b=brief: brief_checker.brief_check_errors(r, b),
                 allow_reuse=not stale,
             )
@@ -973,13 +992,45 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
             raise
         except StageFailed as exc:
             summary[str(chapter.order)] = {"failed": str(exc)[:300]}
+            if coverage_out is not None:
+                coverage_out[chapter.order] = {"failed": str(exc)[:300]}
             checked.append(brief)
             continue
+        if coverage_dev:
+            # Saved advisories are untrusted too. Validate them separately so corrupt
+            # optional coverage metadata cannot discard valid fidelity corrections.
+            advisory_errors: List[str] = []
+            if "coverage_errors" in result:
+                advisory_errors = schema_errors(
+                    {"type": "array", "items": {"type": "string"}}, result["coverage_errors"])
+            if "coverage_gaps" in result:
+                advisory_errors += schema_errors(brief_checker.COVERAGE_GAPS_DEV, result["coverage_gaps"])
+                if not advisory_errors:
+                    advisory_errors = brief_checker.coverage_gap_errors(result, brief, chapter)
+            if advisory_errors:
+                result = {"findings": result["findings"], "coverage_errors": advisory_errors}
+                write_json(checkpoint, result)
         if deps is not None:
-            deps[dep_key] = {"brief_sha256": brief_digest}
+            dep_entry: Dict[str, Any] = {"brief_sha256": brief_digest}
+            if coverage_dev:
+                dep_entry["coverage_dev"] = True
+            deps[dep_key] = dep_entry
         fixed, applied, rejected = brief_checker.apply_corrections(brief, result["findings"], chapter,
                                                                    scope.source_language, profile.brief_language)
-        summary[str(chapter.order)] = {"findings": len(result["findings"]), "applied": applied, "rejected": rejected}
+        if coverage_out is not None:
+            coverage_out[chapter.order] = dict(result)
+            if coverage_dev:
+                evidence_packs.advance_advisory_refs(
+                    coverage_out[chapter.order], brief, fixed,
+                    {item["ref"] for item in applied if item.get("removed")},
+                    "original_ref_removed_by_fidelity", initialize=True, applied_edits=applied)
+        entry_summary: Dict[str, Any] = {"findings": len(result["findings"]), "applied": applied, "rejected": rejected}
+        if coverage_dev:
+            if "coverage_gaps" in result:
+                entry_summary["coverage_gaps"] = len(result["coverage_gaps"])
+            if "coverage_errors" in result:
+                entry_summary["coverage_errors"] = len(result["coverage_errors"])
+        summary[str(chapter.order)] = entry_summary
         checked.append(fixed)
     manifest["brief_check"] = summary
     atomic_write_text(out_dir / "brief_check.md", brief_checker.report_markdown(summary), fsync=False)
@@ -988,7 +1039,8 @@ def brief_check_step(client: LLMClient, out_dir: Path, scope: StoryScope, briefs
 
 def story_brief_step(out_dir: Path, scope: StoryScope, briefs: List[Dict[str, Any]],
                      recap: Optional[Dict[str, Any]], memory: Optional[StoryMemory],
-                     manifest: Dict[str, Any], resume: bool, *, locked: bool = False) -> Tuple[List[Dict[str, Any]], bool]:
+                     manifest: Dict[str, Any], resume: bool, *, locked: bool = False,
+                     coverage_out: Optional[Dict[int, Dict[str, Any]]] = None) -> Tuple[List[Dict[str, Any]], bool]:
     """Apply the owner's recorded brief edits, then write story_brief.json/.md/.html and a
     review form. A filled form found on resume becomes a new round in brief_review.json (so
     later resumes replay it) and is kept as brief_review_form_reviewed_N.md."""
@@ -1012,7 +1064,15 @@ def story_brief_step(out_dir: Path, scope: StoryScope, briefs: List[Dict[str, An
     changes: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
     for review in rounds:  # each round's refs name items of the brief the owner saw then
+        before = briefs
         briefs, report = episode_brief.apply_brief_review(briefs, review["edits"])
+        if coverage_out is not None:
+            removed_refs = {item["ref"] for item in report["changes"] if item["action"] == "drop"}
+            for old, new in zip(before, briefs):
+                result = coverage_out.get(old["chapter_order"])
+                if result is not None:
+                    evidence_packs.advance_advisory_refs(
+                        result, old, new, removed_refs, "original_ref_removed_by_owner_review")
         changes += report["changes"]
         rejected += report["rejected"]
     if rounds:
@@ -1136,10 +1196,25 @@ def check_brief_normalization(enabled: bool, locked: bool, *,
         raise ValueError("Brief fingerprint differs from the saved run; use a new output directory")
 
 
-def _deps_sha256(briefs_digest: Optional[str], plan_digest: Optional[str]) -> Optional[str]:
+def check_evidence_mode(mode: str, locked: bool) -> str:
+    return evidence_packs.validate_evidence_mode(mode, locked=locked)
+
+
+def saved_evidence_mode(manifest: Mapping[str, Any]) -> str:
+    return str((manifest.get("settings") or {}).get("evidence_mode") or "legacy")
+
+
+def _deps_sha256(
+    briefs_digest: Optional[str],
+    plan_digest: Optional[str],
+    evidence_digest: Optional[str] = None,
+) -> Optional[str]:
     if not isinstance(briefs_digest, str) or not isinstance(plan_digest, str):
         return None
-    return _canonical_sha256({"briefs_sha256": briefs_digest, "plan_sha256": plan_digest})
+    payload: Dict[str, Any] = {"briefs_sha256": briefs_digest, "plan_sha256": plan_digest}
+    if isinstance(evidence_digest, str):
+        payload["evidence_sha256"] = evidence_digest
+    return _canonical_sha256(payload)
 
 
 def _check_approval_invalidation(
@@ -1190,6 +1265,7 @@ def _check_approval_invalidation(
     prior_deps_sha = saved_result.get("deps_sha256") or _deps_sha256(
         (saved_deps.get("final") or {}).get("briefs_sha256"),
         (saved_deps.get("final") or {}).get("plan_sha256"),
+        (saved_deps.get("final") or {}).get("evidence_sha256"),
     )
     script_changed = prior_hash is not None and final_script_sha256 != prior_hash
     deps_changed = (prior_deps_sha is not None and current_deps_sha256 is not None
@@ -1260,6 +1336,9 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         callbacks: bool = True, check_briefs: bool = True, brief_normalization: bool = False,
         invocation: Optional[Dict[str, Any]] = None, locked: bool = False,
         reset_resilience_budget: bool = False,
+        evidence_mode: str = "legacy",
+        evidence_cache_dir: Optional[Path | str] = None,
+        dense_retriever: Any = None,
         progress: Callable[[str], None] = lambda message: None) -> Dict[str, Any]:
     """`scope` is the episode. `background` are earlier chapters, summarised from memory as a
     recap (never later chapters). With `memory`, chapter briefs are reused across runs."""
@@ -1269,6 +1348,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
     from tools.llm_infra.resilience import dispatch_context_scope
 
     check_brief_normalization(brief_normalization, locked)
+    check_evidence_mode(evidence_mode, locked)
     if reset_resilience_budget and locked:
         raise ValueError("Cannot reset resilience budget on a locked run")
     fingerprint = stages.brief_fingerprint(profile, scope.source_language,
@@ -1393,6 +1473,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         manifest["source_identity"] = _source_identity(scope, background)
     if not locked:
         manifest["execution_id"] = execution_id
+        if evidence_mode != "legacy":
+            manifest["settings"]["evidence_mode"] = evidence_mode
         manifest["settings"]["brief_normalization"] = brief_normalization_mode(brief_normalization)
         manifest["brief_fingerprint"] = fingerprint
         if reset_resilience_budget:
@@ -1578,7 +1660,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                 semantic_check=lambda b, c=chapter: stages.brief_semantic_errors(
                     b, c, scope.source_language, profile.brief_language),
             ))
-        briefs = [b for b in all_briefs if b["chapter_order"] >= scope.first]
+        episode_orders = {c.order for c in scope.chapters}
+        briefs = [b for b in all_briefs if b["chapter_order"] in episode_orders]
         recap = recap_context(all_briefs, scope.first) if background else None
         if recap is not None and callbacks:
             # Earlier events (any importance) that this episode's events recall, found by
@@ -1593,20 +1676,93 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     recap["callbacks"] = found
         if recap is not None:
             write_json(out_dir / "memory_recap.json", recap)
+        coverage_results: Dict[int, Dict[str, Any]] = {}
         if check_briefs:
-            briefs = brief_check_step(client, out_dir, scope, briefs, profile, log, max_repairs, manifest, resume,
-                                      deps=deps, saved_deps=saved_deps, locked=locked)
+            briefs = brief_check_step(
+                client, out_dir, scope, briefs, profile, log, max_repairs, manifest, resume,
+                deps=deps, saved_deps=saved_deps, locked=locked,
+                coverage_dev=(evidence_mode != "legacy"), coverage_out=coverage_results,
+            )
         # M7: the episode's Story Brief, the reviewable factual boundary. The owner's edits
         # (brief_review_form.md) apply to this run's briefs before planning, never to memory.
         briefs, brief_review_added = story_brief_step(out_dir, scope, briefs, recap, memory, manifest, resume,
-                                                      locked=locked)
+                                                      locked=locked,
+                                                      coverage_out=coverage_results if evidence_mode != "legacy" else None)
         briefs_digest = _canonical_sha256({"briefs": briefs, "recap": recap})
         profile_digest = _canonical_sha256(profile.to_dict())
+
+        evidence_pack: Optional[Dict[str, Any]] = None
+        evidence_digest: Optional[str] = None
+        evidence_rebuilt = False
+        evidence_path = out_dir / evidence_packs.EVIDENCE_PACK_FILE
+        if evidence_mode != "legacy":
+            manifest["settings"]["evidence_mode"] = evidence_mode
+            ev_inputs = evidence_packs.evidence_input_fingerprints(
+                scope, briefs, background, all_briefs, profile, coverage_results, evidence_mode)
+            ev_inputs_sha = _canonical_sha256(ev_inputs)
+            saved_ev_dep = saved_deps.get("episode_evidence") or {}
+            can_reuse_ev = False
+            if resume and evidence_path.is_file() and saved_ev_dep.get("inputs_sha256") == ev_inputs_sha:
+                try:
+                    candidate_ev = json.loads(evidence_path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, ValueError):
+                    candidate_ev = None
+                if (
+                    candidate_ev is not None
+                    and not evidence_packs.validate_evidence_pack(candidate_ev)
+                    and candidate_ev["fingerprints"]["pack_sha256"] == saved_ev_dep.get("pack_sha256")
+                ):
+                    evidence_pack = candidate_ev
+                    can_reuse_ev = True
+            if not can_reuse_ev:
+                progress(f"evidence pack ({evidence_mode})")
+                evidence_pack = evidence_packs.build_episode_evidence_pack(
+                    scope=scope,
+                    briefs=briefs,
+                    background=background,
+                    all_briefs=all_briefs,
+                    profile=profile,
+                    coverage_results=coverage_results,
+                    requested_mode=evidence_mode,
+                    cache_dir=evidence_cache_dir,
+                    dense_retriever=dense_retriever,
+                    input_fingerprints=ev_inputs,
+                )
+                write_json(evidence_path, evidence_pack)
+                evidence_rebuilt = True
+            evidence_digest = evidence_pack["fingerprints"]["pack_sha256"]
+            deps["episode_evidence"] = {
+                "inputs_sha256": ev_inputs_sha,
+                "pack_sha256": evidence_digest,
+                "mode": evidence_mode,
+                "actual_mode": evidence_pack["retrieval"]["actual_mode"],
+            }
+            manifest["evidence_pack"] = {
+                "version": evidence_pack["version"],
+                "file": evidence_packs.EVIDENCE_PACK_FILE,
+                "requested_mode": evidence_pack["retrieval"]["requested_mode"],
+                "actual_mode": evidence_pack["retrieval"]["actual_mode"],
+                "fallback_reason": evidence_pack["retrieval"]["fallback_reason"],
+                "coverage_status": evidence_pack["current_episode"]["coverage_status"],
+                "current_passages": len(evidence_pack["current_episode"]["passages"]),
+                "historical_passages": len(evidence_pack["historical_context"]["passages"]),
+                "pack_sha256": evidence_digest,
+                "reused": can_reuse_ev,
+            }
+            if evidence_rebuilt:
+                _checkpoint_manifest()
+
         plan_path = out_dir / "plan.json"
         saved_plan_dep = saved_deps.get("plan") or {}
+        evidence_plan_mismatch = (
+            (evidence_digest is not None or "evidence_sha256" in saved_plan_dep)
+            and saved_plan_dep.get("evidence_sha256") != evidence_digest
+        )
         plan_stale = bool(
             resume and plan_path.is_file() and (
                 brief_review_added
+                or evidence_rebuilt
+                or evidence_plan_mismatch
                 or (saved_plan_dep.get("briefs_sha256") and saved_plan_dep["briefs_sha256"] != briefs_digest)
                 or (saved_plan_dep.get("profile_sha256") and saved_plan_dep["profile_sha256"] != profile_digest)
             )
@@ -1640,12 +1796,16 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                 raise CheckpointError("plan", ["Locked run cannot invalidate plan.json after brief changed"], 0)
             dep_keys = [key for key in deps if key == "plan" or key == "final"
                         or key.startswith(("script_v", "critic_v", "source_check_v"))]
+            invalidation_reason = (
+                "evidence_changed" if (evidence_rebuilt or evidence_plan_mismatch) and not brief_review_added
+                else "brief_changed"
+            )
             pre_approval = _check_approval_invalidation(
                 out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"), None,
-                [{"stage": "plan", "reason": "brief_changed"}], stale_downstream=True,
+                [{"stage": "plan", "reason": invalidation_reason}], stale_downstream=True,
             )
             _execute_invalidation(
-                "plan", "brief_changed",
+                "plan", invalidation_reason,
                 [plan_path, *_versioned_artifacts(out_dir, 1)],
                 dep_keys,
                 supersede_reviews=(PLAN_REVIEW_FILE, OWNER_REVIEW_FILE),
@@ -1657,13 +1817,20 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         plan = cached(
             plan_path,
             resume,
-            lambda: stages.run_plan(client, scope, briefs, profile, log, max_repairs, recap),
+            lambda: stages.run_plan(client, scope, briefs, profile, log, max_repairs, recap,
+                                    evidence_pack=evidence_pack),
             stage="plan",
             schema=plan_schema,
             semantic_check=lambda p: stages.plan_semantic_errors(p, briefs, profile, recap),
             allow_reuse=not plan_stale,
         )
-        deps["plan"] = {"briefs_sha256": briefs_digest, "profile_sha256": profile_digest}
+        deps["plan"] = {
+            "briefs_sha256": briefs_digest,
+            "profile_sha256": profile_digest,
+            **({"evidence_sha256": evidence_digest} if evidence_digest is not None else {}),
+        }
+        if evidence_pack is not None:
+            write_json(evidence_path, evidence_pack)
         if not plan_existed:
             _checkpoint_manifest()
         # M8: plan checks, the review page and the owner's beat edits (before the script).
@@ -1672,8 +1839,14 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         plan_digest = _canonical_sha256(plan)
         script_v1_path = out_dir / "script_v1.json"
         saved_script_dep = saved_deps.get("script_v1") or {}
+        evidence_script_mismatch = (
+            (evidence_digest is not None or "evidence_sha256" in saved_script_dep)
+            and saved_script_dep.get("evidence_sha256") != evidence_digest
+        )
         script_v1_stale = bool(
             plan_stale
+            or evidence_rebuilt
+            or evidence_script_mismatch
             or (not plan_existed and script_v1_path.is_file())
             or (resume and script_v1_path.is_file() and (
                 plan_review_added
@@ -1687,7 +1860,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                 manifest["stale_artifacts"] = sorted(p.name for p in _versioned_artifacts(out_dir, 1))
             early_approval = _check_approval_invalidation(
                 out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
-                _deps_sha256(briefs_digest, plan_digest),
+                _deps_sha256(briefs_digest, plan_digest, evidence_digest),
                 manifest.get("invalidated_artifacts") or (), stale_downstream=script_v1_stale,
             )
             if early_approval is not None:
@@ -1698,10 +1871,13 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             if locked:
                 raise CheckpointError("script", ["Locked run cannot invalidate script_v1.json after plan changed"], 0)
             dep_keys = [key for key in deps if key == "final" or key.startswith(("script_v", "critic_v", "source_check_v"))]
-            reason = "brief_changed" if plan_stale else "plan_changed"
+            reason = (
+                "evidence_changed" if (evidence_rebuilt or evidence_script_mismatch) and not plan_stale
+                else ("brief_changed" if plan_stale else "plan_changed")
+            )
             pre_approval = _check_approval_invalidation(
                 out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
-                _deps_sha256(briefs_digest, plan_digest),
+                _deps_sha256(briefs_digest, plan_digest, evidence_digest),
                 [{"stage": "script_v1", "reason": reason}], stale_downstream=True,
             )
             _execute_invalidation(
@@ -1717,7 +1893,8 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         script = cached(
             script_v1_path,
             resume,
-            lambda: stages.run_script(client, scope, briefs, plan, writer_profile, log, max_repairs, recap),
+            lambda: stages.run_script(client, scope, briefs, plan, writer_profile, log, max_repairs, recap,
+                                      evidence_pack=evidence_pack),
             stage="script",
             schema=script_schema,
             semantic_check=lambda s: stages.script_structure_errors(s, plan),
@@ -1727,7 +1904,10 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
             "briefs_sha256": briefs_digest,
             "plan_sha256": plan_digest,
             "profile_sha256": profile_digest,
+            **({"evidence_sha256": evidence_digest} if evidence_digest is not None else {}),
         }
+        if evidence_pack is not None:
+            write_json(evidence_path, evidence_pack)
         if not script_v1_existed:
             _checkpoint_manifest()
         atomic_write_text(out_dir / "script_v1.md", script_markdown(script, "v1"))
@@ -1773,7 +1953,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     ]
                     pre_approval = _check_approval_invalidation(
                         out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
-                        _deps_sha256(briefs_digest, plan_digest),
+                        _deps_sha256(briefs_digest, plan_digest, evidence_digest),
                         [{"stage": f"critic_v{version}", "reason": "script_changed"}], stale_downstream=True,
                     )
                     _execute_invalidation(
@@ -1930,7 +2110,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     ]
                     pre_approval = _check_approval_invalidation(
                         out_dir, saved, saved_deps, _file_sha256(out_dir / "script_final.md"),
-                        _deps_sha256(briefs_digest, plan_digest),
+                        _deps_sha256(briefs_digest, plan_digest, evidence_digest),
                         [{"stage": f"script_v{version}", "reason": "parent_script_or_findings_changed"}],
                         stale_downstream=True,
                     )
@@ -1953,7 +2133,7 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                                              writer_profile, log, max_repairs, version) if patching
                     else stages.run_revision(client, scope, briefs, plan, previous,
                                              to_fix, previous_units, writer_profile, log,
-                                             max_repairs, version, recap),
+                                             max_repairs, version, recap, evidence_pack=evidence_pack),
                     stage="patch" if patching else "revise",
                     schema=script_schema,
                     semantic_check=lambda s: stages.script_structure_errors(s, plan),
@@ -1964,7 +2144,10 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
                     "findings_sha256": to_fix_digest,
                     "briefs_sha256": briefs_digest,
                     "plan_sha256": plan_digest,
+                    **({"evidence_sha256": evidence_digest} if evidence_digest is not None else {}),
                 }
+                if evidence_pack is not None:
+                    write_json(evidence_path, evidence_pack)
                 if not next_existed:
                     downstream_invalidated = True
                 atomic_write_text(out_dir / f"script_v{version}.md", script_markdown(script, f"v{version}"))
@@ -1974,12 +2157,13 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         # The narration alone (no comment line, no Markdown), ready for a voice-over tool.
         atomic_write_text(out_dir / "script_final.txt", checks.script_text(script).strip() + "\n")
         final_script_sha256 = _file_sha256(out_dir / "script_final.md")
-        current_deps_sha256 = _deps_sha256(briefs_digest, plan_digest)
+        current_deps_sha256 = _deps_sha256(briefs_digest, plan_digest, evidence_digest)
         deps["final"] = {
             "version": version,
             "script_sha256": final_script_sha256,
             "briefs_sha256": briefs_digest,
             "plan_sha256": plan_digest,
+            **({"evidence_sha256": evidence_digest} if evidence_digest is not None else {}),
         }
         approval_state = _check_approval_invalidation(
             out_dir, saved, saved_deps, final_script_sha256, current_deps_sha256,
@@ -2081,6 +2265,11 @@ def run(client: LLMClient, scope: StoryScope, profile: NarrativeProfile, out_dir
         return finish("FAILED", str(exc), preserve_locked_files=bool(locked and resume and saved is not None and not log.entries))
     except StageFailed as exc:
         return finish("FAILED", str(exc))
+    except evidence_packs.EvidenceBudgetOverflow as exc:
+        manifest["evidence_overflow"] = {"code": exc.code, **exc.details}
+        if evidence_pack is not None:
+            write_json(evidence_path, evidence_pack)
+        return finish("FAILED", str(exc))
     except RuntimeError as exc:  # e.g. GeminiTransportError after transport retries
         return finish("FAILED", f"{type(exc).__name__}: {exc}")
     finally:
@@ -2114,6 +2303,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="skip the M7 check of each brief against its chapter's source")
     parser.add_argument("--brief-normalization", action=argparse.BooleanOptionalAction, default=False,
                         help="unwrap exact text wrappers in Brief unknowns and forbidden inferences")
+    parser.add_argument("--evidence-mode", choices=evidence_packs.EVIDENCE_MODES, default="legacy",
+                        help="opt-in episode evidence integration mode: legacy (default), adaptive, or lexical")
+    parser.add_argument("--evidence-cache-dir", default=None, metavar="PATH",
+                        help="optional local embedding cache directory for --evidence-mode adaptive")
     parser.add_argument("--no-callbacks", action="store_true",
                         help="do not add earlier events found by brief retrieval to an episode's recap")
     parser.add_argument("--full-recheck", action="store_true",
@@ -2286,6 +2479,8 @@ def run_options(args: argparse.Namespace) -> Dict[str, Any]:
             "full_revision_rounds": args.full_revision_rounds, "full_recheck": args.full_recheck,
             "owner_review": args.apply_review, "callbacks": not args.no_callbacks,
             "check_briefs": not args.no_brief_check, "brief_normalization": args.brief_normalization,
+            "evidence_mode": getattr(args, "evidence_mode", "legacy"),
+            "evidence_cache_dir": getattr(args, "evidence_cache_dir", None),
             "reset_resilience_budget": getattr(args, "reset_resilience_budget", False)}
 
 
@@ -2293,12 +2488,14 @@ def run_options(args: argparse.Namespace) -> Dict[str, Any]:
 RESUMABLE_OPTIONS = ("no_brief_check", "manifest", "source_root", "chapters", "recap", "memory", "no_memory", "full_revision_rounds",
                      "source_check_samples", "source_check_chunk", "full_recheck", "no_source_check", "profile",
                      "min_words", "max_words", "model", "temperature", "facts", "max_repairs", "revision_rounds",
-                     "revise_severities", "stop_after", "no_callbacks", "brief_normalization", *ROUTING_OPTIONS)
+                     "revise_severities", "stop_after", "no_callbacks", "brief_normalization",
+                     "evidence_mode", "evidence_cache_dir", *ROUTING_OPTIONS)
 
 
 def invocation_of(args: argparse.Namespace) -> Dict[str, Any]:
     return {key: getattr(args, key) for key in RESUMABLE_OPTIONS if hasattr(args, key)
-            and not (getattr(args, "locked", False) and key in (*ROUTING_OPTIONS, "brief_normalization"))}
+            and not (getattr(args, "locked", False)
+                     and key in (*ROUTING_OPTIONS, "brief_normalization", "evidence_mode", "evidence_cache_dir"))}
 
 
 def given_options(parser: argparse.ArgumentParser, argv: Optional[List[str]]) -> Set[str]:
@@ -2337,7 +2534,10 @@ def restore_invocation(args: argparse.Namespace, given: Set[str], run_dir: Path)
     manifest = read_run_manifest(run_dir)
     recorded = (manifest.get("invocation") or _legacy_invocation(manifest)) if manifest is not None else {}
     if manifest is not None:
-        recorded = recorded | {"brief_normalization": saved_brief_normalization(manifest) is not None}
+        recorded = recorded | {
+            "brief_normalization": saved_brief_normalization(manifest) is not None,
+            "evidence_mode": saved_evidence_mode(manifest),
+        }
     restored = []
     for key, value in recorded.items():
         if key in RESUMABLE_OPTIONS and key not in ROUTING_OPTIONS and key not in given and getattr(args, key, value) != value:
@@ -2345,6 +2545,7 @@ def restore_invocation(args: argparse.Namespace, given: Set[str], run_dir: Path)
             restored.append(key)
     prepare_routing(args, run_dir, manifest)
     check_brief_normalization(args.brief_normalization, args.locked, previous=manifest or {})
+    check_evidence_mode(getattr(args, "evidence_mode", "legacy"), args.locked)
     return restored
 
 
@@ -2358,6 +2559,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             prepare_routing(args, Path(args.out) if args.out else None)
             check_brief_normalization(args.brief_normalization, args.locked)
+            check_evidence_mode(getattr(args, "evidence_mode", "legacy"), args.locked)
     except ValueError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return 2

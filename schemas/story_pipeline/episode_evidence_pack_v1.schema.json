@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EpisodeEvidencePack v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "story_id", "source_language", "brief_language", "chapters", "retrieval", "current_episode", "historical_context", "fingerprints", "budget"],
+  "properties": {
+    "version": {"const": "EPISODE_EVIDENCE_PACK/v1"},
+    "story_id": {"type": "string", "minLength": 1},
+    "source_language": {"type": "string", "minLength": 1},
+    "brief_language": {"type": "string", "minLength": 1},
+    "chapters": {"$ref": "#/$defs/chapters"},
+    "retrieval": {
+      "type": "object", "required": ["requested_mode", "actual_mode", "fallback_reason", "cache_dir"],
+      "properties": {
+        "requested_mode": {"enum": ["adaptive", "lexical"]}, "actual_mode": {"enum": ["adaptive", "lexical", "none"]},
+        "fallback_reason": {"type": ["string", "null"]}, "cache_dir": {"type": ["string", "null"]}
+      }
+    },
+    "current_episode": {
+      "type": "object", "required": ["chapters", "coverage_status", "coverage_errors", "incomplete_chapters", "coverage_gaps", "passages"],
+      "properties": {
+        "chapters": {"$ref": "#/$defs/chapters"},
+        "coverage_status": {"enum": ["checked", "invalid_advisory", "incomplete_check"]},
+        "incomplete_chapters": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+        "coverage_errors": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+        "coverage_gaps": {"type": "array", "items": {
+          "type": "object", "required": ["chapter_order", "kind", "ref", "claim", "epistemic", "evidence", "advisory_only"],
+          "properties": {
+            "chapter_order": {"type": "integer", "minimum": 1},
+            "kind": {"enum": ["MISSING_CORE", "MISSING_CLAIM", "MISSING_EVIDENCE", "CORE_PRIORITY", "REVIEW"]},
+            "ref": {"type": ["string", "null"]}, "claim": {"type": "string"}, "epistemic": {"type": "string"},
+            "evidence": {"type": "array", "minItems": 1, "items": {
+              "type": "object", "required": ["source_key", "passage_id", "quote"],
+              "properties": {"source_key": {"type": "string"}, "passage_id": {"type": "string"}, "quote": {"type": "string"}}
+            }},
+            "advisory_only": {"const": true}
+          }
+        }},
+        "passages": {"type": "array", "items": {"$ref": "#/$defs/passage"}}
+      }
+    },
+    "historical_context": {
+      "type": "object", "required": ["cutoff_chapter", "empty_reason", "queries", "passages", "advisory_completeness"],
+      "properties": {
+        "cutoff_chapter": {"type": "integer", "minimum": 0}, "empty_reason": {"type": ["string", "null"]},
+        "queries": {"type": "array", "items": {"type": "string"}},
+        "passages": {"type": "array", "items": {"$ref": "#/$defs/passage"}},
+        "advisory_completeness": {"type": "array", "items": {
+          "type": "object", "required": ["query", "status", "sufficient", "flags", "advisory_only"],
+          "properties": {
+            "query": {"type": "string"}, "status": {"type": "string"}, "sufficient": {"type": "boolean"},
+            "flags": {"type": "array", "items": {"type": "string"}}, "advisory_only": {"const": true}
+          }
+        }}
+      }
+    },
+    "fingerprints": {
+      "type": "object", "required": ["inputs", "pack_sha256"],
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "required": ["version", "story_id", "chapters", "sources", "episode_briefs_sha256", "historical_briefs_sha256", "brief_check_sha256", "evidence_mode"],
+          "properties": {
+            "story_id": {"type": "string"}, "chapters": {"$ref": "#/$defs/chapters"},
+            "sources": {"type": "array", "minItems": 1, "items": {
+              "type": "object", "required": ["chapter_order", "document_id", "source_version", "passages_sha256"],
+              "properties": {"chapter_order": {"type": "integer", "minimum": 1}, "document_id": {"type": "string"},
+                             "source_version": {"type": "string"}, "passages_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+            }},
+            "episode_briefs_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "historical_briefs_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "brief_check_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+          }
+        },
+        "pack_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "budget": {
+      "type": "object", "required": ["repair_margin_tokens", "stages"],
+      "properties": {"repair_margin_tokens": {"type": "integer", "minimum": 0}, "stages": {"type": "object"}}
+    }
+  },
+  "$defs": {
+    "chapters": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+    "passage": {
+      "type": "object", "required": ["source_key", "story_id", "chapter_order", "document_id", "passage_id", "text", "priority", "brief_refs", "provenance", "required_groups", "epistemic"],
+      "properties": {
+        "source_key": {"type": "string"}, "story_id": {"type": "string"},
+        "chapter_order": {"type": "integer", "minimum": 1}, "document_id": {"type": ["string", "null"]},
+        "passage_id": {"type": "string"}, "text": {"type": "string"}, "priority": {"enum": ["P1", "P2", "P3", "P4"]},
+        "brief_refs": {"type": "array", "items": {"type": "string"}}, "provenance": {"type": "array", "items": {"type": "string"}},
+        "required_groups": {"type": "array", "items": {"type": "string"}}, "epistemic": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

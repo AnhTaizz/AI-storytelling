@@ -490,14 +490,44 @@ def plan_semantic_errors(plan: Dict[str, Any], briefs: Sequence[Dict[str, Any]],
     return errors
 
 
+def _apply_stage_evidence(
+    client: LLMClient,
+    stage: str,
+    system: str,
+    user: str,
+    evidence_pack: Optional[Dict[str, Any]],
+) -> Tuple[LLMClient, str, str]:
+    if evidence_pack is None:
+        return client, system, user
+    from tools.story_pipeline.evidence_pack import (
+        EvidenceAdmittedClient,
+        EVIDENCE_GROUNDING_INSTRUCTIONS,
+        select_and_budget_evidence,
+    )
+
+    user = user.replace("Story Briefs (truth boundary):", "Reviewed Story Briefs (with source evidence below):", 1)
+    section, _report = select_and_budget_evidence(
+        evidence_pack,
+        client=client,
+        stage=stage,
+        base_system=system,
+        base_user=user,
+    )
+    return (EvidenceAdmittedClient(client, evidence_pack, stage),
+            system + "\n\n" + EVIDENCE_GROUNDING_INSTRUCTIONS, user + "\n\n" + section)
+
+
 def run_plan(client: LLMClient, scope: StoryScope, briefs: Sequence[Dict[str, Any]],
              profile: NarrativeProfile, log: CallLog, max_repairs: int,
-             recap: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+             recap: Optional[Dict[str, Any]] = None,
+             evidence_pack: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     schema = load_schema("narrative_plan_v0")
-    system = render("plan_system", min_words=profile.min_words, max_words=profile.max_words,
+    system = render("plan_evidence_system" if evidence_pack is not None else "plan_system",
+                    min_words=profile.min_words, max_words=profile.max_words,
                     target_language_name=profile.target_language_name, schema=dump(schema))
     user = render("plan_user", scope_label=scope.label(), profile=profile.render(),
                   briefs=briefs_for_prompt(briefs), background=background_text(recap))
+    client, system, user = _apply_stage_evidence(client, "plan", system, user, evidence_pack)
     from tools.story_pipeline.plan_review import plan_soft_errors  # M8 (imports this module's helpers)
     return run_json_stage(client, stage="plan", system=system, user=user, schema=schema,
                           semantic_check=lambda p: plan_semantic_errors(p, briefs, profile, recap),
@@ -520,20 +550,24 @@ def script_soft_errors(script: Dict[str, Any], profile: NarrativeProfile) -> Lis
     return checks.script_check_errors(report)
 
 
-def _script_system(profile: NarrativeProfile) -> str:
+def _script_system(profile: NarrativeProfile, *, evidence_aware: bool = False) -> str:
     cta = ("End with a short call to action." if profile.call_to_action
            else "No call to action, no outro asking to like or subscribe: just end the story.")
-    return render("script_system", target_language_name=profile.target_language_name,
+    return render("script_evidence_system" if evidence_aware else "script_system",
+                  target_language_name=profile.target_language_name,
                   name_policy=profile.name_policy, min_words=profile.min_words,
                   max_words=profile.max_words, cta_rule=cta, schema=dump(load_schema("script_v0")))
 
 
 def run_script(client: LLMClient, scope: StoryScope, briefs: Sequence[Dict[str, Any]],
                plan: Dict[str, Any], profile: NarrativeProfile, log: CallLog,
-               max_repairs: int, recap: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+               max_repairs: int, recap: Optional[Dict[str, Any]] = None,
+               evidence_pack: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    system = _script_system(profile, evidence_aware=evidence_pack is not None)
     user = render("script_user", scope_label=scope.label(), profile=profile.render(),
                   briefs=briefs_for_prompt(briefs), plan=dump(plan), background=background_text(recap))
-    return run_json_stage(client, stage="script", system=_script_system(profile), user=user,
+    client, system, user = _apply_stage_evidence(client, "script", system, user, evidence_pack)
+    return run_json_stage(client, stage="script", system=system, user=user,
                           schema=load_schema("script_v0"),
                           semantic_check=lambda s: script_structure_errors(s, plan),
                           soft_check=lambda s: script_soft_errors(s, profile),
@@ -553,19 +587,22 @@ def findings_for_revision(critic: Dict[str, Any], severities: Sequence[str]) -> 
 def run_revision(client: LLMClient, scope: StoryScope, briefs: Sequence[Dict[str, Any]],
                  plan: Dict[str, Any], script: Dict[str, Any], findings: List[Dict[str, Any]],
                  units: List[Dict[str, str]], profile: NarrativeProfile, log: CallLog,
-                 max_repairs: int, version: int, recap: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                 max_repairs: int, version: int, recap: Optional[Dict[str, Any]] = None,
+                 evidence_pack: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     unit_text = {u["unit_id"]: u["text"] for u in units}
     lines = []
     for f in findings:
         lines.append(f"- [{f['severity']}] {f['claim_type']} ({f['failure_category']}) in paragraph: "
                      f"\"{unit_text.get(f['unit_id'], '')[:300]}\"\n  claim: {f['claim']}\n"
                      f"  why: {f['explanation']}\n  suggested fix: {f['suggested_fix']}")
+    system = _script_system(profile, evidence_aware=evidence_pack is not None)
     user = render("revise_user", scope_label=scope.label(), profile=profile.render(),
                   briefs=briefs_for_prompt(briefs), background=background_text(recap),
                   plan=dump(plan), script=dump(script),
                   min_words=profile.min_words, max_words=profile.max_words,
                   findings="\n".join(lines))
-    return run_json_stage(client, stage="revise", system=_script_system(profile), user=user,
+    client, system, user = _apply_stage_evidence(client, "revise", system, user, evidence_pack)
+    return run_json_stage(client, stage="revise", system=system, user=user,
                           schema=load_schema("script_v0"),
                           semantic_check=lambda s: script_structure_errors(s, plan),
                           soft_check=lambda s: script_soft_errors(s, profile),
