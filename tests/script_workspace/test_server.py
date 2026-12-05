@@ -1,0 +1,59 @@
+import base64
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from tools.script_workspace import server
+from tools.script_workspace.workspace import Workspace
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.http = server.server(Workspace(Path(tmp.name)/"library.db"), 0)
+        self.addCleanup(self.http.server_close)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.addCleanup(self.http.shutdown)
+        self.client = http.client.HTTPConnection(*self.http.server_address)
+        self.addCleanup(self.client.close)
+
+    def request(self, path, data=None, **headers):
+        body = json.dumps(data) if data is not None else None
+        self.client.request("POST" if body else "GET", path, body, {"Content-Type":"application/json", **headers})
+        response = self.client.getresponse()
+        return response.status, response.read()
+
+    def test_editor_workflow_exports_saved_versions(self):
+        for asset in ("/","/app.js","/app.css"):
+            self.assertEqual(self.request(asset)[0], 200)
+        self.assertEqual(self.request("/api/catalog", {"story_id":"mua","episodes":[{"episode":1}]})[0], 200)
+        _, body = self.request("/api/library", {})
+        ep = json.loads(body)[0]["id"]
+        raw = "Trên bến.\r\n\r\nMưa rơi.".encode()
+        _, body = self.request("/api/import", dict(episode=ep,parent=None,kind="external",filename="Mưa.txt",
+                                                   bytes=base64.b64encode(raw).decode()))
+        first = json.loads(body)["version"]
+        _, body = self.request("/api/edit", dict(episode=ep,parent=first,texts=["Sương sớm.","Mưa rơi."]))
+        edited = json.loads(body)["version"]
+        def export(ext, version):
+            status, body = self.request(f"/export.{ext}?episode={ep}&version={version}")
+            self.assertEqual(status, 200)
+            return body
+        self.assertEqual(export("txt", first), "Trên bến.\n\nMưa rơi.\n".encode())
+        self.assertEqual(json.loads(export("json", edited))["sections"][0], {"beat_id":"B1","text":"Sương sớm."})
+        self.assertEqual(self.request("/api/history", {"episode":ep})[0], 200)
+        self.assertEqual(self.request("/api/restore", dict(episode=ep,parent=edited,version=first))[0], 200)
+
+    def test_paths_origins_and_invalid_requests(self):
+        for path, data, headers, status in [
+            ("/../workspace.py",None,{},404), ("/export.txt?episode=../x",None,{},404),
+            ("/",None,{"Host":"example.org"},403), ("/api/library",{},{"Origin":"https://example.org"},403),
+            ("/api/library",{},{"Content-Type":"text/plain"},403), ("/bogus",{}, {},404),
+            ("/api/catalog",{}, {},400), ("/api/catalog",{"story_id":"../x"}, {},400),
+        ]:
+            with self.subTest(path=path,headers=headers):
+                self.assertEqual(self.request(path,data,**headers)[0], status)

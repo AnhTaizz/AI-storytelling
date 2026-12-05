@@ -1804,3 +1804,12 @@ New v2 manifests require new revision/hash-bound approval; historical locks rema
 The Brief, frozen evidence, context guard, four-dispatch/$0 budget and durable admission
 diagnostics are unchanged. No live inference ran as part of this change.
 [Updated execution instructions](engineering/EXPERIMENT_A_ENABLEMENT.md).
+
+## Script Workspace Phase 1 (2026-12-05)
+
+The owner prioritized a local Vietnamese script editor for daily use. The
+[workspace and startup guide](guides/script-workspace/README.md) cover import,
+section editing, version comparison, restore and export. Owner review is pending.
+Experiment A/B Web trials and B-Compression remain exploratory. Narrative
+architecture research and audio evaluation are paused. B-Audio, multi-chapter
+expansion, RAG evaluation and architecture selection remain deferred.

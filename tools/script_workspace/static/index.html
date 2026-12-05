@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
+<header><strong>Bàn biên tập</strong><span>Thư viện kịch bản</span></header>
+<main><aside><h2>Thư viện</h2><label>Truyện<select id="stories"></select></label>
+<label>Tập<select id="episodes"></select></label>
+<details id="catalog"><summary>Thêm truyện và tập</summary>
+<label>Danh mục pipeline · season.json<input id="season" type="file" accept=".json"></label>
+<form id="newEpisode"><label>Mã truyện<input id="story" required maxlength="200"></label>
+<label>Số tập<input id="number" required type="number" min="1" max="999999" value="1"></label><button>Thêm tập</button></form></details>
+<section id="importPanel" hidden><h2>Nhập kịch bản</h2>
+<form id="upload"><label>Nguồn<select id="kind"><option value="external">Nhập từ bên ngoài</option><option value="generated">Pipeline tạo</option></select></label>
+<label>Tệp JSON hoặc TXT<input type="file" id="file" accept=".json,.txt" required></label><button>Nhập vào tập</button></form></section></aside>
+<article><p class="eyebrow" id="context">Thư viện cá nhân</p><h1 id="title">Mở một tập truyện</h1>
+<p id="empty">Thêm danh mục season.json hoặc nhập mã truyện và số tập để bắt đầu.</p>
+<p id="message" role="status"></p>
+<div id="desk" hidden><p id="meta"></p><div class="tabs"><button id="write" aria-pressed="true">Lời dẫn</button><button id="versions" aria-pressed="false">Lịch sử phiên bản</button></div>
+<div id="editor"><div id="sections"></div><div class="actions"><button class="primary" id="save" disabled>Lưu bản chỉnh sửa</button><a id="txt">Xuất TXT</a><a id="json">Xuất JSON</a></div></div>
+<div id="history" hidden><div class="pair"><label>Phiên bản đã chọn<select id="prior"></select></label>
+<label>So sánh với<select id="against"></select></label></div>
+<p id="lineage"></p><div id="diff"></div><button id="restore">Khôi phục thành bản mới</button></div></div>
+</article></main></html>

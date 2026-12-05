@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 13 — test files: 154 — test functions: 1588
+Suites: 14 — test files: 156 — test functions: 1594
 
 ## canonical_story
 
@@ -744,6 +744,22 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestLengthSeverityAfterRepair.test_l4_severity_is_supplied_by_judgement_not_computed_from_magnitude`
 - `TestLengthSeverityAfterRepair.test_request_compliance_gate_needs_no_semantic_audit_flag`
 - `TestLengthSeverityAfterRepair.test_post_repair_reevaluation_of_dry_run`
+
+## script_workspace
+
+### test_server (2)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.server`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `ServerTests.test_editor_workflow_exports_saved_versions`
+- `ServerTests.test_paths_origins_and_invalid_requests`
+
+### test_workspace (4)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `WorkspaceTests.test_unicode_lineage_and_restore_after_reopening`
+- `WorkspaceTests.test_pipeline_json_and_optional_metadata_survive_edit`
+- `WorkspaceTests.test_invalid_import_is_atomic`
+- `WorkspaceTests.test_interrupted_transaction_and_catalog_conflict`
 
 ## story_benchmark
 

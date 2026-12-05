@@ -1,0 +1,161 @@
+"use strict";
+const el = id => document.getElementById(id);
+const library = {rows: [], episode: null, history: [], current: null, dirty: false};
+const sources = {external: "Nhập ngoài", generated: "Pipeline tạo", manual: "Chỉnh sửa tay", restore: "Khôi phục"};
+const option = (label, value) => new Option(label, value);
+const titleOf = row => "Bản #" + row.id + " · " + sources[row.kind];
+
+async function api(action, data = {}) {
+  const response = await fetch("/api/" + action, {method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify(data)});
+  const result = await response.json();
+  if (!response.ok) throw Error(result.error);
+  return result;
+}
+async function perform(task) {
+  const main = document.querySelector("main");
+  if (main.inert) return;
+  main.inert = true;
+  el("message").textContent = "";
+  try { await task(); }
+  catch (err) { el("message").textContent = err.message; }
+  finally { main.inert = false; }
+}
+function bind(id, event, task) {
+  el(id).addEventListener(event, e => { e.preventDefault(); perform(task); });
+}
+function leaveDraft() {
+  return !library.dirty || confirm("Bỏ thay đổi chưa lưu?");
+}
+window.addEventListener("beforeunload", e => {
+  if (library.dirty) { e.preventDefault(); e.returnValue = ""; }
+});
+function tab(history) {
+  el("history").hidden = !history;
+  el("editor").hidden = history;
+  el("write").setAttribute("aria-pressed", String(!history));
+  el("versions").setAttribute("aria-pressed", String(history));
+}
+function episodeOptions(story, id) {
+  const rows = library.rows.filter(row => row.story === story);
+  el("episodes").replaceChildren(...rows.map(r =>
+    option("Tập " + r.number + (r.chapters ? " · Chương " + r.chapters : ""), r.id)));
+  if (rows.some(r => r.id === id)) el("episodes").value = id;
+}
+async function refresh(story, number) {
+  library.rows = await api("library");
+  const stories = [...new Set(library.rows.map(r => r.story))];
+  el("stories").replaceChildren(...stories.map(s => option(s, s)));
+  if (stories.includes(story)) el("stories").value = story;
+  episodeOptions(el("stories").value, library.rows.find(r => r.story === story && r.number === number)?.id);
+  el("catalog").open = !stories.length;
+  await openEpisode();
+}
+async function openEpisode() {
+  const id = Number(el("episodes").value);
+  const row = library.rows.find(r => r.id === id);
+  const history = row ? await api("history", {episode:id}) : [];
+  const current = history.length ? await api("read", {episode:id,version:history[0].id}) : null;
+  Object.assign(library, {episode:id, history, current, dirty:false});
+  el("importPanel").hidden = !row;
+  el("desk").hidden = !current;
+  el("empty").hidden = Boolean(current);
+  if (row) {
+    el("context").textContent = row.story + " / " + el("episodes").selectedOptions[0].text;
+    el("title").textContent = current?.script.title_idea || "Tập chưa có kịch bản";
+    el("empty").textContent = "Chọn tệp JSON hoặc TXT rồi nhấn Nhập vào tập.";
+  }
+  if (!current) return;
+  const top = history[0];
+  el("meta").textContent = titleOf(top) + "   ·   " + current.words + " từ   ·   ≈ " +
+    Math.floor(current.seconds / 60) + " phút " + (current.seconds % 60) + " giây (" + current.wpm + " từ/phút)";
+  el("sections").replaceChildren(...current.script.sections.map((s,i) => {
+    const label = document.createElement("label"), name = document.createElement("span"), box = document.createElement("textarea");
+    label.className = "section";
+    name.textContent = "Đoạn " + (i+1) + " · " + s.beat_id;
+    box.value = s.text;
+    box.addEventListener("input", () => {
+      library.dirty = true;
+      el("save").disabled = false;
+      el("message").textContent = "Đang chỉnh sửa. Lưu bản mới để cập nhật thống kê và tệp xuất.";
+    });
+    label.append(name,box);
+    return label;
+  }));
+  for (const format of ["txt","json"]) el(format).href = "/export." + format + "?episode=" + id + "&version=" + top.id;
+  el("save").disabled = true;
+  el("prior").replaceChildren(...history.map(h => option(titleOf(h) + " · " + h.created + " UTC", h.id)));
+  el("prior").value = history[1]?.id || top.id;
+  el("against").replaceChildren(...history.map(h => option(titleOf(h), h.id)));
+  tab(false);
+}
+async function compare() {
+  const version = Number(el("prior").value), head = library.history[0], target = Number(el("against").value);
+  const prior = library.history.find(h => h.id === version);
+  const old = await api("read", {episode:library.episode,version});
+  el("lineage").textContent = [prior.filename, prior.parent ? "Bản cha #" + prior.parent : "Bản đầu tiên",
+    prior.restored && "Khôi phục từ #" + prior.restored].filter(Boolean).join(" · ");
+  const texts = script => new Map(script.sections.map(s => [s.beat_id,s.text]));
+  const other = target === head.id ? library.current : await api("read", {episode:library.episode,version:target});
+  const left = texts(old.script), right = texts(other.script);
+  const diff = el("diff");
+  diff.replaceChildren();
+  for (const beat of new Set([...left.keys(), ...right.keys()])) {
+    const pair = document.createElement("div");
+    pair.className = "pair";
+    for (const [id, value] of [[version,left.get(beat)], [target,right.get(beat)]]) {
+      const cell = document.createElement("div"), heading = document.createElement("strong"), p = document.createElement("p");
+      heading.textContent = beat + " · Bản #" + id;
+      p.textContent = value ?? "Không có đoạn này";
+      if (left.get(beat) !== right.get(beat)) p.className = "changed";
+      cell.append(heading,p); pair.append(cell);
+    }
+    diff.append(pair);
+  }
+  el("restore").disabled = version === head.id;
+}
+async function save(action, extra) {
+  const result = await api(action, {episode:library.episode, parent:library.history[0]?.id ?? null, ...extra});
+  await openEpisode();
+  el("message").textContent = "Đã lưu bản #" + result.version + ".";
+}
+bind("stories","change", async () => {
+  const old = library.rows.find(r => r.id === library.episode);
+  if (!leaveDraft()) { el("stories").value = old.story; return; }
+  episodeOptions(el("stories").value); await openEpisode();
+});
+bind("episodes","change", async () => {
+  if (!leaveDraft()) { el("episodes").value = library.episode; return; }
+  await openEpisode();
+});
+bind("newEpisode","submit",async () => {
+  if (!leaveDraft()) return;
+  const story_id = el("story").value.trim(), episode = Number(el("number").value);
+  await api("catalog", {story_id,episodes:[{episode}]}); await refresh(story_id,episode);
+});
+bind("season","change",async () => {
+  const file = el("season").files[0];
+  if (!file || !leaveDraft()) return;
+  if (file.size > 2097152) throw Error("Tệp vượt quá 2 MiB.");
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { throw Error("Không đọc được danh mục JSON."); }
+  await api("catalog",data); await refresh(data.story_id,data.episodes[0].episode);
+  el("season").value = "";
+});
+bind("upload","submit",async () => {
+  if (!leaveDraft()) return;
+  const file = el("file").files[0];
+  if (file.size > 2097152) throw Error("Tệp vượt quá 2 MiB.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i=0; i<bytes.length; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+  await save("import",{filename:file.name,kind:el("kind").value,bytes:btoa(binary)});
+  el("file").value = "";
+});
+bind("save","click",() => save("edit",{texts:[...el("sections").querySelectorAll("textarea")].map(e=>e.value)}));
+bind("versions","click",async () => { await compare(); tab(true); });
+bind("prior","change",compare);
+bind("against","change",compare);
+bind("write","click",() => tab(false));
+bind("restore","click",async () => { if (leaveDraft()) await save("restore",{version:Number(el("prior").value)}); });
+perform(() => refresh());
