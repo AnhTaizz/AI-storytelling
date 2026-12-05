@@ -1,0 +1,88 @@
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+from tools.script_workspace import schema
+from tools.script_workspace.workspace import Workspace
+
+
+class SchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "library.sqlite3"
+
+    def legacy(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("""CREATE TABLE episodes(id INTEGER PRIMARY KEY,story TEXT NOT NULL,
+                number INTEGER NOT NULL,chapters TEXT NOT NULL,UNIQUE(story,number))""")
+            db.execute(schema.VERSIONS)
+            for ep, story in [(7, "vn:one"), (12, "vn:two")]:
+                db.execute("INSERT INTO episodes VALUES(?,?,1,'1–3')", (ep, story))
+            script = '{"title_idea":"Ngày mưa","sections":[{"beat_id":"B1","text":"Đèn sáng."}]}'
+            for identity, ep, parent, restored in [(30, 7, None, None), (31, 7, 30, None),
+                                                   (35, 7, 31, 30), (40, 12, None, None)]:
+                db.execute("""INSERT INTO versions(id,episode,parent,restored,kind,filename,original,script)
+                    VALUES(?,?,?,?,?,?,?,?)""", (identity, ep, parent, restored, "external", "Đêm.txt",
+                                                b"\xef\xbb\xbfsource\r\n", script))
+
+    def contents(self, path):
+        with closing(sqlite3.connect(path)) as db:
+            return (db.execute("SELECT id,story,number,chapters FROM episodes ORDER BY id").fetchall(),
+                    db.execute("SELECT * FROM versions ORDER BY id").fetchall())
+
+    def test_opt_in_backup_and_full_preservation(self):
+        self.legacy()
+        before = self.contents(self.path)
+        raw = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "--migrate"):
+            Workspace(self.path)
+        self.assertEqual(self.path.read_bytes(), raw)
+        Workspace(self.path, migrate=True)
+        self.assertEqual(self.contents(self.path), before)
+        backups = list(self.path.parent.glob("*.bak"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(self.contents(backups[0]), before)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(db.execute("SELECT title FROM seasons").fetchall(), [("Di sản Phase 1",)] * 2)
+        Workspace(self.path, migrate=True)
+        self.assertEqual(len(list(self.path.parent.glob("*.bak"))), 1)
+
+    def test_process_interruption_rolls_back_and_backup_recovers(self):
+        self.legacy()
+        before = self.contents(self.path)
+        code = """
+import os,sys
+from pathlib import Path
+from tools.script_workspace import schema
+original=schema.sqlite3.connect
+def connect(*args,**kwargs):
+    db=original(*args,**kwargs)
+    db.set_trace_callback(lambda sql: os._exit(7) if sql.startswith('ALTER TABLE') else None)
+    return db
+schema.sqlite3.connect=connect
+schema.initialize(Path(sys.argv[1]),migrate=True)
+"""
+        result = subprocess.run([sys.executable, "-c", code, str(self.path)], capture_output=True)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(self.contents(self.path), before)
+        self.assertEqual(self.contents(next(self.path.parent.glob("*.bak"))), before)
+        Workspace(self.path, migrate=True)
+        self.assertEqual(self.contents(self.path), before)
+
+    def test_rejects_unrelated_and_future_databases_without_changes(self):
+        for version in (0, 3):
+            with self.subTest(version=version):
+                with closing(sqlite3.connect(self.path)) as db:
+                    db.execute("CREATE TABLE IF NOT EXISTS notes(text)")
+                    db.execute(f"PRAGMA user_version={version}")
+                before = self.path.read_bytes()
+                with self.assertRaises(sqlite3.DatabaseError):
+                    Workspace(self.path, migrate=True)
+                self.assertEqual(self.path.read_bytes(), before)

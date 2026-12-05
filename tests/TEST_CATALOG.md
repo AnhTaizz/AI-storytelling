@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 156 — test functions: 1595
+Suites: 14 — test files: 158 — test functions: 1604
 
 ## canonical_story
 
@@ -747,10 +747,27 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 
 ## script_workspace
 
-### test_server (2)
+### test_management (5)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.management`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `ManagementTests.test_season_identity_import_idempotence_and_story_isolation`
+- `ManagementTests.test_metadata_cover_archive_and_episode_order`
+- `ManagementTests.test_production_selection_is_stable_across_edits_and_restore`
+- `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
+- `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
+
+### test_schema (3)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `SchemaTests.test_opt_in_backup_and_full_preservation`
+- `SchemaTests.test_process_interruption_rolls_back_and_backup_recovers`
+- `SchemaTests.test_rejects_unrelated_and_future_databases_without_changes`
+
+### test_server (3)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.server`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ServerTests.test_editor_workflow_exports_saved_versions`
+- `ServerTests.test_cover_upload_validation_and_download_integrity`
 - `ServerTests.test_paths_origins_and_invalid_requests`
 
 ### test_workspace (5)

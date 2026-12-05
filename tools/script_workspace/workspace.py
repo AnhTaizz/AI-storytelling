@@ -8,6 +8,9 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from .schema import initialize
+from .management import chapter_range, check_scope, manage
+
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,37 +51,37 @@ def snapshot(db, episode, version):
 
 
 class Workspace:
-    def __init__(self, path):
+    def __init__(self, path, migrate=False):
         self.path = path
-        if path.exists():
-            with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                db.execute("SELECT id,story,number,chapters FROM episodes LIMIT 0")
-                db.execute("SELECT id,episode,parent,restored,kind,filename,original,script,created FROM versions LIMIT 0")
-            return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path)) as db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS episodes(
-                    id INTEGER PRIMARY KEY, story TEXT NOT NULL, number INTEGER NOT NULL,
-                    chapters TEXT NOT NULL, UNIQUE(story,number));
-                CREATE TABLE IF NOT EXISTS versions(
-                    id INTEGER PRIMARY KEY, episode INTEGER NOT NULL REFERENCES episodes(id),
-                    parent INTEGER REFERENCES versions(id), restored INTEGER REFERENCES versions(id),
-                    kind TEXT NOT NULL, filename TEXT, original BLOB, script TEXT NOT NULL,
-                    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-                CREATE INDEX IF NOT EXISTS episode_history ON versions(episode,id);
-            """)
+        initialize(path, migrate)
 
     def execute(self, action, data):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN" if action in {"library", "read", "history"} else "BEGIN IMMEDIATE")
+            if action in {"stories", "story", "archive", "cover", "seasons", "season", "episode", "production"}:
+                return manage(db, action, data)
             if action == "library":
-                return [dict(row) for row in db.execute("SELECT * FROM episodes ORDER BY story,number")]
+                return [dict(row) for row in db.execute("""SELECT e.*,
+                    (SELECT max(id) FROM versions WHERE episode=e.id) AS latest
+                    FROM episodes e ORDER BY story,season,ordering,number""")]
             if action == "catalog":
                 story = data["story_id"]
                 require(isinstance(story, str) and re.fullmatch(r"[\w.:-]{1,200}", story), "Mã truyện không hợp lệ.")
+                db.execute("INSERT OR IGNORE INTO stories(id,title) VALUES(?,?)", (story, story))
+                season = data.get("season")
+                if season is None:
+                    seasons = db.execute("SELECT id,title FROM seasons WHERE story=?", (story,)).fetchall()
+                    require(not seasons or (len(seasons) == 1 and seasons[0]["title"] == "Di sản Phase 1"),
+                            "Chọn rõ mùa để nhập danh mục.")
+                    if not seasons:
+                        season = db.execute("INSERT INTO seasons(story,title) VALUES(?,?)",
+                                            (story, "Di sản Phase 1")).lastrowid
+                    else:
+                        season = seasons[0]["id"]
+                require(db.execute("SELECT 1 FROM seasons WHERE id=? AND story=?", (season, story)).fetchone(),
+                        "Mùa không thuộc truyện.")
                 rows = data["episodes"]
                 require(isinstance(rows, list) and rows, "Thiếu danh sách tập.")
                 for row in rows:
@@ -87,14 +90,20 @@ class Workspace:
                     require(isinstance(chapters, list) and (not chapters or (
                         len(chapters) == 2 and all(type(n) is int and n > 0 for n in chapters)
                         and chapters[0] <= chapters[1])), "Phạm vi chương không hợp lệ.")
-                    label = "–".join(map(str, chapters))
-                    db.execute("""INSERT INTO episodes(story, number, chapters) VALUES(?,?,?)
-                        ON CONFLICT(story,number) DO UPDATE SET chapters=excluded.chapters
-                        WHERE excluded.chapters != '' AND episodes.chapters = ''""", (story, number, label))
-                    existing = db.execute("SELECT chapters FROM episodes WHERE story=? AND number=?",
-                                          (story, number)).fetchone()[0]
-                    require(not label or existing == label, "Tập đã có phạm vi chương khác.")
-                return {}
+                    label = chapter_range("–".join(map(str, chapters)))
+                    existing = db.execute("SELECT id,chapters FROM episodes WHERE season=? AND number=?",
+                                          (season, number)).fetchone()
+                    if existing and label:
+                        check_scope(db, existing["id"], label)
+                        require(not existing["chapters"] or chapter_range(existing["chapters"]) == label,
+                                "Tập đã có phạm vi chương khác. Chọn tập mới / mùa thay thế.")
+                    db.execute("""INSERT INTO episodes(story,season,number,chapters,ordering) VALUES(?,?,?,?,?)
+                        ON CONFLICT(season,number) DO UPDATE SET chapters=excluded.chapters
+                        WHERE excluded.chapters != '' AND episodes.chapters = ''""", (story, season, number, label, number))
+                    existing = db.execute("SELECT chapters FROM episodes WHERE season=? AND number=?",
+                                          (season, number)).fetchone()[0]
+                    require(not label or chapter_range(existing) == label, "Tập đã có phạm vi chương khác.")
+                return {"season": season}
             episode = data["episode"]
             require(db.execute("SELECT 1 FROM episodes WHERE id=?", (episode,)).fetchone(), "Chưa chọn tập.")
             if action == "read":
