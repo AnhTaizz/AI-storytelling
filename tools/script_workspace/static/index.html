@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/manage.js"></script>
+<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/characters.js"></script><script defer src="/manage.js"></script>
 <header><strong>Bàn biên tập</strong><span>Thư viện kịch bản</span></header>
 <main><aside><h2>Thư viện</h2>
 <label>Tìm truyện<input id="search" type="search"></label>
@@ -19,7 +19,40 @@
 <section id="importPanel" hidden><h2>Nhập kịch bản</h2>
 <form id="upload"><label>Nguồn<select id="kind"><option value="external">Nhập từ bên ngoài</option><option value="generated">Pipeline tạo</option></select></label>
 <label>Tệp JSON hoặc TXT<input type="file" id="file" accept=".json,.txt" required></label><button>Nhập vào tập</button></form></section></aside>
-<article><details id="storyDetails" hidden><summary>Thông tin truyện</summary>
+<article><details id="characterPanel" hidden><summary>Nhân vật · <span id="characterStory"></span></summary>
+<p>Thư viện biên tập cục bộ. Xuất bảng tên khi cần bàn giao cho pipeline. Dữ liệu từ tệp cần chủ sở hữu kiểm tra.</p>
+<form id="characterFilters" class="pair"><label>Tìm tên / biệt danh<input id="characterSearch" type="search"></label>
+<label>Đến chương (bắt buộc khi xuất hoặc kiểm tra)<input id="characterCutoff" type="number" min="1"></label>
+<label>Loại thông tin<select id="characterStatus"><option value="">Tất cả</option><option value="manual">Nhập tay</option><option value="imported">Nhập từ tệp</option><option value="confirmed">Tên đã xác nhận</option></select></label>
+<label><input id="characterArchived" type="checkbox"> Hiện lưu trữ</label><button>Lọc danh sách</button></form>
+<p id="characterCount"></p><label>Nhân vật<select id="characterSelect"></select></label><button id="newCharacter">Thêm nhân vật</button>
+<p id="characterIdentity"></p><p id="characterScope"></p><pre id="characterSources"></pre><img id="portraitPreview" width="140" alt="Chân dung nhân vật" hidden>
+<form id="characterForm"><div class="pair">
+<label>Tên kể chuyện ưu tiên<input id="char_display" required maxlength="200"></label><label>Đại từ<input id="char_pronoun" maxlength="40"></label>
+<label>Tên gốc (mỗi dòng một tên)<textarea id="char_original_names"></textarea></label><label>Tên Latin / phiên âm<textarea id="char_romanized_names"></textarea></label>
+<label>Tên khác được phép kể<textarea id="char_aliases"></textarea></label><label>Biệt danh được phép kể<textarea id="char_nicknames"></textarea></label>
+<label>Xuất hiện đầu ở chương<input id="char_first_chapter" type="number" min="1"></label>
+<label>Toàn bộ thông tin này được biết đến chương<input id="char_known_through" type="number" min="1"></label>
+<label>Tham chiếu nguồn (mỗi dòng một mục)<textarea id="char_references"></textarea></label><label>Ghi chú<textarea id="char_notes"></textarea></label></div>
+<p>Thông tin cập nhật ở chương sau được ẩn hoàn toàn khỏi phạm vi sớm hơn. Chưa rõ chương sẽ không được đưa vào bản xuất theo chương.</p>
+<label><input id="char_confirmed" type="checkbox"> Chủ sở hữu xác nhận tên và đại từ</label>
+<label>Chân dung PNG/JPEG cục bộ<input id="portraitFile" type="file" accept="image/png,image/jpeg"></label>
+<fieldset><legend>Cách đọc tiếng Việt</legend><p>Tên kể chuyện và cách đọc được lưu riêng. Chỉ cách đọc chủ sở hữu xác nhận được dùng trong bản xem trước và từ điển xuất.</p>
+<label>Gợi ý cách đọc<input id="pronunciationHint" maxlength="200"></label>
+<label>Tên thay thế cần đọc theo gợi ý<textarea id="pronunciationAliases"></textarea></label>
+<label>Biến thể từng engine (mỗi dòng engine=cách đọc)<textarea id="pronunciationVariants"></textarea></label>
+<label><input id="pronunciationConfirmed" type="checkbox"> Chủ sở hữu xác nhận cách đọc</label></fieldset>
+<button>Lưu nhân vật</button></form><button id="archiveCharacter">Lưu trữ nhân vật</button>
+<details><summary>Nhập roster / STORY_GLOSSARY/v0</summary>
+<form id="characterImport"><label>Tệp JSON/YAML<input id="characterFile" type="file" accept=".json,.yaml,.yml" required></label>
+<label>Tham chiếu tệp / bản nguồn<input id="characterReference" required maxlength="200"></label>
+<label>Tệp chứa thông tin đến chương<input id="importThrough" type="number" min="1" required></label>
+<button>Xem trước nhập</button></form><div id="importProposals"></div><button id="applyCharacters" disabled>Áp dụng các lựa chọn</button></details>
+<div class="actions"><button id="exportGlossary">Xuất glossary theo chương</button><button id="exportPronunciation">Xuất từ điển phát âm v1</button></div>
+<label>Phiên bản kịch bản để kiểm tra<select id="characterVersion"></select></label>
+<div class="actions"><button id="characterScan">Kiểm tra tên và đại từ</button><button id="pronunciationPreview">Xem trước cách đọc</button></div>
+<div id="characterResults" aria-live="polite"></div></details>
+<details id="storyDetails" hidden><summary>Thông tin truyện</summary>
 <img id="coverPreview" alt="Bìa truyện" width="160" hidden>
 <form id="storyForm"><label>Mã nguồn<input id="storyId" readonly></label>
 <label>Tên hiển thị<input id="storyTitle" required></label>

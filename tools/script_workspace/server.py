@@ -12,7 +12,8 @@ from .workspace import LIMIT, ROOT, Workspace, encode
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript")}
+          "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript"),
+          "/characters.js": ("characters.js", "text/javascript")}
 
 
 def server(workspace, port):
@@ -24,7 +25,7 @@ def server(workspace, port):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+                             "default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
             if filename:
                 self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.end_headers()
@@ -89,7 +90,7 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
-    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và chuyển thư viện Phase 1 sang Phase 2")
+    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v3")
     args = parser.parse_args()
     try:
         workspace = Workspace(args.database.expanduser(), migrate=args.migrate)

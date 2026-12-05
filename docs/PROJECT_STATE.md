@@ -1824,3 +1824,19 @@ Migration verification uses synthetic Phase 1 libraries, including process
 interruption and preservation of IDs, original bytes and version lineage.
 Owner review of Phase 2 is pending. See the
 [Vietnamese workspace guide](guides/script-workspace/README.md).
+
+## Character Workspace Phase 3 (2026-12-05)
+
+PR #65 was merged with owner authorization as `b4a74a8`. Its tree matches the
+reviewed `8eaa8cc` revision and post-merge CI passed. Phase 3 adds a local
+per-story editorial character library, explicit roster/glossary import preview,
+advisory saved-script checks and a separate pronunciation dictionary.
+Character records use story metadata behind a schema v3 compatibility boundary.
+Explicit, backed-up Phase 1/v2 migration preserves all rows and production pins;
+the reviewed Phase 2 loader refuses upgraded libraries without modifying them.
+The PR #66 review follow-up (2026-12-06) also prevents lowering saved character
+information cutoffs and excludes shared identity names from pronunciation rules,
+including identities without confirmed hints. Unknown chapter provenance remains
+excluded from scoped exports. All migration verification uses synthetic libraries.
+Independent review and owner acceptance of Phase 3 are pending.
+See the [Vietnamese guide](guides/script-workspace/README.md#nhân-vật-và-cách-đọc).

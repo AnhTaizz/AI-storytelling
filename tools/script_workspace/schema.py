@@ -1,9 +1,9 @@
-"""Versioned local schema and opt-in, backed-up Phase 1 migration."""
+"""Versioned local schema with explicit, backed-up legacy upgrades."""
 import sqlite3
 from contextlib import closing
 from uuid import uuid4
 
-VERSION = 2
+VERSION = 3
 LEGACY_EPISODES = """CREATE TABLE episodes(
  id INTEGER PRIMARY KEY, story TEXT NOT NULL, number INTEGER NOT NULL,
  chapters TEXT NOT NULL, UNIQUE(story,number))"""
@@ -29,7 +29,7 @@ def inspect(db):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     expected = {"episodes", "versions"} if version == 0 else {"stories", "seasons", "episodes", "versions"}
-    if version not in (0, VERSION) or tables != expected:
+    if version not in (0, 2, VERSION) or tables != expected:
         raise sqlite3.DatabaseError("Thư viện không tương thích hoặc phiên bản mới hơn.")
     with closing(sqlite3.connect(":memory:")) as reference:
         for statement in ((LEGACY_EPISODES, VERSIONS) if version == 0
@@ -41,7 +41,7 @@ def inspect(db):
                 raise sqlite3.DatabaseError("Cấu trúc thư viện không tương thích.")
     db.execute("SELECT id,story,number,chapters FROM episodes LIMIT 0")
     db.execute("SELECT id,episode,parent,restored,kind,filename,original,script,created FROM versions LIMIT 0")
-    if version == VERSION:
+    if version in (2, VERSION):
         db.execute("SELECT id,title,metadata,archived,cover,cover_type FROM stories LIMIT 0")
         db.execute("SELECT id,story,title FROM seasons LIMIT 0")
         db.execute("SELECT season,title,notes,ordering,production FROM episodes LIMIT 0")
@@ -67,15 +67,21 @@ def initialize(path, migrate=False):
     if version == VERSION:
         return
     if not migrate:
-        raise ValueError("Thư viện Phase 1 cần sao lưu và chuyển đổi. Chạy lại với --migrate sau khi đồng ý.")
+        raise ValueError("Thư viện cần sao lưu và nâng lên schema v3. Dừng workspace cũ, rồi chạy --migrate sau khi đồng ý.")
     # Lock writers across backup and migration. The reader copies the committed snapshot.
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        if inspect(db) == VERSION:
+        previous = inspect(db)
+        if previous == VERSION:
             return
-        backup = path.with_name(path.name + ".phase1-" + uuid4().hex + ".bak")
+        backup = path.with_name(path.name + (".phase1-" if previous == 0 else ".schema2-") + uuid4().hex + ".bak")
         with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(backup)) as target:
             source.backup(target)
+        if previous == 2:
+            # A version boundary protects the JSON character records from older
+            # story editors. No existing table or payload needs rewriting.
+            db.execute(f"PRAGMA user_version={VERSION}")
+            return
         db.execute(STORIES)
         db.execute(SEASONS)
         for (story,) in db.execute("SELECT DISTINCT story FROM episodes").fetchall():
