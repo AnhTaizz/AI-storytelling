@@ -1,6 +1,6 @@
 /* Optional Windows browser acceptance run. Uses Node 22+ and installed Edge. */
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 import {mkdtemp, mkdir, readFile, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
@@ -9,8 +9,23 @@ import {setTimeout as pause} from "node:timers/promises";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
+const migrating = process.env.WORKSPACE_MIGRATION === "1";
+if (migrating) {
+  const seed = spawnSync(python, ["-c", [
+    "import sqlite3,sys,json",
+    "from tools.script_workspace.schema import VERSIONS",
+    "db=sqlite3.connect(sys.argv[1])",
+    "db.execute('CREATE TABLE episodes(id INTEGER PRIMARY KEY, story TEXT NOT NULL, number INTEGER NOT NULL, chapters TEXT NOT NULL, UNIQUE(story,number))')",
+    "db.execute(VERSIONS)",
+    "db.execute(\"INSERT INTO episodes VALUES(77,'legacy',1,'1-3')\")",
+    "script=json.dumps(dict(title_idea='Legacy',sections=[dict(beat_id='B1',text='Legacy narration')]))",
+    "db.execute(\"INSERT INTO versions(id,episode,kind,original,script) VALUES(88,77,'external',?,?)\",(b'original',script))",
+    "db.commit()", "db.close()"
+  ].join("\n"),path.join(tmp,"shared library.sqlite3")], {windowsHide:true});
+  assert.equal(seed.status,0,seed.stderr.toString());
+}
 const host = spawn(python, ["-u","-m","tools.script_workspace.server","--port","0",
-  "--database",path.join(tmp,"shared library.sqlite3")], {windowsHide:true,stdio:["ignore","pipe","inherit"],
+  "--database",path.join(tmp,"shared library.sqlite3"),...(migrating ? ["--migrate"] : [])], {windowsHide:true,stdio:["ignore","pipe","inherit"],
     env:{...process.env,PYTHONIOENCODING:"utf-8"}});
 let edge, socket;
 async function until(task) {
@@ -58,7 +73,18 @@ try {
   }
   await send("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await send("Page.navigate",{url:"http://127.0.0.1:"+port+"/"});
-  await ready("document.querySelector('#catalog').open");
+  await ready("Array.isArray(library.stories)");
+  if (migrating) {
+    await ready("library.episode === 77 && library.history[0].id === 88");
+    assert.equal(await js("el('seasons').selectedOptions[0].text.startsWith('Di sản Phase 1')"),true);
+    assert.equal(await js("document.querySelector('#sections textarea').value"),"Legacy narration");
+    assert.equal(await js("fetch(el('txt').href).then(r=>r.text())"),"Legacy narration\n");
+    console.log("Browser migration acceptance passed");
+  } else {
+  await js("el('newStoryId').value='ben-song'; el('newStoryTitle').value='Bến sông'; document.querySelector('#createStory button').click()");
+  await ready("el('stories').value === 'ben-song'");
+  await js("el('seasonTitle').value='Mùa đầu'; document.querySelector('#newSeason button').click()");
+  await ready("el('seasons').options.length === 1");
   await choose("#season","season.json",JSON.stringify({story_id:"ben-song",episodes:[{episode:1,chapters:[1,2]},{episode:2,chapters:[3,4]}]}));
   await ready("document.querySelector('#episodes').options.length === 2");
   await choose("#file","lỗi.json","{}");
@@ -70,8 +96,8 @@ try {
     {beat_id:"B2",text:"Bên kia sông, một ngọn đèn vàng vừa sáng. An đặt giỏ ổi xuống rồi gọi khẽ. Từ phía rặng tre, có tiếng bà đáp lại."}]};
   await choose("#file","script_v1.json",JSON.stringify(script));
   await js("document.querySelector('#kind').value='generated'; document.querySelector('#upload button').click()");
-  await ready("document.querySelectorAll('textarea').length === 2");
-  await js("const b=document.querySelector('textarea'); b.value='Chiều hôm ấy, An trở lại bến sông. Chiếc đò của bà ngoại vẫn neo dưới gốc bàng.'; b.dispatchEvent(new Event('input')); document.querySelector('#save').click()");
+  await ready("document.querySelectorAll('#sections textarea').length === 2");
+  await js("const b=document.querySelector('#sections textarea'); b.value='Chiều hôm ấy, An trở lại bến sông. Chiếc đò của bà ngoại vẫn neo dưới gốc bàng.'; b.dispatchEvent(new Event('input')); document.querySelector('#save').click()");
   await ready("document.querySelector('#meta').textContent.includes('#2')");
   await screenshot("editor");
   await js("document.querySelector('#versions').click()");
@@ -80,7 +106,7 @@ try {
   await screenshot("history");
   await js("document.querySelector('#restore').click()");
   await ready("document.querySelector('#meta').textContent.includes('#3')");
-  assert.equal(await js("document.querySelector('textarea').value"),script.sections[0].text);
+  assert.equal(await js("document.querySelector('#sections textarea').value"),script.sections[0].text);
   assert.deepEqual(await js("fetch(document.querySelector('#json').href).then(r=>r.json())"),script);
   assert.equal(await js("fetch(document.querySelector('#txt').href).then(r=>r.text())"),script.sections.map(s=>s.text).join("\n\n")+"\n");
   await js("document.querySelector('#versions').click()");
@@ -101,7 +127,7 @@ try {
   await send("Page.reload");
   await ready("document.querySelector('#speed').value === '60' && document.querySelector('#stories').options.length === 2");
   await js(`window.confirm=()=>true;
-    const box=document.querySelector('textarea');
+    const box=document.querySelector('#sections textarea');
     box.value='Bản nháp chưa lưu'; box.dispatchEvent(new Event('input'));`);
   for (const [selector, action] of [["stories","history"],["episodes","read"]]) {
     await js(`{const originalFetch=window.fetch;
@@ -116,14 +142,78 @@ try {
       target.selectedIndex=1; target.dispatchEvent(new Event('change'));}`);
     await ready("document.querySelector('#message').textContent === 'Lỗi mô phỏng'");
     assert.deepEqual(await js(`[el("stories").value,el("episodes").value,el("title").textContent,
-      document.querySelector("textarea").value,el("save").disabled]`),
+      document.querySelector("#sections textarea").value,el("save").disabled]`),
       ["ben-song","1",script.title_idea,"Bản nháp chưa lưu",false]);
   }
   await js("document.querySelector('#save').click()");
   await ready("document.querySelector('#meta').textContent.includes('Chỉnh sửa tay')");
   assert.equal(await js("fetch(el('json').href).then(r=>r.json()).then(s=>s.sections[0].text)"),"Bản nháp chưa lưu");
   assert.deepEqual(await js("Promise.all([1,2,3].map(async episode=>(await api('history',{episode})).length))"),[4,1,1]);
+
+  // Pin a version for production through the actual form.
+  await js("el('productionVersion').value=library.history[0].id; el('scriptState').value='done'; el('reviewState').value='done'; document.querySelector('#productionForm button').click()");
+  await ready("el('progress').textContent.includes('2/5')");
+  await js("el('filter').value='done'; el('filter').dispatchEvent(new Event('change'))");
+  await ready("el('episodes').options.length === 1");
+  await js("el('filter').value=''; el('filter').dispatchEvent(new Event('change'))");
+  await ready("el('episodes').options.length === 2");
+  await js("document.querySelector('#productionForm').parentElement.open=true");
+  await screenshot("production");
+  const pinned = await js("JSON.parse(library.rows.find(r=>r.id===library.episode).production).version");
+  await js("document.querySelector('#sections textarea').value='Bản nháp tiếp theo'; document.querySelector('#sections textarea').dispatchEvent(new Event('input')); el('save').click()");
+  await ready("el('productionVersion').value === '"+pinned+"' && !el('save').disabled === false");
+  // A second season can restart at episode one.
+  await js("el('seasonTitle').value='Nhóm tập thay thế'; document.querySelector('#newSeason button').click()");
+  await ready("el('seasons').options.length === 2 && el('desk').hidden");
+  await js("el('number').value=1; document.querySelector('#newEpisode button').click()");
+  await ready("el('episodes').options.length === 1");
+  assert.equal(await js("library.history.length"),0);
+  await choose("#file","khac.txt","Kịch bản mùa khác.");
+  await js("document.querySelector('#upload button').click()");
+  await ready("!el('desk').hidden");
+  await js("el('episodeTitle').value='Tập mở màn'; el('chapters').value='5–7'; el('ordering').value=2; document.querySelector('#episodeForm button').click()");
+  await ready("el('episodes').selectedOptions[0].text.includes('Tập mở màn')");
+  const selectedEpisode = await js("library.episode");
+  const selectedSeason = await js("library.season");
+  await js(`{window.fetchOriginal=window.fetch;
+    window.fetch=(url,init)=>{
+      if(url==="/api/read") {
+        window.fetch=window.fetchOriginal;
+        return Promise.resolve(Response.json({error:"Không tải được mùa"},{status:503}));
+      }
+      return window.fetchOriginal(url,init);
+    };
+    const box=document.querySelector('#sections textarea');
+    box.value='Bản chưa lưu của mùa hai';box.dispatchEvent(new Event('input'));
+    el('seasons').selectedIndex=0;el('seasons').dispatchEvent(new Event('change'));}`);
+  await ready("el('message').textContent === 'Không tải được mùa'");
+  assert.deepEqual(await js("[library.episode,Number(el('episodes').value),Number(el('seasons').value),document.querySelector('#sections textarea').value]"),
+    [selectedEpisode,selectedEpisode,selectedSeason,"Bản chưa lưu của mùa hai"]);
+  await js("el('save').click()");
+  await ready("el('save').disabled");
+  // Reimport twice into the explicitly selected season.
+  for(let i=0;i<2;i++) {
+    await choose("#season","season2.json",JSON.stringify({story_id:"ben-song",episodes:[{episode:1,chapters:[5,7]}]}));
+    await ready("el('episodes').options.length === 1");
+  }
+  assert.equal(await js("library.rows.filter(r=>r.story==='ben-song').length"),3);
+  await js("el('storyTitle').value='Bến sông mới'; el('alternatives').value='Chuyến đò'; el('description').value='Truyện minh họa'; document.querySelector('#storyForm button').click()");
+  await ready("el('stories').selectedOptions[0].text === 'Bến sông mới'");
+  await screenshot("library");
+  await js("window.confirm=()=>false; el('archive').click()");
+  await ready("!document.querySelector('main').inert");
+  assert.equal(await js("library.stories.find(s=>s.id==='ben-song').archived"),0);
+  await js("window.confirm=()=>true");
+  await js("el('archive').click()");
+  await ready("el('stories').value !== 'ben-song'");
+  await js("el('archived').checked=true; el('archived').dispatchEvent(new Event('change'))");
+  await ready("[...el('stories').options].some(o=>o.value==='ben-song')");
+  await js("el('search').value='Chuyến đò'; el('search').dispatchEvent(new Event('input'))");
+  await ready("el('stories').options.length === 1 && el('stories').value==='ben-song'");
+  await js("el('archive').click()");
+  await ready("el('archive').textContent.includes('Lưu trữ')");
   console.log("Browser workflow passed");
+  }
 } finally {
   socket?.close(); edge?.kill(); host.kill();
 }

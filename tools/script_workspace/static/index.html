@@ -1,17 +1,40 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
+<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/manage.js"></script>
 <header><strong>Bàn biên tập</strong><span>Thư viện kịch bản</span></header>
-<main><aside><h2>Thư viện</h2><label>Truyện<select id="stories"></select></label>
+<main><aside><h2>Thư viện</h2>
+<label>Tìm truyện<input id="search" type="search"></label>
+<label><input id="archived" type="checkbox"> Hiện truyện lưu trữ</label><label>Truyện<select id="stories"></select></label>
+<label>Mùa / nhóm tập<select id="seasons"></select></label><button id="renameSeason">Đổi tên mùa</button>
+<details><summary>Thêm truyện</summary><form id="createStory">
+<label>Mã nguồn cố định<input id="newStoryId" required></label><label>Tên hiển thị<input id="newStoryTitle" required></label><button>Tạo truyện</button></form></details>
+<details><summary>Thêm mùa / nhóm tập</summary>
+<form id="newSeason"><label>Tên mùa / nhóm tập mới<input id="seasonTitle" required></label><button>Tạo mùa</button></form></details>
+<label>Chuẩn bị kịch bản<select id="filter"><option value="">Tất cả</option><option value="todo">Chưa làm</option><option value="doing">Đang làm</option><option value="done">Hoàn tất</option></select></label>
 <label>Tập<select id="episodes"></select></label>
 <details id="catalog"><summary>Thêm truyện và tập</summary>
 <label>Danh mục pipeline · season.json<input id="season" type="file" accept=".json"></label>
-<form id="newEpisode"><label>Mã truyện<input id="story" required maxlength="200"></label>
+<form id="newEpisode">
 <label>Số tập<input id="number" required type="number" min="1" max="999999" value="1"></label><button>Thêm tập</button></form></details>
 <section id="importPanel" hidden><h2>Nhập kịch bản</h2>
 <form id="upload"><label>Nguồn<select id="kind"><option value="external">Nhập từ bên ngoài</option><option value="generated">Pipeline tạo</option></select></label>
 <label>Tệp JSON hoặc TXT<input type="file" id="file" accept=".json,.txt" required></label><button>Nhập vào tập</button></form></section></aside>
-<article><p class="eyebrow" id="context">Thư viện cá nhân</p><h1 id="title">Mở một tập truyện</h1>
+<article><details id="storyDetails" hidden><summary>Thông tin truyện</summary>
+<img id="coverPreview" alt="Bìa truyện" width="160" hidden>
+<form id="storyForm"><label>Mã nguồn<input id="storyId" readonly></label>
+<label>Tên hiển thị<input id="storyTitle" required></label>
+<label>Tên khác<input id="alternatives"></label><label>Ngôn ngữ<input id="language"></label>
+<label>Loại nguồn<input id="source_type"></label><label>Mô tả<textarea id="description"></textarea></label>
+<label>Tham chiếu nguồn<input id="reference"></label><button>Lưu thông tin truyện</button></form>
+<label>Ảnh bìa PNG/JPEG<input id="coverFile" type="file" accept="image/png,image/jpeg"></label>
+<button id="archive">Lưu trữ truyện</button></details>
+<div id="episodeDetails" hidden><p id="progress"></p><details><summary>Thông tin tập</summary>
+<form id="episodeForm"><label>Tên tập<input id="episodeTitle"></label><label>Phạm vi chương<input id="chapters" placeholder="1–3"></label>
+<label>Thứ tự<input id="ordering" type="number" min="0" max="999999" required></label><label>Ghi chú<textarea id="episodeNotes"></textarea></label><button>Lưu thông tin tập</button></form></details>
+<details><summary>Theo dõi sản xuất thủ công</summary><p>Duyệt thủ công do chủ sở hữu ghi nhận. Cổng chất lượng M1/M9 có quy trình đánh giá riêng.</p>
+<form id="productionForm"><label>Phiên bản dùng sản xuất<select id="productionVersion"></select></label><div id="stages"></div>
+<label>URL đã xuất bản<input id="publicationUrl" type="url"></label><label>Ghi chú sản xuất<textarea id="productionNotes"></textarea></label><button>Lưu tiến độ</button></form></details></div>
+<p class="eyebrow" id="context">Thư viện cá nhân</p><h1 id="title">Mở một tập truyện</h1>
 <p id="empty">Thêm danh mục season.json hoặc nhập mã truyện và số tập để bắt đầu.</p>
 <p id="message" role="status"></p>
 <div id="desk" hidden><p id="meta"></p>

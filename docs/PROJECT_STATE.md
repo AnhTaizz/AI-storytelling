@@ -1813,3 +1813,14 @@ section editing, version comparison, restore and export. Owner review is pending
 Experiment A/B Web trials and B-Compression remain exploratory. Narrative
 architecture research and audio evaluation are paused. B-Audio, multi-chapter
 expansion, RAG evaluation and architecture selection remain deferred.
+
+## Script Workspace Phase 2 (2026-12-05)
+
+PR #64 merged at `ae4b640` with passing post-merge CI. The local library now
+supports editable story metadata, covers, search and archival, stable seasons and
+episode identities, and manual production tracking tied to a saved script version.
+Schema v2 migration requires explicit CLI consent and creates a backup first.
+Migration verification uses synthetic Phase 1 libraries, including process
+interruption and preservation of IDs, original bytes and version lineage.
+Owner review of Phase 2 is pending. See the
+[Vietnamese workspace guide](guides/script-workspace/README.md).

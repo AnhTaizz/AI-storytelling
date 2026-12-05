@@ -186,6 +186,21 @@ textarea{
   background:#fff6e6;
 }
 
+input[type="checkbox"]{
+  width:auto;
+  margin-right:8px;
+}
+#storyDetails, #episodeDetails details{
+  margin-bottom:16px;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+#coverPreview{
+  margin-top:16px;
+  max-width:100%;
+  height:auto;
+}
 @media(max-width:760px){
   main{
     grid-template-columns:1fr;

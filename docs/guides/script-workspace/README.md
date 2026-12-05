@@ -3,13 +3,13 @@
 Từ thư mục gốc của nhánh có tính năng này, dùng Python 3.13 trở lên. Nếu môi trường đã có `jsonschema` theo requirements của repo, có thể chạy ngay lệnh thứ hai.
 
 ```sh
-python -m pip install -r requirements-canonical-story.txt
+python -m pip install -r requirements-canonical-story.txt -r requirements-media-ingest.txt
 python -m tools.script_workspace.server
 ```
 
 Mở **http://127.0.0.1:8766/** trên máy đang chạy ứng dụng. Dùng `--port 8767` nếu cổng đã có người dùng. Nhấn Ctrl+C ở terminal để dừng. Ứng dụng chạy cục bộ và không cần khóa API.
 
-1. Trong **Thêm truyện và tập**, mở `season.json` do `run_story` tạo để lấy mã truyện, số tập và phạm vi chương. Với một tập độc lập, điền mã truyện từ `scope.story_id` trong manifest và số tập muốn biên tập. Chọn truyện và tập ở cột trái.
+1. Trong **Thêm truyện**, nhập mã nguồn cố định và tên hiển thị. Dùng `scope.story_id` từ manifest nếu đã có truyện trong pipeline. Chọn truyện rồi tạo mùa hoặc nhóm tập, sau đó thêm tập bằng số tập. Có thể mở `season.json` trong **Thêm truyện và tập** sau khi chọn đúng truyện và mùa đích. Nhập lại vào cùng mùa giữ nguyên mã tập và lịch sử.
 2. Trong **Nhập kịch bản**, chọn nguồn gốc rồi chọn tệp UTF-8, tối đa 2 MiB. Chọn **Pipeline tạo** cho `script_v1.json`, các bản Script JSON tiếp theo hoặc `script_final.txt` từ thư mục chạy. Chọn **Nhập từ bên ngoài** cho kịch bản tự mang vào. Tệp JSON cần đúng schema Script v0. Tệp TXT lấy tên tệp làm tiêu đề và tách đoạn theo dòng trắng.
 3. Đọc và sửa từng đoạn, rồi chọn **Lưu bản chỉnh sửa**. Pipeline đếm đơn vị lời dẫn theo khoảng trắng, bỏ qua cụm chỉ gồm dấu câu. Thời lượng ước tính dùng tốc độ tạm tính 220 đơn vị/phút. Chỉnh **Tốc độ đọc** theo giọng kể của bạn. Trình duyệt ghi nhớ lựa chọn cho địa chỉ workspace đang mở. Khi một cửa sổ khác đã lưu trước, sao chép phần đang sửa rồi tải lại trang để xem bản mới nhất.
 4. Trong **Lịch sử phiên bản**, chọn hai bản để đối chiếu theo mã đoạn. Ô màu vàng nhạt đánh dấu lời dẫn khác nhau. **Khôi phục thành bản mới** sao chép phiên bản ở ô bên trái và ghi nhận cả bản cha lẫn bản được khôi phục.
@@ -29,7 +29,35 @@ python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3"
 
 Để tiếp tục dùng dữ liệu hiện có, trỏ đến chính tệp thư viện trong checkout cũ. Một đường dẫn mới tạo thư viện trống. Việc đổi đường dẫn không di chuyển dữ liệu.
 
-**Giới hạn khi có nhiều mùa.** `run_story` đánh số tập từ 1 cho mỗi mùa. Trong Phase 1, cặp mã truyện và số tập xác định tập trong thư viện. Hai mùa cùng mã truyện có thể trùng tập và dùng chung lịch sử, hoặc bị từ chối nếu phạm vi chương khác nhau. Hãy dùng một tệp thư viện riêng cho mỗi mùa trong trường hợp này. Định danh theo mùa được dành cho Phase 2.
+## Truyện, mùa và tiến độ
+
+**Thông tin truyện** cho phép sửa tên hiển thị, tên khác, ngôn ngữ, loại nguồn, mô tả và tham chiếu nguồn. Mã nguồn được giữ cố định. Có thể nhập ảnh bìa PNG/JPEG tối đa 2 MiB và 16 triệu điểm ảnh. Ảnh nằm trong cùng SQLite, gắn với mã truyện.
+
+Ô **Tìm truyện** tìm theo mã, tên và thông tin truyện. **Lưu trữ truyện** yêu cầu xác nhận và giữ toàn bộ tập, ảnh, phiên bản. Bật **Hiện truyện lưu trữ** để xem và mở lại truyện.
+
+Mỗi mùa hoặc nhóm tập có mã ổn định riêng. Hai mùa cùng chứa Tập 1 có hai mã tập khác nhau và lịch sử riêng. Tạo nhóm thay thế bằng một mùa mới, chọn nhóm đích rồi nhập danh mục. Khi phạm vi chương đã khác danh mục nhập, ứng dụng báo lỗi để bạn chọn lại mùa. Đổi tên mùa không thay đổi định danh.
+
+Trong **Thông tin tập**, sửa tên, phạm vi chương, ghi chú và thứ tự hiển thị. Số thứ tự nhỏ đứng trước. Bộ lọc **Chuẩn bị kịch bản** giúp xem tập chưa làm, đang làm hoặc hoàn tất.
+
+**Theo dõi sản xuất thủ công** có năm trạng thái riêng cho kịch bản, chủ sở hữu duyệt, âm thanh, video và xuất bản. Chọn chính xác một phiên bản đã lưu để dùng sản xuất rồi lưu tiến độ. Bản nháp mới hoặc thao tác khôi phục giữ nguyên lựa chọn này. Có thể ghi URL xuất bản và ghi chú. Duyệt thủ công là ghi nhận của chủ sở hữu. Cổng chất lượng M1/M9 tiếp tục dùng quy trình đánh giá chính thức riêng.
+
+![Thư viện nhiều mùa và tiến độ](library.png)
+
+![Chọn phiên bản và ghi nhận tiến độ thủ công](production.png)
+
+## Chuyển thư viện Phase 1
+
+Ứng dụng dùng schema SQLite phiên bản 2. Khi mở thư viện Phase 1, ứng dụng yêu cầu đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, dừng các ứng dụng đang dùng tệp và chạy:
+
+```powershell
+python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3" --migrate
+```
+
+Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc với tên `library.sqlite3.phase1-<id>.bak` trước khi chuyển. Các tập cũ được đưa vào mùa **Di sản Phase 1** của từng truyện. Mã tập, mã phiên bản, byte nhập gốc, nội dung, bản cha và tham chiếu khôi phục được giữ nguyên. Đổi schema chạy trong một giao dịch. Nếu gián đoạn, SQLite phục hồi về schema trước khi chuyển khi mở lại.
+
+Để kiểm tra bản sao hoặc quay lại Phase 1, dừng ứng dụng và mở chính tệp `.bak` bằng `--database` từ checkout Phase 1. Giữ bản sao làm hồ sơ phục hồi. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
+
+Trong công việc triển khai này, mọi kiểm tra chuyển đổi đều dùng dữ liệu giả lập trong thư mục tạm. Thư viện thật của chủ sở hữu cần phê duyệt riêng trước khi chuyển.
 
 ## Kiểm thử cục bộ
 
@@ -38,3 +66,5 @@ python -m tools.ci.run_tests --suite script_workspace
 ```
 
 Trên Windows, với Edge và Node.js 22 trở lên, `node tests/script_workspace/browser_smoke.mjs` chạy thử bằng dữ liệu minh họa trong thư mục tạm. Thêm đường dẫn thư mục ảnh làm đối số để lưu hai ảnh chụp. Biến môi trường `WORKSPACE_PYTHON` có thể trỏ đến Python của môi trường dự án.
+
+Đặt `WORKSPACE_MIGRATION=1` để chạy nghiệm thu trình duyệt với thư viện Phase 1 giả lập. Bộ Python kiểm tra dữ liệu trước/sau chuyển, bản sao, lỗi schema tương lai và tiến trình bị dừng trước khi giao dịch hoàn tất.

@@ -1,10 +1,12 @@
 import base64
 import http.client
 import json
+import io
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from PIL import Image
 
 from tools.script_workspace import server
 from tools.script_workspace.workspace import Workspace
@@ -28,7 +30,7 @@ class ServerTests(unittest.TestCase):
         return response.status, response.read()
 
     def test_editor_workflow_exports_saved_versions(self):
-        for asset in ("/","/app.js","/app.css"):
+        for asset in ("/","/app.js","/app.css","/manage.js"):
             self.assertEqual(self.request(asset)[0], 200)
         self.assertEqual(self.request("/api/catalog", {"story_id":"mua","episodes":[{"episode":1}]})[0], 200)
         _, body = self.request("/api/library", {})
@@ -47,6 +49,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(json.loads(export("json", edited))["sections"][0], {"beat_id":"B1","text":"Sương sớm."})
         self.assertEqual(self.request("/api/history", {"episode":ep})[0], 200)
         self.assertEqual(self.request("/api/restore", dict(episode=ep,parent=edited,version=first))[0], 200)
+
+    def test_cover_upload_validation_and_download_integrity(self):
+        self.request("/api/story", {"id":"book","title":"Book"})
+        raw = io.BytesIO()
+        Image.new("RGB",(3,4)).save(raw,format="PNG")
+        content = raw.getvalue()
+        self.assertEqual(self.request("/cover?story=missing")[0],404)
+        self.assertEqual(self.request("/api/cover", {"id":"book","bytes":base64.b64encode(b"bad").decode()})[0],400)
+        self.assertEqual(self.request("/api/cover", {"id":"book","bytes":base64.b64encode(content).decode()})[0],200)
+        self.assertEqual(self.request("/cover?story=book"),(200,content))
 
     def test_paths_origins_and_invalid_requests(self):
         for path, data, headers, status in [

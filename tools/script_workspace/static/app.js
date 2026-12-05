@@ -36,27 +36,32 @@ function tab(history) {
   el("write").setAttribute("aria-pressed", String(!history));
   el("versions").setAttribute("aria-pressed", String(history));
 }
-async function refresh(story, number) {
-  const rows = await api("library");
-  await openEpisode(rows.find(r => r.story === story && r.number === number) || rows[0], rows);
-  el("catalog").open = !rows.length;
+async function refresh(story, number, season=library.season) {
+  const rows=await api("library");
+  await reloadLibrary(story,season,rows.find(r=>r.story===story && r.season===season && r.number===number)?.id);
 }
-async function openEpisode(row, rows = library.rows) {
-  const id = row?.id ?? null;
-  const history = row ? await api("history", {episode:id}) : [];
-  const current = history.length ? await api("read", {episode:id,version:history[0].id}) : null;
-  Object.assign(library, {rows, episode:id, history, current, dirty:false});
-  const stories = [...new Set(rows.map(r => r.story))];
-  el("stories").replaceChildren(...stories.map(s => option(s, s)));
-  el("stories").value = row?.story ?? "";
-  el("episodes").replaceChildren(...rows.filter(r => r.story === row?.story).map(r =>
-    option("Tập " + r.number + (r.chapters ? " · Chương " + r.chapters : ""), r.id)));
-  el("episodes").value = id ?? "";
+async function openEpisode(row, rows=library.rows, context=library) {
+  const id=row?.id ?? null;
+  const history=row ? await api("history",{episode:id}) : [];
+  const current=history.length ? await api("read",{episode:id,version:history[0].id}) : null;
+  const story=context.story, season=context.season;
+  Object.assign(library,{rows,episode:id,history,current,dirty:false,scriptDirty:false,formDirty:null,
+    story,season,stories:context.stories,seasons:context.seasons});
+  el("stories").replaceChildren(...visibleStories(library.stories).map(s=>option(s.title,s.id)));
+  el("stories").value=story ?? "";
+  el("seasons").replaceChildren(...library.seasons.filter(s=>s.story===story).map(s=>option(s.title+" (#"+s.id+")",s.id)));
+  el("seasons").value=season ?? "";
+  el("episodes").replaceChildren(...episodeRows(rows,story,season).map(r=>option("Tập "+r.number+(r.title ? " · "+r.title : ""),r.id)));
+  el("episodes").value=id ?? "";
+  renderManagement(row);
+  el("context").textContent=story ? story+" / "+(el("seasons").selectedOptions[0]?.text || "Chưa có mùa") : "Thư viện cá nhân";
+  el("title").textContent=current?.script.title_idea || (row ? "Tập chưa có kịch bản" : "Chọn hoặc tạo tập");
+  el("empty").textContent="Tạo mùa, thêm tập rồi nhập kịch bản JSON hoặc TXT để bắt đầu.";
   el("importPanel").hidden = !row;
   el("desk").hidden = !current;
   el("empty").hidden = Boolean(current);
   if (row) {
-    el("context").textContent = row.story + " / " + el("episodes").selectedOptions[0].text;
+    el("context").textContent += " / " + el("episodes").selectedOptions[0].text;
     el("title").textContent = current?.script.title_idea || "Tập chưa có kịch bản";
     el("empty").textContent = "Chọn tệp JSON hoặc TXT rồi nhấn Nhập vào tập.";
   }
@@ -70,6 +75,7 @@ async function openEpisode(row, rows = library.rows) {
     box.value = s.text;
     box.addEventListener("input", () => {
       library.dirty = true;
+      library.scriptDirty = true;
       el("save").disabled = false;
       el("message").textContent = "Đang chỉnh sửa. Lưu bản mới để cập nhật thống kê và tệp xuất.";
     });
@@ -109,15 +115,15 @@ async function compare() {
   el("restore").disabled = version === head.id;
 }
 async function save(action, extra) {
+  if (library.formDirty && !leaveDraft()) return;
   const result = await api(action, {episode:library.episode, parent:library.history[0]?.id ?? null, ...extra});
-  await openEpisode(library.rows.find(r => r.id === library.episode));
+  await reloadLibrary();
   el("message").textContent = "Đã lưu bản #" + result.version + ".";
 }
-bind("stories","change", async () => {
-  const next = library.rows.find(r => r.story === el("stories").value);
-  const old = library.rows.find(r => r.id === library.episode);
-  el("stories").value = old.story;
-  if (leaveDraft()) await openEpisode(next);
+bind("stories","change",async()=>{
+  const story=el("stories").value;
+  el("stories").value=library.story ?? "";
+  if(leaveDraft()) await reloadLibrary(story,null,null);
 });
 bind("episodes","change", async () => {
   const next = library.rows.find(r => r.id === Number(el("episodes").value));
@@ -126,8 +132,8 @@ bind("episodes","change", async () => {
 });
 bind("newEpisode","submit",async () => {
   if (!leaveDraft()) return;
-  const story_id = el("story").value.trim(), episode = Number(el("number").value);
-  await api("catalog", {story_id,episodes:[{episode}]}); await refresh(story_id,episode);
+  const story_id = library.story, episode = Number(el("number").value);
+  await api("catalog", {story_id,season:library.season,episodes:[{episode}]}); await refresh(story_id,episode);
 });
 bind("season","change",async () => {
   const file = el("season").files[0];
@@ -135,7 +141,8 @@ bind("season","change",async () => {
   if (file.size > 2097152) throw Error("Tệp vượt quá 2 MiB.");
   let data;
   try { data = JSON.parse(await file.text()); } catch { throw Error("Không đọc được danh mục JSON."); }
-  await api("catalog",data); await refresh(data.story_id,data.episodes[0].episode);
+  if (!library.season || data.story_id !== library.story) throw Error("Chọn đúng truyện và mùa đích trước khi nhập season.json.");
+  await api("catalog",{...data,season:library.season}); await refresh(data.story_id,data.episodes[0].episode);
   el("season").value = "";
 });
 bind("upload","submit",async () => {
@@ -176,4 +183,3 @@ bind("speed","change", () => {
   try { localStorage.setItem(speedKey, String(speed)); }
   catch { el("message").textContent = "Tốc độ đọc chỉ được lưu cho lần mở này."; }
 });
-perform(() => refresh());

@@ -2,6 +2,7 @@
 import argparse
 import json
 import sqlite3
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -11,7 +12,7 @@ from .workspace import LIMIT, ROOT, Workspace, encode
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/app.css": ("app.css", "text/css")}
+          "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript")}
 
 
 def server(workspace, port):
@@ -40,6 +41,12 @@ def server(workspace, port):
             if url.path in ASSETS:
                 name, mime = ASSETS[url.path]
                 return self.respond((STATIC / name).read_bytes(), mime)
+            if url.path == "/cover":
+                with closing(sqlite3.connect(workspace.path)) as db:
+                    row = db.execute("SELECT cover,cover_type FROM stories WHERE id=?", (parse_qs(url.query).get("story", [""])[0],)).fetchone()
+                if not row or not row[0]:
+                    return self.send_error(404)
+                return self.respond(row[0], row[1])
             if url.path not in {"/export.txt", "/export.json"}:
                 return self.send_error(404)
             try:
@@ -68,7 +75,7 @@ def server(workspace, port):
                 return self.respond(encode({"error": "Kiểm tra mã hóa UTF-8 và cú pháp JSON."}), "application/json", 400)
             except (KeyError, TypeError, OverflowError, sqlite3.InterfaceError, sqlite3.ProgrammingError):
                 return self.respond(encode({"error": "Dữ liệu thiếu hoặc sai kiểu."}), "application/json", 400)
-            except ValueError as exc:
+            except (ValueError, sqlite3.IntegrityError) as exc:
                 return self.respond(encode({"error": str(exc)}), "application/json", 400)
             except sqlite3.OperationalError:
                 return self.respond(encode({"error": "Không thể truy cập thư viện. Hãy thử lại."}), "application/json", 503)
@@ -82,10 +89,11 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
+    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và chuyển thư viện Phase 1 sang Phase 2")
     args = parser.parse_args()
     try:
-        workspace = Workspace(args.database.expanduser())
-    except (OSError, sqlite3.Error) as exc:
+        workspace = Workspace(args.database.expanduser(), migrate=args.migrate)
+    except (OSError, sqlite3.Error, ValueError) as exc:
         parser.error(f"Không thể mở thư viện {args.database}: {exc}")
     with server(workspace, args.port) as http:
         print(f"Mở http://127.0.0.1:{http.server_port}/", flush=True)
