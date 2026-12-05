@@ -207,6 +207,37 @@ input[type="checkbox"]{
   max-width:100%;
   height:auto;
 }
+#characterPanel{
+  margin-bottom:16px;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+#characterPanel textarea{
+  font:inherit;
+  min-height:75px;
+}
+#characterPanel fieldset{
+  border:1px solid var(--line);
+  border-radius:6px;
+  margin:16px 0;
+}
+#characterSources, #importProposals p{
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  font-size:13px;
+}
+#characterResults section{
+  padding:12px;
+  border:1px solid var(--line);
+  margin-top:12px;
+  white-space:pre-wrap;
+}
+.characterFinding{
+  border-left:3px solid #bb9254;
+  padding:10px;
+  background:#fff6e6;
+}
 @media(max-width:760px){
   main{
     grid-template-columns:1fr;

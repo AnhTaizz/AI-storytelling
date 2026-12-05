@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 158 — test functions: 1604
+Suites: 14 — test files: 159 — test functions: 1611
 
 ## canonical_story
 
@@ -746,6 +746,17 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestLengthSeverityAfterRepair.test_post_repair_reevaluation_of_dry_run`
 
 ## script_workspace
+
+### test_characters (7)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
+
+- `CharacterTests.test_manual_isolation_revision_archive_and_portrait`
+- `CharacterTests.test_import_preview_idempotence_key_reuse_and_ambiguous_aliases`
+- `CharacterTests.test_import_preserves_confirmed_decisions_and_rejects_stale_preview`
+- `CharacterTests.test_glossary_import_confirmation_provenance_and_scoped_exports`
+- `CharacterTests.test_advisory_checks_and_pronunciation_never_change_saved_scripts`
+- `CharacterTests.test_validation_and_duplicate_import_refusal`
+- `CharacterTests.test_shared_names_and_pronunciation_conflicts_are_advisory`
 
 ### test_management (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.management`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
