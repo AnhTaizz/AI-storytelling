@@ -1,0 +1,96 @@
+"""Run with python -m tools.script_workspace.server."""
+import argparse
+import json
+import sqlite3
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from tools.story_pipeline.checks import script_text
+from .workspace import LIMIT, ROOT, Workspace, encode
+
+STATIC = Path(__file__).with_name("static")
+ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/app.css": ("app.css", "text/css")}
+
+
+def server(workspace, port):
+    class Handler(BaseHTTPRequestHandler):
+        def respond(self, body, mime, status=200, filename=None):
+            self.send_response(status)
+            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def allowed(self):
+            host = f"127.0.0.1:{self.server.server_port}"
+            return self.headers.get("Host") == host and self.headers.get("Origin", "http://" + host) == "http://" + host
+
+        def do_GET(self):
+            if not self.allowed():
+                return self.send_error(403)
+            url = urlsplit(self.path)
+            if url.path in ASSETS:
+                name, mime = ASSETS[url.path]
+                return self.respond((STATIC / name).read_bytes(), mime)
+            if url.path not in {"/export.txt", "/export.json"}:
+                return self.send_error(404)
+            try:
+                params = parse_qs(url.query)
+                episode, version = (int(params[key][0]) for key in ("episode", "version"))
+                script = workspace.execute("read", dict(episode=episode, version=version))["script"]
+            except (KeyError, ValueError):
+                return self.send_error(404)
+            txt = url.path.endswith(".txt")
+            body = (script_text(script) + "\n").encode() if txt else encode(script)
+            self.respond(body, "text/plain" if txt else "application/json",
+                         filename=f"tap-{episode}-v{version}.{url.path.split('.')[-1]}")
+
+        def do_POST(self):
+            if not self.allowed() or self.headers.get_content_type() != "application/json":
+                return self.send_error(403)
+            if not self.path.startswith("/api/"):
+                return self.send_error(404)
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 4 * LIMIT:
+                    raise ValueError("Dữ liệu quá lớn hoặc trống.")
+                data = json.loads(self.rfile.read(length).decode())
+                result = workspace.execute(self.path[5:], data)
+            except (UnicodeError, json.JSONDecodeError, RecursionError):
+                return self.respond(encode({"error": "Kiểm tra mã hóa UTF-8 và cú pháp JSON."}), "application/json", 400)
+            except (KeyError, TypeError, OverflowError, sqlite3.InterfaceError, sqlite3.ProgrammingError):
+                return self.respond(encode({"error": "Dữ liệu thiếu hoặc sai kiểu."}), "application/json", 400)
+            except ValueError as exc:
+                return self.respond(encode({"error": str(exc)}), "application/json", 400)
+            except sqlite3.OperationalError:
+                return self.respond(encode({"error": "Không thể truy cập thư viện. Hãy thử lại."}), "application/json", 503)
+            self.respond(encode(result), "application/json")
+
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Bàn biên tập kịch bản")
+    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
+                        help="Đường dẫn tới thư viện SQLite cục bộ")
+    args = parser.parse_args()
+    try:
+        workspace = Workspace(args.database.expanduser())
+    except (OSError, sqlite3.Error) as exc:
+        parser.error(f"Không thể mở thư viện {args.database}: {exc}")
+    with server(workspace, args.port) as http:
+        print(f"Mở http://127.0.0.1:{http.server_port}/", flush=True)
+        http.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

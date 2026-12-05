@@ -10,6 +10,8 @@ AI-powered Story Intelligence and Narrative Production Platform.
 
 ## Bắt đầu nhanh
 
+Để nhập, sửa, so sánh và xuất kịch bản có sẵn trên máy, mở [Bàn biên tập kịch bản](docs/guides/script-workspace/README.md). Chạy `python -m tools.script_workspace.server` rồi mở http://127.0.0.1:8766/.
+
 ### Chạy một tập từ dữ liệu mẫu
 
 Từ thư mục gốc repo, dùng Python 3.13 trở lên. Sao chép [`.env.example`](.env.example) thành `.env` rồi điền `GEMINI_API_KEY_1` và `GEMINI_MODEL`. Lệnh dưới chạy một tập gồm chương 1 theo [manifest mẫu tiếng Nhật](data/sample/otonari_no_tenshi/wn_jp/LIGHT_NOVEL_SOURCE_MANIFEST_SAMPLE_V0.yaml). Xem cách chọn model trong [hướng dẫn pipeline](docs/guides/HUONG_DAN_PIPELINE.md).
