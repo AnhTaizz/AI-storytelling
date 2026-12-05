@@ -79,7 +79,11 @@ Tên và đại từ của nguồn đã khai `confirmed: true` cũng được b�
 
 **Xuất hiện đầu ở chương** chỉ thời điểm nhân vật xuất hiện. **Toàn bộ thông tin này được biết đến chương** chỉ mốc biết được những tên, biệt danh, ghi chú và cách đọc hiện tại. Khi nhập hoặc bổ sung thông tin chương sau, mốc này phải bao phủ toàn bộ thông tin mới.
 
+Mốc thông tin đã lưu chỉ có thể giữ nguyên hoặc tăng. Sửa tên, ghi chú hay xóa tham chiếu trong biểu mẫu không cho phép hạ mốc để đưa thông tin muộn vào bản xuất sớm hơn. Ứng dụng kiểm tra chương trong `refs` / `source_refs`, gồm mã `c8.CH1`, `story::8::passage` và đối tượng JSON có `chapter`, `chapter_order`, `chapters` hoặc `chapter_range`. Tham chiếu có cấu trúc được giữ nguyên dưới dạng JSON; biểu mẫu cho phép mỗi tham chiếu một dòng.
+
 Xuất glossary, xuất từ điển, kiểm tra tên và xem trước cách đọc đều cần một chương giới hạn rõ ràng. Chỉ nhân vật có cả hai mốc không vượt giới hạn được đưa vào. Nhân vật lưu trữ và thông tin chưa rõ chương được loại khỏi bản xuất. Khi một nhân vật được cập nhật bằng thông tin tương lai, toàn bộ bản ghi hiện tại sẽ ẩn khỏi phạm vi sớm hơn. Workspace chưa phục dựng từng trường thông tin theo lịch sử chương.
+
+Nguồn nhập cũ chưa ghi bằng chứng phạm vi, hoặc tham chiếu không xác định được chương, làm toàn bộ bản ghi bị loại khỏi phạm vi xuất. Xác nhận tên hay sửa thông thường không xác minh được nguồn đó. Có thể xem trước và nhập lại đúng nguồn với bằng chứng chương rõ ràng; tham chiếu chưa xác minh còn giữ trong bản ghi vẫn khiến bản ghi bị loại. Dòng dưới biểu mẫu hiển thị mốc tối thiểu và trạng thái chưa xác minh để bạn kiểm tra.
 
 Kiểm tra kịch bản từ một tập có phạm vi chương sẽ từ chối giới hạn vượt chương cuối của tập. Với tập chưa khai báo phạm vi, bạn cần chọn giới hạn theo nguồn đã kiểm tra. Đây là khai báo của người dùng.
 
@@ -91,27 +95,29 @@ Thư viện nhân vật dùng cho biên tập tại workspace. Các thao tác �
 
 Chọn một **Phiên bản kịch bản để kiểm tra** rồi chạy **Kiểm tra tên và đại từ**. Workspace dùng các kiểm tra glossary và bộ đại từ tiếng Việt hiện có. Kết quả đi cùng từng đoạn của bản đã lưu, có nhãn cho tên lệch quy tắc đã xác nhận, tên chưa xác nhận, tên mơ hồ và cảnh báo đại từ theo ngữ cảnh. Đọc lại nguồn trước khi sửa thủ công.
 
-**Cách đọc tiếng Việt** được lưu riêng với tên kể chuyện. Nhập gợi ý, tên thay thế cần đọc theo gợi ý và các biến thể tùy chọn theo dạng `engine=cách đọc`. Chỉ cách đọc được chủ sở hữu xác nhận mới được dùng trong **Xem trước cách đọc** và **Xuất từ điển phát âm v1**. Biến thể engine được xuất để tham khảo về sau. Bản xem trước dùng gợi ý chung. Tên có nhiều cách đọc mâu thuẫn được giữ nguyên để bạn xử lý.
+**Cách đọc tiếng Việt** được lưu riêng với tên kể chuyện. Nhập gợi ý, tên thay thế cần đọc theo gợi ý và các biến thể tùy chọn theo dạng `engine=cách đọc`. Chỉ cách đọc được chủ sở hữu xác nhận mới được dùng trong **Xem trước cách đọc** và **Xuất từ điển phát âm v1**. Biến thể engine được xuất để tham khảo về sau. Bản xem trước dùng gợi ý chung. Tên dùng chung bởi nhiều nhân vật trong phạm vi được giữ nguyên, kể cả khi chỉ một nhân vật có gợi ý đã xác nhận hoặc các gợi ý giống nhau.
 
 **Xem trước cách đọc** chỉ tạo nội dung xem trên màn hình. Bản kịch bản, lịch sử và bản ghim sản xuất được giữ nguyên. Từ điển xuất có định dạng `PRONUNCIATION_DICTIONARY/v1`, mã truyện, chương giới hạn, phiên bản thư viện và mã phiên bản SHA256 của nội dung. Đây là tệp bàn giao độc lập cho tích hợp tương lai.
 
-![Cách đọc độc lập với tên kể chuyện](character-pronunciation.png)
+Danh sách `rules` chỉ chứa quy tắc thay thế không mơ hồ; `conflicts` ghi tên chuẩn hóa và các mã nhân vật tranh chấp. Chính sách `exclude_shared_identity_names` áp dụng giống bản xem trước. Danh sách `characters` cũng loại tên hiển thị mơ hồ và alias xung đột. Khi sử dụng từ điển về sau, dùng `rules` làm danh sách thay thế, đối chiếu `conflicts` để xử lý thủ công.
+
+![Xem trước cách đọc và giữ nguyên tên dùng chung bởi nhiều nhân vật](character-pronunciation.png)
 
 ![Gợi ý tên và đại từ cạnh từng đoạn](character-check.png)
 
-Nhân vật và chân dung được lưu theo mã trong metadata SQLite hiện có. Tính năng này tiếp tục dùng schema v2 và mở được thư viện Phase 2 mà không yêu cầu chuyển schema. Mọi dữ liệu và bản ghim Phase 1/2 được giữ lại.
+Nhân vật và chân dung được lưu theo mã trong metadata SQLite. Schema v3 tạo ranh giới tương thích để workspace Phase 2 từ chối mở thư viện đã nâng cấp, bảo vệ dữ liệu nhân vật khi sửa thông tin truyện. Mọi dữ liệu và bản ghim Phase 1/2 được giữ lại.
 
-## Chuyển thư viện Phase 1
+## Nâng cấp thư viện lên schema v3
 
-Ứng dụng dùng schema SQLite phiên bản 2. Khi mở thư viện Phase 1, ứng dụng yêu cầu đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, dừng các ứng dụng đang dùng tệp và chạy:
+Ứng dụng dùng `PRAGMA user_version=3`. Thư viện Phase 1 hoặc schema v2 (bao gồm bản Phase 3 trước sửa lỗi này) cần đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
 
 ```powershell
 python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3" --migrate
 ```
 
-Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc với tên `library.sqlite3.phase1-<id>.bak` trước khi chuyển. Các tập cũ được đưa vào mùa **Di sản Phase 1** của từng truyện. Mã tập, mã phiên bản, byte nhập gốc, nội dung, bản cha và tham chiếu khôi phục được giữ nguyên. Đổi schema chạy trong một giao dịch. Nếu gián đoạn, SQLite phục hồi về schema trước khi chuyển khi mở lại.
+Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1, hoặc `library.sqlite3.schema2-<id>.bak` cho schema v2. Nâng v2 lên v3 chỉ đổi dấu phiên bản schema trong giao dịch, giữ nguyên mọi hàng dữ liệu, metadata, nhân vật, cách đọc, chân dung và hồ sơ sản xuất. Các tập Phase 1 được đưa vào mùa **Di sản Phase 1** của từng truyện. Mã tập, mã phiên bản, byte nhập gốc, nội dung, bản cha và tham chiếu khôi phục được giữ nguyên. Nếu gián đoạn trước khi hoàn tất giao dịch, SQLite phục hồi về schema trước khi chuyển khi mở lại; bản sao vẫn dùng để phục hồi.
 
-Để kiểm tra bản sao hoặc quay lại Phase 1, dừng ứng dụng và mở chính tệp `.bak` bằng `--database` từ checkout Phase 1. Giữ bản sao làm hồ sơ phục hồi. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
+**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v3. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
 
 Trong công việc triển khai này, mọi kiểm tra chuyển đổi đều dùng dữ liệu giả lập trong thư mục tạm. Thư viện thật của chủ sở hữu cần phê duyệt riêng trước khi chuyển.
 
@@ -121,6 +127,6 @@ Trong công việc triển khai này, mọi kiểm tra chuyển đổi đều d�
 python -m tools.ci.run_tests --suite script_workspace
 ```
 
-Trên Windows, với Edge và Node.js 22 trở lên, `node tests/script_workspace/browser_smoke.mjs` chạy thử bằng dữ liệu minh họa trong thư mục tạm. Thêm đường dẫn thư mục ảnh làm đối số để lưu hai ảnh chụp. Biến môi trường `WORKSPACE_PYTHON` có thể trỏ đến Python của môi trường dự án.
+Trên Windows, với Edge và Node.js 22 trở lên, `node tests/script_workspace/browser_smoke.mjs` chạy thử bằng dữ liệu minh họa trong thư mục tạm. Thêm đường dẫn thư mục ảnh làm đối số để lưu ảnh các luồng chính. Biến môi trường `WORKSPACE_PYTHON` có thể trỏ đến Python của môi trường dự án.
 
-Đặt `WORKSPACE_MIGRATION=1` để chạy nghiệm thu trình duyệt với thư viện Phase 1 giả lập. Bộ Python kiểm tra dữ liệu trước/sau chuyển, bản sao, lỗi schema tương lai và tiến trình bị dừng trước khi giao dịch hoàn tất.
+Đặt `WORKSPACE_MIGRATION=1` để chạy nghiệm thu trình duyệt với thư viện Phase 1 giả lập, hoặc `WORKSPACE_MIGRATION=2` cho thư viện v2 có nhân vật, cách đọc và bản ghim sản xuất. Bộ Python kiểm tra mọi hàng dữ liệu trước/sau chuyển, bản sao, lỗi schema tương lai, loader Phase 2 đã duyệt từ commit `b4a74a8`, và tiến trình bị dừng trước khi giao dịch hoàn tất.

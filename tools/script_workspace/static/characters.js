@@ -37,7 +37,7 @@ function filterCharacters() {
   const cutoff=Number(el("characterCutoff").value)||null, status=el("characterStatus").value;
   const rows=characterState.characters.filter(c=>
     (el("characterArchived").checked || !c.archived) &&
-    (!cutoff || (c.first_chapter && c.known_through && c.first_chapter<=cutoff && c.known_through<=cutoff)) &&
+    (!cutoff || (c.first_chapter && c.known_through && c.scope_verified && c.first_chapter<=cutoff && c.scope_minimum<=cutoff)) &&
     (!status || (status==="confirmed" ? c.confirmed : c.origin===status)) &&
     [c.display,...c.original_names,...c.romanized_names,...c.aliases,...c.nicknames].join(" ").toLocaleLowerCase("vi").includes(term));
   el("characterSelect").replaceChildren(option("Chọn nhân vật",""),...rows.map(c=>option(c.display+(c.archived ? " · lưu trữ" : ""),c.id)));
@@ -61,6 +61,10 @@ function editCharacter(character) {
   el("pronunciationConfirmed").checked=pronunciation.confirmed || false;
   el("characterIdentity").textContent=character ? "Mã "+character.id+" · "+(character.origin==="imported" ? "Nhập từ tệp" : "Nhập tay")+
     (character.edited_manually ? " · Đã sửa thủ công" : "")+" · "+(character.confirmed ? "Chủ sở hữu xác nhận tên" : "Tên chưa được chủ sở hữu xác nhận") : "Nhân vật mới";
+  el("characterScope").textContent=character ?
+    "Mốc thông tin tối thiểu đã lưu: "+(character.scope_minimum || "chưa rõ")+
+    (character.scope_verified ? ". Giữ mốc hoặc tăng khi bổ sung dữ liệu." :
+      ". Nguồn còn tham chiếu chưa xác minh chương; bản ghi được loại khỏi kiểm tra và xuất theo chương.") : "";
   el("characterSources").textContent=(character?.imports || []).map(s=>s.reference+" · khóa nguồn "+(s.key || "—")+" · SHA256 "+s.artifact_sha256+
     (s.imported_confirmation ? " · Tệp tự khai confirmed; cần chủ sở hữu xác nhận lại" : "")).join("\n");
   el("archiveCharacter").disabled=!character;
@@ -182,7 +186,7 @@ async function scriptCharacterCheck(action) {
     return block;
   });
   const note=document.createElement("p");
-  note.textContent=action==="pronunciation_preview" ? "Bản xem trước dùng cách đọc đã xác nhận. Tên có cách đọc mâu thuẫn được giữ nguyên. "+(result.ambiguous || []).join(", ") :
+  note.textContent=action==="pronunciation_preview" ? "Bản xem trước dùng cách đọc đã xác nhận. Tên chung của nhiều nhân vật được giữ nguyên, kể cả khi chỉ một người có cách đọc đã xác nhận. "+(result.ambiguous || []).join(", ") :
     (result.findings.length+" gợi ý trong phạm vi chương. Đọc lại ngữ cảnh trước khi sửa.");
   el("characterResults").replaceChildren(note,...blocks);
 }

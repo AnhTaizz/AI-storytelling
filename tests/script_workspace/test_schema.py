@@ -1,4 +1,6 @@
 import sqlite3
+import base64
+import json
 import subprocess
 import sys
 import tempfile
@@ -35,6 +37,92 @@ class SchemaTests(unittest.TestCase):
             return (db.execute("SELECT id,story,number,chapters FROM episodes ORDER BY id").fetchall(),
                     db.execute("SELECT * FROM versions ORDER BY id").fetchall())
 
+    def phase2(self):
+        workspace = Workspace(self.path)
+        workspace.execute("catalog",dict(story_id="book",episodes=[dict(episode=1,chapters=[1,3])]))
+        first = workspace.execute("import",dict(episode=1,parent=None,kind="external",filename="Đêm.txt",
+            bytes=base64.b64encode("\ufeffĐèn sáng.\r\n".encode()).decode()))["version"]
+        second = workspace.execute("edit",dict(episode=1,parent=first,texts=["Đêm mới."]))["version"]
+        workspace.execute("restore",dict(episode=1,parent=second,version=first))
+        workspace.execute("production",dict(episode=1,version=first,review="done",notes="Đã duyệt"))
+        workspace.execute("character_save",dict(story="book",revision=0,character=dict(
+            display="Nhân vật",first_chapter=1,known_through=1,
+            pronunciation=dict(hint="Cách đọc",confirmed=True))))
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE stories SET cover=?,cover_type='image/png'",(b"opaque-original-cover",))
+            db.execute("PRAGMA user_version=2")
+
+    def rows(self, path):
+        with closing(sqlite3.connect(path)) as db:
+            return {table:db.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
+                    for table in ("stories","seasons","episodes","versions")}
+
+    def test_phase2_upgrade_preserves_all_rows_and_older_workspace_refuses_it(self):
+        self.phase2()
+        before, original = self.rows(self.path), self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "--migrate"):
+            Workspace(self.path)
+        self.assertEqual(self.path.read_bytes(), original)
+        Workspace(self.path,migrate=True)
+        self.assertEqual(self.rows(self.path), before)
+        backup = next(self.path.parent.glob("*.schema2-*.bak"))
+        self.assertEqual(self.rows(backup), before)
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],2)
+        # Execute the reviewed Phase 2 loader, including its actual constructor.
+        package = self.path.parent / "old" / "phase2"
+        package.mkdir(parents=True)
+        schema_path = self.path.parent / "schemas/story_pipeline/script_v0.schema.json"
+        schema_path.parent.mkdir(parents=True)
+        schema_path.write_bytes(subprocess.check_output([
+            "git","show","b4a74a8:schemas/story_pipeline/script_v0.schema.json"]))
+        (package / "__init__.py").write_text("",encoding="utf8")
+        for module in ("schema","management","workspace"):
+            source = subprocess.check_output(["git","show",f"b4a74a8:tools/script_workspace/{module}.py"])
+            (package / f"{module}.py").write_bytes(source)
+        after = self.path.read_bytes()
+        code = """
+import sys,sqlite3
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from phase2.workspace import Workspace
+try:
+    Workspace(Path(sys.argv[2]))
+except sqlite3.DatabaseError:
+    sys.exit(0)
+sys.exit(1)
+"""
+        result = subprocess.run([sys.executable,"-c",code,str(package.parent),str(self.path)],capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(self.path.read_bytes(),after)
+        self.assertEqual(self.rows(self.path),before)
+        Workspace(self.path,migrate=True)
+        self.assertEqual(len(list(self.path.parent.glob("*.schema2-*.bak"))),1)
+
+    def test_phase2_upgrade_interruption_restores_version_and_data(self):
+        self.phase2()
+        before = self.rows(self.path)
+        code = """
+import os,sys
+from pathlib import Path
+from tools.script_workspace import schema
+original=schema.sqlite3.connect
+def connect(*args,**kwargs):
+    db=original(*args,**kwargs)
+    db.set_trace_callback(lambda sql: os._exit(7) if sql == 'COMMIT' else None)
+    return db
+schema.sqlite3.connect=connect
+schema.initialize(Path(sys.argv[1]),migrate=True)
+"""
+        result = subprocess.run([sys.executable,"-c",code,str(self.path)],capture_output=True)
+        self.assertEqual(result.returncode,7,result.stderr)
+        self.assertEqual(self.rows(self.path),before)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],2)
+        self.assertEqual(self.rows(next(self.path.parent.glob("*.schema2-*.bak"))),before)
+        Workspace(self.path,migrate=True)
+        self.assertEqual(self.rows(self.path),before)
+
     def test_opt_in_backup_and_full_preservation(self):
         self.legacy()
         before = self.contents(self.path)
@@ -48,7 +136,7 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         self.assertEqual(self.contents(backups[0]), before)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(db.execute("SELECT title FROM seasons").fetchall(), [("Di sản Phase 1",)] * 2)
         Workspace(self.path, migrate=True)
@@ -85,7 +173,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(self.contents(self.path), before)
 
     def test_rejects_unrelated_and_future_databases_without_changes(self):
-        for version in (0, 3):
+        for version in (0, 4):
             with self.subTest(version=version):
                 with closing(sqlite3.connect(self.path)) as db:
                     db.execute("CREATE TABLE IF NOT EXISTS notes(text)")

@@ -90,7 +90,7 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
-    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và chuyển thư viện Phase 1 sang Phase 2")
+    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v3")
     args = parser.parse_args()
     try:
         workspace = Workspace(args.database.expanduser(), migrate=args.migrate)

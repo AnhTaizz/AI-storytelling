@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 159 — test functions: 1611
+Suites: 14 — test files: 159 — test functions: 1616
 
 ## canonical_story
 
@@ -747,7 +747,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 
 ## script_workspace
 
-### test_characters (7)
+### test_characters (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
 
 - `CharacterTests.test_manual_isolation_revision_archive_and_portrait`
@@ -757,6 +757,9 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characte
 - `CharacterTests.test_advisory_checks_and_pronunciation_never_change_saved_scripts`
 - `CharacterTests.test_validation_and_duplicate_import_refusal`
 - `CharacterTests.test_shared_names_and_pronunciation_conflicts_are_advisory`
+- `CharacterTests.test_existing_cutoff_cannot_be_lowered_by_manual_edit`
+- `CharacterTests.test_artifact_reference_evidence_and_unknown_provenance_are_conservative`
+- `CharacterTests.test_pronunciation_ambiguity_includes_unconfirmed_identities_and_exports`
 
 ### test_management (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.management`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -767,9 +770,11 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.manageme
 - `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
 
-### test_schema (3)
+### test_schema (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `SchemaTests.test_phase2_upgrade_preserves_all_rows_and_older_workspace_refuses_it`
+- `SchemaTests.test_phase2_upgrade_interruption_restores_version_and_data`
 - `SchemaTests.test_opt_in_backup_and_full_preservation`
 - `SchemaTests.test_process_interruption_rolls_back_and_backup_recovers`
 - `SchemaTests.test_rejects_unrelated_and_future_databases_without_changes`

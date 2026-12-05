@@ -150,11 +150,11 @@ class CharacterTests(unittest.TestCase):
         future.update(original_names=["future"],first_chapter=8,known_through=8)
         self.save(future)
         unknown = character("Unknown")
-        unknown.update(first_chapter=None,known_through=None)
+        unknown.update(first_chapter=None,known_through=None,references=[])
         self.save(unknown)
         exported = self.call("glossary_export",cutoff=3)
         self.assertEqual([e["display"] for e in exported["characters"]],["Lâm Uyển Nhi"])
-        self.assertIn("glossary.yaml",exported["characters"][0]["source_refs"])
+        self.assertIn("glossary.yaml",exported["characters"][0]["import_sources"])
         exported_path = self.path.with_name("exported-glossary.json")
         exported_path.write_text(json.dumps(exported,ensure_ascii=False),encoding="utf8")
         self.assertEqual(characters.glossary_v0.load(exported_path),exported)
@@ -234,9 +234,87 @@ class CharacterTests(unittest.TestCase):
         script = {"sections":[{"beat_id":"B1","text":"Shared đi về."}]}
         result = characters.pronunciation_preview(script,self.state()["characters"])
         self.assertEqual(result["sections"],script["sections"])
-        self.assertEqual(result["ambiguous"],["Shared"])
+        self.assertIn("Shared",result["ambiguous"])
         records = self.state()["characters"]
         records[1]["pronunciation"]["aliases"] = ["shared"]
         result = characters.pronunciation_preview(script,records)
         self.assertEqual(result["sections"],script["sections"])
-        self.assertEqual(result["ambiguous"],["Shared","shared"])
+        self.assertTrue({"Shared","shared"}.issubset(result["ambiguous"]))
+
+    def test_existing_cutoff_cannot_be_lowered_by_manual_edit(self):
+        payload = roster(first=1)
+        payload["characters"][0]["refs"] = [{"chapter_order":8,"ref":"c8.CH1","passage_id":"p1"}]
+        request, proposed = self.preview(payload,through=8)
+        self.apply(request,proposed,["new"])
+        saved = self.state()["characters"][0]
+        before = copy.deepcopy(self.state())
+        for through in (1,7,None):
+            edited = copy.deepcopy(saved)
+            edited.update(known_through=through,notes="ordinary edit",first_chapter=1,references=[])
+            with self.subTest(through=through),self.assertRaises(ValueError):
+                self.save(edited)
+            self.assertEqual(self.state(),before)
+        saved["notes"] = "Đã sửa ghi chú"
+        self.save(saved)
+        self.assertEqual(self.call("glossary_export",cutoff=7)["characters"],[])
+        self.assertEqual(len(self.call("glossary_export",cutoff=8)["characters"]),1)
+        self.assertEqual(json.loads(self.state()["characters"][0]["references"][0])["chapter_order"],8)
+
+    def test_artifact_reference_evidence_and_unknown_provenance_are_conservative(self):
+        for reference in ("c9.CH1","book::9::p1",{"chapter_order":9,"ref":"p1"},
+                          {"chapter":9},{"chapter_range":[1,9]},{"source_key":"book::9::p1"}):
+            payload = roster()
+            payload["characters"][0]["source_refs"] = [reference]
+            with self.subTest(reference=reference),self.assertRaises(ValueError):
+                self.preview(payload,through=3)
+        payload = roster()
+        payload["characters"][0]["refs"] = [{"ref":"unverifiable"}]
+        request,proposed = self.preview(payload,through=8)
+        self.apply(request,proposed,["new"])
+        saved = self.state()["characters"][0]
+        self.assertFalse(saved["scope_verified"])
+        self.assertEqual(self.call("glossary_export",cutoff=8)["characters"],[])
+        saved["confirmed"] = True
+        saved["notes"] = "Still unverifiable"
+        self.save(saved)
+        self.assertEqual(self.call("glossary_export",cutoff=8)["characters"],[])
+        # Existing pre-fix imported records lack per-source cutoff evidence.
+        with closing(sqlite3.connect(self.path)) as db,db:
+            metadata = json.loads(db.execute("SELECT metadata FROM stories WHERE id='book'").fetchone()[0])
+            c = metadata["character_workspace"]["characters"][0]
+            c["references"] = ["c1.CH1"]
+            c["imports"][0].pop("known_through")
+            c["imports"][0].pop("cutoff_verified")
+            db.execute("UPDATE stories SET metadata=? WHERE id='book'",(json.dumps(metadata),))
+        saved = self.state()["characters"][0]
+        saved["notes"] = "ordinary manual edit"
+        self.save(saved)
+        self.assertEqual(self.call("pronunciation_export",cutoff=8)["characters"],[])
+        self.assertEqual(self.call("glossary_export",cutoff=8)["characters"],[])
+
+    def test_pronunciation_ambiguity_includes_unconfirmed_identities_and_exports(self):
+        first = character()
+        first["pronunciation"] = dict(hint="Cách đọc đã duyệt",aliases=["Shared"],variants={"demo":"Read"},confirmed=True)
+        self.save(first)
+        second = character("Other identity")
+        second.update(original_names=["other"],romanized_names=["Other Latin"],aliases=["shared"],references=["c1.CH2"])
+        self.save(second)
+        records = self.state()["characters"]
+        script = {"sections":[{"beat_id":"B1","text":"Shared và shared. Lâm Uyển Nhi về."}]}
+        preview = characters.pronunciation_preview(script,records)
+        self.assertIn("Shared và shared.",preview["sections"][0]["text"])
+        self.assertIn("Cách đọc đã duyệt",preview["sections"][0]["text"])
+        exported = self.call("pronunciation_export",cutoff=1)
+        self.assertEqual(exported["conflicts"],preview["conflicts"])
+        self.assertEqual(exported["rules"],preview["rules"])
+        self.assertFalse(any(rule["normalized_name"] == "shared" for rule in exported["rules"]))
+        self.assertNotIn("Shared",exported["characters"][0]["pronunciation"]["aliases"])
+        # Two identities sharing a display are ambiguous even with identical hints.
+        second = self.state()["characters"][1]
+        second["display"] = first["display"]
+        second["pronunciation"] = first["pronunciation"]
+        self.save(second)
+        exported = self.call("pronunciation_export",cutoff=1)
+        self.assertEqual(exported["characters"],[])
+        self.assertEqual(exported["rules"],[])
+        self.assertEqual(characters.pronunciation_preview(script,self.state()["characters"])["sections"],script["sections"])

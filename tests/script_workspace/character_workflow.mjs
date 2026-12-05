@@ -47,6 +47,13 @@ export async function characterWorkflow({js,ready,choose,screenshot,send,tmp}) {
   await ready("el('applyCharacters').disabled");
   assert.equal(await js("characterState.revision"),revision);
   assert.equal(await js("characterState.characters.length"),1);
+  await js("el('characterSelect').value='"+identity+"';el('characterSelect').dispatchEvent(new Event('change'))");
+  await ready("selectedCharacter?.id === '"+identity+"'");
+  await js("el('char_known_through').value=1;el('char_notes').value='Ordinary edit';document.querySelector('#characterForm button').click()");
+  await ready("el('message').textContent.includes('Không thể hạ')");
+  assert.equal(await js("characterState.characters[0].known_through"),2);
+  await js("el('char_known_through').value=2;document.querySelector('#characterForm button').click()");
+  await ready("!el('message').textContent.includes('Không thể hạ')");
   await js("el('newCharacter').click()");
   await ready("selectedCharacter === null");
   await js("el('char_display').value='Nhân vật tương lai';el('char_first_chapter').value=8;el('char_known_through').value=8;document.querySelector('#characterForm button').click()");
@@ -55,8 +62,6 @@ export async function characterWorkflow({js,ready,choose,screenshot,send,tmp}) {
   await ready("selectedCharacter?.id === '"+identity+"'");
   await js("el('char_display').scrollIntoView({block:'center'})");
   await screenshot("characters");
-  await js("el('pronunciationHint').scrollIntoView({block:'center'})");
-  await screenshot("character-pronunciation");
   await js("el('archiveCharacter').click()");
   await ready("characterState.characters[0].archived === true");
   await js("el('characterArchived').checked=true;document.querySelector('#characterFilters button').click()");
@@ -88,8 +93,15 @@ export async function characterWorkflow({js,ready,choose,screenshot,send,tmp}) {
   assert.equal(await js("el('characterResults').textContent.includes('Gợi ý đại từ')"),true);
   await js("el('characterResults').scrollIntoView()");
   await screenshot("character-check");
+  await js("el('newCharacter').click()");
+  await ready("selectedCharacter === null");
+  await js("el('char_display').value='Nhân vật chưa xác nhận';el('char_aliases').value='Lin Waner';el('char_first_chapter').value=1;el('char_known_through').value=2;document.querySelector('#characterForm button').click()");
+  await ready("characterState.characters.length === 3");
   await js("el('pronunciationPreview').click()");
   await ready("el('characterResults').textContent.includes('Lâm Uyển Ny')");
+  assert.equal(await js("el('characterResults').textContent.includes('Lin Waner đi về.')"),true);
+  await js("el('characterResults').scrollIntoView({block:'start'})");
+  await screenshot("character-pronunciation");
   assert.equal(await js("JSON.stringify(library.current.script)"),scriptBefore);
   assert.equal(await js("JSON.parse(library.rows.find(r=>r.id===library.episode).production).version"),pinBefore);
   await send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:tmp});
@@ -106,6 +118,9 @@ export async function characterWorkflow({js,ready,choose,screenshot,send,tmp}) {
   assert.equal(dictionary.characters.length,1);
   assert.equal(dictionary.characters[0].display,"Lâm Uyển Nhi");
   assert.equal(dictionary.characters[0].pronunciation.hint,"Lâm Uyển Ny");
+  assert.equal(dictionary.characters[0].pronunciation.aliases.includes("Lin Waner"),false);
+  assert.equal(dictionary.rules.some(rule=>rule.normalized_name==="lin waner"),false);
+  assert.equal(dictionary.conflicts.some(conflict=>conflict.normalized_name==="lin waner" && conflict.character_ids.length===2),true);
   assert.equal(typeof dictionary.version,"string");
   await js("el('exportGlossary').click()");
   let glossary;
@@ -114,7 +129,7 @@ export async function characterWorkflow({js,ready,choose,screenshot,send,tmp}) {
     catch {await new Promise(resolve=>setTimeout(resolve,100));}
   }
   assert.equal(glossary?.format,"STORY_GLOSSARY/v0");
-  assert.equal(glossary.characters.length,1);
+  assert.equal(glossary.characters.length,2);
   await js("el('char_notes').value='Ghi chú chưa lưu';el('char_notes').dispatchEvent(new Event('input',{bubbles:true}));window.confirm=()=>true;");
   await js("{const original=window.fetch;window.fetch=(url,init)=>{if(url==='/api/characters'){window.fetch=original;return Promise.resolve(Response.json({error:'Không tải nhân vật'},{status:503}));}return original(url,init);};el('stories').value='suoi';el('stories').dispatchEvent(new Event('change'));}");
   await ready("el('message').textContent === 'Không tải nhân vật'");

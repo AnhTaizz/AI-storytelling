@@ -45,8 +45,72 @@ def chapter(value, optional=True):
     return value
 
 
+def reference_evidence(values):
+    if not isinstance(values, list) or len(values) > 200:
+        raise ValueError("Danh sách tham chiếu không hợp lệ.")
+    references, chapters, unknown = [], [], False
+    for value in values:
+        if isinstance(value, str):
+            value = text(value, 2000)
+            if not value:
+                raise ValueError("Tham chiếu đang trống.")
+            if value.startswith("{"):
+                try:
+                    value = json.loads(value)
+                except ValueError as exc:
+                    raise ValueError("Tham chiếu JSON không hợp lệ.") from exc
+        found = []
+        if isinstance(value, dict):
+            encoded = json.dumps(value,ensure_ascii=False,sort_keys=True,allow_nan=False)
+            text(encoded,2000)
+            for field in ("chapter","chapter_order","first_chapter"):
+                if field in value:
+                    if value[field] is None:
+                        unknown = True
+                    else:
+                        found.append(chapter(value[field],optional=False))
+            for field in ("chapters","chapter_range"):
+                if field in value:
+                    orders = value[field]
+                    if not isinstance(orders,list) or (field == "chapter_range" and len(orders) != 2):
+                        raise ValueError("Phạm vi chương trong tham chiếu không hợp lệ.")
+                    found += [chapter(n,optional=False) for n in orders]
+                    if field == "chapter_range" and orders[0] > orders[1]:
+                        raise ValueError("Phạm vi chương trong tham chiếu bị đảo.")
+            locators = [value.get("ref",""),value.get("source_key","")]
+        elif isinstance(value,str):
+            encoded, locators = value, [value]
+        else:
+            raise ValueError("Tham chiếu cần là chuỗi hoặc đối tượng có chương.")
+        for locator in locators:
+            if not isinstance(locator,str):
+                raise ValueError("Mã tham chiếu cần là chuỗi.")
+            match = re.fullmatch(r"c([1-9]\d*)\.[^\s]+",locator) or re.fullmatch(r".+::([1-9]\d*)::.+",locator)
+            if match:
+                found.append(chapter(int(match[1]),optional=False))
+        unknown |= not found
+        chapters += found
+        if encoded not in references:
+            references.append(encoded)
+    return references, chapters, unknown
+
+
+def cutoff_evidence(character):
+    _, evidence, unknown = reference_evidence(character.get("references",[]))
+    if character.get("known_through"):
+        evidence.append(character["known_through"])
+    for source in character.get("imports",[]):
+        through = source.get("known_through")
+        unknown |= through is None or source.get("cutoff_verified") is not True
+        if through is not None:
+            evidence.append(chapter(through,optional=False))
+        evidence += source.get("chapter_evidence",[])
+    return max(evidence,default=0), unknown
+
+
 def validate(raw):
-    result = {field: names(raw.get(field, [])) for field in LISTS}
+    result = {field: names(raw.get(field, [])) for field in LISTS if field != "references"}
+    result["references"], evidence, _ = reference_evidence(raw.get("references",[]))
     result.update(display=required(raw["display"]), pronoun=text(raw.get("pronoun") or "", 40),
                   notes=text(raw.get("notes", "")), first_chapter=chapter(raw.get("first_chapter")),
                   known_through=chapter(raw.get("known_through")), confirmed=raw.get("confirmed", False))
@@ -54,6 +118,8 @@ def validate(raw):
         raise ValueError("Xác nhận tên không hợp lệ.")
     if result["first_chapter"] and (not result["known_through"] or result["known_through"] < result["first_chapter"]):
         raise ValueError("Cần khai báo chương chứa toàn bộ thông tin, từ chương xuất hiện trở đi.")
+    if evidence and (result["known_through"] is None or max(evidence) > result["known_through"]):
+        raise ValueError("Phạm vi thông tin phải bao phủ chương trong tham chiếu.")
     pronunciation = raw.get("pronunciation", {})
     if not isinstance(pronunciation, dict):
         raise ValueError("Thông tin cách đọc không hợp lệ.")
@@ -74,7 +140,8 @@ def validate(raw):
 def scoped(records, cutoff):
     return [c for c in records if not c.get("archived") and (
         cutoff is None or (c["first_chapter"] is not None and c["known_through"] is not None
-                           and c["first_chapter"] <= cutoff and c["known_through"] <= cutoff))]
+                           and c["first_chapter"] <= cutoff and cutoff_evidence(c)[0] <= cutoff
+                           and not cutoff_evidence(c)[1]))]
 
 
 def glossary(records):
@@ -84,7 +151,8 @@ def glossary(records):
         "first_chapter": c["first_chapter"], "pronoun": c["pronoun"] or None,
         "known_through": c["known_through"],
         "confirmed": c["confirmed"],
-        "source_refs": list(dict.fromkeys(c["references"] + [i["reference"] for i in c.get("imports", [])])),
+        "source_refs": c["references"],
+        "import_sources": list(dict.fromkeys(i["reference"] for i in c.get("imports", []))),
     } for c in records]}
 
 
@@ -123,17 +191,19 @@ def artifact(data):
         romanized = [] if is_glossary else [required(raw["romanized_name"])]
         display = required(raw["display"]) if is_glossary else romanized[0]
         aliases = names(raw.get("also_allowed" if is_glossary else "aliases", []))
-        refs = names(raw.get("refs", []))
-        raw_refs = raw.get("source_refs", [])
-        if raw_refs:
-            refs += names(raw_refs)
+        refs, reference_chapters, unknown_refs = reference_evidence([
+            *raw.get("refs", []), *raw.get("source_refs", [])])
+        if reference_chapters and max(reference_chapters) > through:
+            raise ValueError("Tham chiếu chứa thông tin sau phạm vi đã khai báo.")
         identity = digest([source.get("format", "roster"), sorted(key(n) for n in original) or [key(display)]])
         entry = validate(dict(original_names=original, romanized_names=romanized, display=display,
                               aliases=aliases, first_chapter=first, known_through=through,
                               pronoun=raw.get("pronoun") or "", references=refs, notes=raw.get("notes", "")))
         entry["source"] = {"reference": reference, "identity": identity, "key": text(raw.get("key", "")),
                            "artifact_sha256": hashlib.sha256(content.encode()).hexdigest(),
-                           "imported_confirmation": raw.get("confirmed") is True}
+                           "imported_confirmation": raw.get("confirmed") is True,
+                           "known_through": through, "chapter_evidence": sorted(set(reference_chapters)),
+                           "cutoff_verified": not unknown_refs}
         entries.append(entry)
     if len(entries) > 500 or len({e["source"]["identity"] for e in entries}) != len(entries):
         raise ValueError("Quá nhiều hoặc trùng danh tính trong tệp. Tách và làm rõ nhân vật trước khi nhập.")
@@ -244,22 +314,34 @@ def scan(script, records):
     return findings
 
 
-def pronunciation_preview(script, records):
-    replacements = {}
+def pronunciation_policy(records):
+    identities, forms = {}, {}
+    for c in records:
+        for name in [c["display"], *c["original_names"], *c["romanized_names"], *c["aliases"],
+                     *c["nicknames"], *c["pronunciation"]["aliases"]]:
+            identities.setdefault(key(name),set()).add(c["id"])
+            forms.setdefault(key(name),set()).add(name)
+    conflicts = [{"normalized_name":name,"names":sorted(forms[name]),"character_ids":sorted(owners)}
+                 for name,owners in sorted(identities.items()) if len(owners)>1]
+    ambiguous = sorted({name for conflict in conflicts for name in conflict["names"]})
+    rules = []
     for c in records:
         pronunciation = c["pronunciation"]
         if pronunciation["confirmed"] and pronunciation["hint"]:
-            for name in [c["display"], *pronunciation["aliases"]]:
-                replacements.setdefault(name, set()).add(pronunciation["hint"])
-    normalized = {}
-    for name, hints in replacements.items():
-        normalized.setdefault(key(name), set()).update(hints)
-    ambiguous = sorted(n for n in replacements if len(normalized[key(n)]) != 1)
-    usable = {n: next(iter(h)) for n, h in replacements.items() if len(normalized[key(n)]) == 1}
+            for name in dict.fromkeys([c["display"], *pronunciation["aliases"]]):
+                if len(identities[key(name)]) == 1:
+                    rules.append({"name":name,"normalized_name":key(name),"character_id":c["id"],
+                                  "hint":pronunciation["hint"],"variants":pronunciation["variants"]})
+    return {"rules":rules,"ambiguous":ambiguous,"conflicts":conflicts}
+
+
+def pronunciation_preview(script, records):
+    policy = pronunciation_policy(records)
+    usable = {rule["name"]:rule["hint"] for rule in policy["rules"]}
     pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(usable, key=len, reverse=True)) + r")(?!\w)") if usable else None
     return {"sections": [{"beat_id": s["beat_id"],
                           "text": pattern.sub(lambda m: usable[m[0]], s["text"]) if pattern else s["text"]}
-                         for s in script["sections"]], "ambiguous": ambiguous}
+                         for s in script["sections"]], **policy}
 
 
 def execute(db, action, data):
@@ -273,7 +355,9 @@ def execute(db, action, data):
         raise ValueError("Phiên bản dữ liệu nhân vật không tương thích.")
     cutoff = chapter(data.get("cutoff"))
     if action == "characters":
-        return {"revision": state["revision"], "characters": scoped(state["characters"], cutoff) if cutoff else state["characters"]}
+        records = scoped(state["characters"],cutoff) if cutoff else state["characters"]
+        return {"revision":state["revision"],"characters":[
+            {**c,"scope_minimum":cutoff_evidence(c)[0],"scope_verified":not cutoff_evidence(c)[1]} for c in records]}
     if action == "character_preview":
         proposals = preview(state, artifact(data))
         return {"revision": state["revision"], "token": digest([state, proposals]), "proposals": proposals}
@@ -286,11 +370,15 @@ def execute(db, action, data):
         records = scoped(state["characters"], cutoff)
         if action == "glossary_export":
             return {**glossary(records), "story_id": story, "through_chapter": cutoff}
-        result = {"format": "PRONUNCIATION_DICTIONARY/v1", "story_id": story, "through_chapter": cutoff,
-                  "library_revision": state["revision"], "characters": [
-                      {"id": c["id"], "display": c["display"], "first_chapter": c["first_chapter"],
-                       "pronunciation": c["pronunciation"]}
-                      for c in records if c["pronunciation"]["confirmed"]]}
+        policy = pronunciation_policy(records)
+        safe_names = {(rule["character_id"],rule["name"]) for rule in policy["rules"]}
+        result = {"format":"PRONUNCIATION_DICTIONARY/v1","story_id":story,"through_chapter":cutoff,
+                  "library_revision":state["revision"],"conflict_policy":"exclude_shared_identity_names",
+                  **policy,"characters":[
+                      {"id":c["id"],"display":c["display"],"first_chapter":c["first_chapter"],
+                       "pronunciation":{**c["pronunciation"],"aliases":[
+                           name for name in c["pronunciation"]["aliases"] if (c["id"],name) in safe_names]}}
+                      for c in records if (c["id"],c["display"]) in safe_names]}
         result["version"] = digest(result)
         return result
     if data.get("revision") != state["revision"]:
@@ -302,6 +390,10 @@ def execute(db, action, data):
         if raw.get("id") and existing is None:
             raise ValueError("Nhân vật không thuộc truyện.")
         character = validate(raw)
+        if existing:
+            minimum, _ = cutoff_evidence(existing)
+            if minimum and (character["known_through"] is None or character["known_through"] < minimum):
+                raise ValueError("Không thể hạ mốc thông tin đã lưu. Giữ mốc hiện tại hoặc tăng để bao phủ nguồn.")
         character.update(id=existing["id"] if existing else uuid4().hex, archived=existing.get("archived", False) if existing else False,
                          origin=existing["origin"] if existing else "manual", imports=existing.get("imports", []) if existing else [])
         character["edited_manually"] = True
