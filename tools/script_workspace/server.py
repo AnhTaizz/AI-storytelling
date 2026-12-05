@@ -13,7 +13,7 @@ from .workspace import LIMIT, ROOT, Workspace, encode
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript"),
-          "/characters.js": ("characters.js", "text/javascript")}
+          "/characters.js": ("characters.js", "text/javascript"), "/sources.js": ("sources.js", "text/javascript")}
 
 
 def server(workspace, port):
@@ -68,7 +68,8 @@ def server(workspace, port):
                 return self.send_error(404)
             try:
                 length = int(self.headers.get("Content-Length", 0))
-                if not 0 < length <= 4 * LIMIT:
+                maximum = 8 * LIMIT if self.path.startswith("/api/source_") else 4 * LIMIT
+                if not 0 < length <= maximum:
                     raise ValueError("Dữ liệu quá lớn hoặc trống.")
                 data = json.loads(self.rfile.read(length).decode())
                 result = workspace.execute(self.path[5:], data)
@@ -90,7 +91,7 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
-    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v3")
+    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v4")
     args = parser.parse_args()
     try:
         workspace = Workspace(args.database.expanduser(), migrate=args.migrate)

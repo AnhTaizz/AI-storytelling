@@ -7,11 +7,12 @@ import path from "node:path";
 import {once} from "node:events";
 import {setTimeout as pause} from "node:timers/promises";
 import {characterWorkflow} from "./character_workflow.mjs";
+import {sourceWorkflow} from "./source_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
 const migration = process.env.WORKSPACE_MIGRATION;
-const migrating = migration === "1" || migration === "2";
+const migrating = ["1","2","3"].includes(migration);
 if (migrating) {
   const seed = spawnSync(python, ["-c", [
     "import sqlite3,sys,json",
@@ -25,7 +26,7 @@ if (migrating) {
     "db.commit()", "db.close()"
   ].join("\n"),path.join(tmp,"shared library.sqlite3")], {windowsHide:true});
   assert.equal(seed.status,0,seed.stderr.toString());
-  if (migration === "2") {
+  if (migration === "2" || migration === "3") {
     const upgrade = spawnSync(python,["-c",[
       "import sqlite3,sys,json",
       "from pathlib import Path",
@@ -34,8 +35,9 @@ if (migrating) {
       "w.execute('production',dict(episode=77,version=88,review='done',notes='Retained production'))",
       "w.execute('character_save',dict(story='legacy',revision=0,character=dict(display='Retained character',first_chapter=1,known_through=1,pronunciation=dict(hint='Retained hint',confirmed=True))))",
       "db=sqlite3.connect(sys.argv[1])",
-      "db.execute('PRAGMA user_version=2')", "db.commit()", "db.close()"
-    ].join("\n"),path.join(tmp,"shared library.sqlite3")],{windowsHide:true});
+      "[db.execute('DROP TABLE '+name) for name in ('source_selections','source_links','source_revisions','source_documents','source_collections')]",
+      "db.execute('PRAGMA user_version='+sys.argv[2])", "db.commit()", "db.close()"
+    ].join("\n"),path.join(tmp,"shared library.sqlite3"),migration],{windowsHide:true});
     assert.equal(upgrade.status,0,upgrade.stderr.toString());
   }
   const refused=spawnSync(python,["-m","tools.script_workspace.server","--port","0",
@@ -98,7 +100,7 @@ try {
     assert.equal(await js("el('seasons').selectedOptions[0].text.startsWith('Di sản Phase 1')"),true);
     assert.equal(await js("document.querySelector('#sections textarea').value"),"Legacy narration");
     assert.equal(await js("fetch(el('txt').href).then(r=>r.text())"),"Legacy narration\n");
-    if (migration === "2") {
+    if (migration === "2" || migration === "3") {
       assert.deepEqual(await js("[characterState.characters[0].display,characterState.characters[0].pronunciation.hint]"),["Retained character","Retained hint"]);
       assert.equal(await js("JSON.parse(library.rows[0].production).version"),88);
       assert.equal(await js("JSON.parse(library.rows[0].production).review"),"done");
@@ -312,6 +314,7 @@ try {
   await ready("el('archive').textContent.includes('Lưu trữ')");
   console.log("Browser workflow passed");
   await characterWorkflow({js,ready,choose,screenshot,send,tmp});
+  await sourceWorkflow({js,ready,choose,screenshot,send,tmp,python});
   }
 } finally {
   socket?.close(); edge?.kill(); host.kill();

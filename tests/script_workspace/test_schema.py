@@ -50,6 +50,8 @@ class SchemaTests(unittest.TestCase):
             pronunciation=dict(hint="Cách đọc",confirmed=True))))
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE stories SET cover=?,cover_type='image/png'",(b"opaque-original-cover",))
+            for table in ("source_selections","source_links","source_revisions","source_documents","source_collections"):
+                db.execute(f"DROP TABLE {table}")
             db.execute("PRAGMA user_version=2")
 
     def rows(self, path):
@@ -136,7 +138,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(len(backups), 1)
         self.assertEqual(self.contents(backups[0]), before)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(db.execute("SELECT title FROM seasons").fetchall(), [("Di sản Phase 1",)] * 2)
         Workspace(self.path, migrate=True)
@@ -149,6 +151,64 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(self.contents(self.path),before)
         self.assertEqual(len(workspace.execute("characters",dict(story="vn:one"))["characters"]),1)
         self.assertIn('"version": 35',workspace.execute("library",{})[0]["production"])
+
+    def test_phase3_backup_interruption_recovery_and_old_loader_refusal(self):
+        self.phase2()
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("PRAGMA user_version=3")
+        before,original = self.rows(self.path),self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError,"--migrate"):
+            Workspace(self.path)
+        self.assertEqual(self.path.read_bytes(),original)
+        code = """
+import os,sys
+from pathlib import Path
+from tools.script_workspace import schema
+original=schema.sqlite3.connect
+def connect(*args,**kwargs):
+    db=original(*args,**kwargs)
+    db.set_trace_callback(lambda sql: os._exit(7) if sql.startswith('CREATE TABLE source_revisions') else None)
+    return db
+schema.sqlite3.connect=connect
+schema.initialize(Path(sys.argv[1]),migrate=True)
+"""
+        result = subprocess.run([sys.executable,"-c",code,str(self.path)],capture_output=True)
+        self.assertEqual(result.returncode,7,result.stderr)
+        self.assertEqual(self.rows(self.path),before)
+        backup = next(self.path.parent.glob("*.schema3-*.bak"))
+        self.assertEqual(self.rows(backup),before)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],3)
+            self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'source_%'").fetchall(),[])
+        workspace = Workspace(self.path,migrate=True)
+        self.assertEqual(self.rows(self.path),before)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],4)
+        package = self.path.parent/"old3"/"phase3"
+        package.mkdir(parents=True)
+        fixture_schema = self.path.parent/"schemas/story_pipeline/script_v0.schema.json"
+        fixture_schema.parent.mkdir(parents=True)
+        fixture_schema.write_bytes(subprocess.check_output(["git","show","6f8e890:schemas/story_pipeline/script_v0.schema.json"]))
+        (package/"__init__.py").write_text("",encoding="utf8")
+        for module in ("schema","management","characters","workspace"):
+            (package/f"{module}.py").write_bytes(subprocess.check_output(["git","show",f"6f8e890:tools/script_workspace/{module}.py"]))
+        original = self.path.read_bytes()
+        code = """
+import sys,sqlite3
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from phase3.workspace import Workspace
+try:
+    Workspace(Path(sys.argv[2]))
+except sqlite3.DatabaseError:
+    sys.exit(0)
+sys.exit(1)
+"""
+        result = subprocess.run([sys.executable,"-c",code,str(package.parent),str(self.path)],capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(self.path.read_bytes(),original)
+        self.assertEqual(len(workspace.execute("characters",dict(story="book"))["characters"]),1)
+        self.assertEqual(json.loads(workspace.execute("library",{})[0]["production"])["version"],1)
 
     def test_process_interruption_rolls_back_and_backup_recovers(self):
         self.legacy()
@@ -173,7 +233,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(self.contents(self.path), before)
 
     def test_rejects_unrelated_and_future_databases_without_changes(self):
-        for version in (0, 4):
+        for version in (0, 5):
             with self.subTest(version=version):
                 with closing(sqlite3.connect(self.path)) as db:
                     db.execute("CREATE TABLE IF NOT EXISTS notes(text)")

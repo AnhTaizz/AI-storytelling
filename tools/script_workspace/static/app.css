@@ -238,6 +238,14 @@ input[type="checkbox"]{
   padding:10px;
   background:#fff6e6;
 }
+.sourceReading{align-items:start;}
+.sourceReading section{min-width:0;}
+#sourceReader section,#sourceScript p,#sourceLinks p{
+  white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);margin:12px 0;
+}
+#sourceReader strong{font-size:12px;}
+.sourceChoice{padding:10px;border:1px solid var(--line);}
+#sourceSearchResults button{display:block;width:100%;text-align:left;margin:8px 0;}
 @media(max-width:760px){
   main{
     grid-template-columns:1fr;

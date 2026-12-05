@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from uuid import uuid4
 
-VERSION = 3
+VERSION = 4
 LEGACY_EPISODES = """CREATE TABLE episodes(
  id INTEGER PRIMARY KEY, story TEXT NOT NULL, number INTEGER NOT NULL,
  chapters TEXT NOT NULL, UNIQUE(story,number))"""
@@ -23,25 +23,54 @@ VERSIONS = """CREATE TABLE versions(
  parent INTEGER REFERENCES versions(id), restored INTEGER REFERENCES versions(id),
  kind TEXT NOT NULL, filename TEXT, original BLOB, script TEXT NOT NULL,
  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+SOURCE_TABLES = (
+    """CREATE TABLE source_collections(id TEXT PRIMARY KEY, story TEXT NOT NULL REFERENCES stories(id),
+    title TEXT NOT NULL, language TEXT NOT NULL, edition TEXT NOT NULL, reference TEXT NOT NULL,
+    notes TEXT NOT NULL, stream TEXT)""",
+    """CREATE TABLE source_documents(id TEXT PRIMARY KEY, collection TEXT NOT NULL REFERENCES source_collections(id),
+    chapter INTEGER NOT NULL, canonical_id TEXT NOT NULL, UNIQUE(collection,chapter), UNIQUE(collection,canonical_id))""",
+    """CREATE TABLE source_revisions(id INTEGER PRIMARY KEY, document TEXT NOT NULL REFERENCES source_documents(id),
+    fingerprint TEXT NOT NULL, original BLOB NOT NULL, prepared BLOB NOT NULL, original_sha256 TEXT NOT NULL,
+    prepared_sha256 TEXT NOT NULL, settings TEXT NOT NULL, provenance TEXT NOT NULL, passages TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(document,fingerprint))""",
+    """CREATE TABLE source_links(id INTEGER PRIMARY KEY, episode INTEGER NOT NULL REFERENCES episodes(id),
+    script_version INTEGER NOT NULL REFERENCES versions(id), section TEXT NOT NULL,
+    revision INTEGER NOT NULL REFERENCES source_revisions(id), passage TEXT NOT NULL, locator TEXT NOT NULL,
+    notes TEXT NOT NULL, UNIQUE(script_version,section,revision,passage))""",
+    """CREATE TABLE source_selections(episode INTEGER PRIMARY KEY REFERENCES episodes(id),
+    selection TEXT NOT NULL, revision INTEGER NOT NULL)""",
+)
+
+
+def create_sources(db):
+    for statement in SOURCE_TABLES:
+        db.execute(statement)
+    for operation in ("UPDATE", "DELETE"):
+        db.execute(f"""CREATE TRIGGER source_revision_{operation.lower()} BEFORE {operation} ON source_revisions
+            BEGIN SELECT RAISE(ABORT,'Source revisions are immutable'); END""")
 
 
 def inspect(db):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     expected = {"episodes", "versions"} if version == 0 else {"stories", "seasons", "episodes", "versions"}
-    if version not in (0, 2, VERSION) or tables != expected:
+    if version == VERSION:
+        expected |= {"source_collections", "source_documents", "source_revisions", "source_links", "source_selections"}
+    if version not in (0, 2, 3, VERSION) or tables != expected:
         raise sqlite3.DatabaseError("Thư viện không tương thích hoặc phiên bản mới hơn.")
     with closing(sqlite3.connect(":memory:")) as reference:
         for statement in ((LEGACY_EPISODES, VERSIONS) if version == 0
                           else (STORIES, SEASONS, EPISODES, VERSIONS)):
             reference.execute(statement)
+        if version == VERSION:
+            create_sources(reference)
         for table in expected:
             if db.execute(f"PRAGMA table_info({table})").fetchall() != reference.execute(
                     f"PRAGMA table_info({table})").fetchall():
                 raise sqlite3.DatabaseError("Cấu trúc thư viện không tương thích.")
     db.execute("SELECT id,story,number,chapters FROM episodes LIMIT 0")
     db.execute("SELECT id,episode,parent,restored,kind,filename,original,script,created FROM versions LIMIT 0")
-    if version in (2, VERSION):
+    if version in (2, 3, VERSION):
         db.execute("SELECT id,title,metadata,archived,cover,cover_type FROM stories LIMIT 0")
         db.execute("SELECT id,story,title FROM seasons LIMIT 0")
         db.execute("SELECT season,title,notes,ordering,production FROM episodes LIMIT 0")
@@ -59,6 +88,7 @@ def initialize(path, migrate=False):
             db.execute(SEASONS)
             db.execute(EPISODES)
             db.execute(VERSIONS)
+            create_sources(db)
             db.execute("CREATE INDEX episode_history ON versions(episode,id)")
             db.execute(f"PRAGMA user_version={VERSION}")
         return
@@ -67,19 +97,18 @@ def initialize(path, migrate=False):
     if version == VERSION:
         return
     if not migrate:
-        raise ValueError("Thư viện cần sao lưu và nâng lên schema v3. Dừng workspace cũ, rồi chạy --migrate sau khi đồng ý.")
+        raise ValueError("Thư viện cần sao lưu và nâng lên schema v4. Dừng workspace cũ, rồi chạy --migrate sau khi đồng ý.")
     # Lock writers across backup and migration. The reader copies the committed snapshot.
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         previous = inspect(db)
         if previous == VERSION:
             return
-        backup = path.with_name(path.name + (".phase1-" if previous == 0 else ".schema2-") + uuid4().hex + ".bak")
+        backup = path.with_name(path.name + (".phase1-" if previous == 0 else f".schema{previous}-") + uuid4().hex + ".bak")
         with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(backup)) as target:
             source.backup(target)
-        if previous == 2:
-            # A version boundary protects the JSON character records from older
-            # story editors. No existing table or payload needs rewriting.
+        if previous in (2, 3):
+            create_sources(db)
             db.execute(f"PRAGMA user_version={VERSION}")
             return
         db.execute(STORIES)
@@ -96,4 +125,5 @@ def initialize(path, migrate=False):
         db.execute("CREATE INDEX IF NOT EXISTS episode_history ON versions(episode,id)")
         if db.execute("PRAGMA foreign_key_check").fetchall():
             raise sqlite3.DatabaseError("Liên kết phiên bản không hợp lệ.")
+        create_sources(db)
         db.execute(f"PRAGMA user_version={VERSION}")
