@@ -12,7 +12,8 @@ from .workspace import LIMIT, ROOT, Workspace, encode
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript")}
+          "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript"),
+          "/characters.js": ("characters.js", "text/javascript")}
 
 
 def server(workspace, port):
@@ -24,7 +25,7 @@ def server(workspace, port):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+                             "default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
             if filename:
                 self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.end_headers()

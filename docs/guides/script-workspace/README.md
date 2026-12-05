@@ -53,6 +53,54 @@ Khi thay hoặc bỏ một bản sản xuất đã ghim, bạn cần xác nhận
 
 ![Chọn phiên bản và ghi nhận tiến độ thủ công](production.png)
 
+## Nhân vật và cách đọc
+
+Mở **Nhân vật** trong truyện đang chọn. Mỗi nhân vật có mã riêng ổn định trong truyện, độc lập với mã `P1`, `P2` của roster. Nhập tên gốc, tên Latin, tên kể chuyện ưu tiên, tên khác, biệt danh, đại từ, chương xuất hiện đầu, tham chiếu và ghi chú. Có thể thêm chân dung PNG/JPEG cục bộ theo cùng giới hạn với ảnh bìa.
+
+Tên khác và biệt danh trong biểu mẫu là những tên được phép dùng trong lời kể. Nguồn gốc **Nhập tay** hoặc **Nhập từ tệp** được hiển thị cùng trạng thái chủ sở hữu xác nhận. Sửa thông tin nhập tay không tự biến nó thành thông tin đã xác nhận. Đánh dấu **Chủ sở hữu xác nhận tên và đại từ** sau khi kiểm tra. Thao tác này yêu cầu xác nhận lại khi lưu.
+
+Tìm tên, chọn loại thông tin, hiện lưu trữ hoặc giới hạn đến chương rồi chọn **Lọc danh sách**. Lưu trữ giữ nguyên dữ liệu. Bật **Hiện lưu trữ** để mở lại nhân vật. Khi thay truyện mà tải dữ liệu thất bại, biểu mẫu đang sửa và truyện cũ được giữ nguyên.
+
+### Nhập có xem trước
+
+Chọn tệp roster JSON do `memory_v0.build_roster` tạo, phần nhân vật trong `story_memory_recap/v0`, hoặc tệp JSON/YAML `STORY_GLOSSARY/v0`. Điền tham chiếu bản nguồn ổn định và chương chứa toàn bộ thông tin trong tệp. Tệp không ghi mã truyện sẽ được nhập vào truyện đang chọn theo yêu cầu của bạn. Nếu tệp đã ghi nhận các chương muộn hơn, ứng dụng yêu cầu khai báo phạm vi bao phủ các chương đó.
+
+**Xem trước nhập** liệt kê tên, đại từ, phạm vi và cách xử lý từng mục. Tệp mới trùng tên hoặc alias với nhân vật có sẵn mặc định được bỏ qua để bạn chọn **Tạo nhân vật riêng** hoặc mã nhân vật đích. Khóa roster được giữ làm tham chiếu, không dùng làm định danh chung.
+
+Nhập lại cùng nguồn và danh tính gốc đề xuất cập nhật đúng nhân vật đã nhập. Tham chiếu khác hoặc danh tính không rõ cần lựa chọn lại. **Áp dụng các lựa chọn** kiểm tra thư viện chưa đổi từ lúc xem trước. Nhập lặp lại nội dung giống nhau giữ nguyên mã và phiên bản thư viện.
+
+Tên và đại từ chủ sở hữu đã xác nhận được giữ khi áp dụng bản cập nhật. Trạng thái `confirmed` bên trong tệp chỉ được ghi nhận là tuyên bố của nguồn nhập. Chủ sở hữu cần xác nhận lại trong workspace. Cách đọc hiện có luôn được giữ khi nhập.
+
+Tên và đại từ của nguồn đã khai `confirmed: true` cũng được bảo vệ khỏi những lần nhập ghi đè sau. Chúng vẫn mang nhãn xác nhận từ nguồn cho đến khi chủ sở hữu kiểm tra trong workspace.
+
+![Xem trước nhập và xử lý danh tính trùng](character-import.png)
+
+### Phạm vi chương và quyền sở hữu
+
+**Xuất hiện đầu ở chương** chỉ thời điểm nhân vật xuất hiện. **Toàn bộ thông tin này được biết đến chương** chỉ mốc biết được những tên, biệt danh, ghi chú và cách đọc hiện tại. Khi nhập hoặc bổ sung thông tin chương sau, mốc này phải bao phủ toàn bộ thông tin mới.
+
+Xuất glossary, xuất từ điển, kiểm tra tên và xem trước cách đọc đều cần một chương giới hạn rõ ràng. Chỉ nhân vật có cả hai mốc không vượt giới hạn được đưa vào. Nhân vật lưu trữ và thông tin chưa rõ chương được loại khỏi bản xuất. Khi một nhân vật được cập nhật bằng thông tin tương lai, toàn bộ bản ghi hiện tại sẽ ẩn khỏi phạm vi sớm hơn. Workspace chưa phục dựng từng trường thông tin theo lịch sử chương.
+
+Kiểm tra kịch bản từ một tập có phạm vi chương sẽ từ chối giới hạn vượt chương cuối của tập. Với tập chưa khai báo phạm vi, bạn cần chọn giới hạn theo nguồn đã kiểm tra. Đây là khai báo của người dùng.
+
+Thư viện nhân vật dùng cho biên tập tại workspace. Các thao tác ở đây không ghi vào canonical facts, roster hay `glossary.yaml` đang dùng bởi pipeline. Khi muốn bàn giao quy tắc tên, chọn **Xuất glossary theo chương**, kiểm tra tệp và chủ động quyết định bản nào sẽ được dùng ở pipeline. Giữ một bản glossary hoạt động sau khi bàn giao, đối chiếu thay đổi trước khi nhập lại.
+
+![Chi tiết nhân vật và trạng thái xác nhận](characters.png)
+
+### Kiểm tra và từ điển phát âm
+
+Chọn một **Phiên bản kịch bản để kiểm tra** rồi chạy **Kiểm tra tên và đại từ**. Workspace dùng các kiểm tra glossary và bộ đại từ tiếng Việt hiện có. Kết quả đi cùng từng đoạn của bản đã lưu, có nhãn cho tên lệch quy tắc đã xác nhận, tên chưa xác nhận, tên mơ hồ và cảnh báo đại từ theo ngữ cảnh. Đọc lại nguồn trước khi sửa thủ công.
+
+**Cách đọc tiếng Việt** được lưu riêng với tên kể chuyện. Nhập gợi ý, tên thay thế cần đọc theo gợi ý và các biến thể tùy chọn theo dạng `engine=cách đọc`. Chỉ cách đọc được chủ sở hữu xác nhận mới được dùng trong **Xem trước cách đọc** và **Xuất từ điển phát âm v1**. Biến thể engine được xuất để tham khảo về sau. Bản xem trước dùng gợi ý chung. Tên có nhiều cách đọc mâu thuẫn được giữ nguyên để bạn xử lý.
+
+**Xem trước cách đọc** chỉ tạo nội dung xem trên màn hình. Bản kịch bản, lịch sử và bản ghim sản xuất được giữ nguyên. Từ điển xuất có định dạng `PRONUNCIATION_DICTIONARY/v1`, mã truyện, chương giới hạn, phiên bản thư viện và mã phiên bản SHA256 của nội dung. Đây là tệp bàn giao độc lập cho tích hợp tương lai.
+
+![Cách đọc độc lập với tên kể chuyện](character-pronunciation.png)
+
+![Gợi ý tên và đại từ cạnh từng đoạn](character-check.png)
+
+Nhân vật và chân dung được lưu theo mã trong metadata SQLite hiện có. Tính năng này tiếp tục dùng schema v2 và mở được thư viện Phase 2 mà không yêu cầu chuyển schema. Mọi dữ liệu và bản ghim Phase 1/2 được giữ lại.
+
 ## Chuyển thư viện Phase 1
 
 Ứng dụng dùng schema SQLite phiên bản 2. Khi mở thư viện Phase 1, ứng dụng yêu cầu đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, dừng các ứng dụng đang dùng tệp và chạy:

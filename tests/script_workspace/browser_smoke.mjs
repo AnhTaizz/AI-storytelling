@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {once} from "node:events";
 import {setTimeout as pause} from "node:timers/promises";
+import {characterWorkflow} from "./character_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
@@ -285,6 +286,7 @@ try {
   await js("el('archive').click()");
   await ready("el('archive').textContent.includes('Lưu trữ')");
   console.log("Browser workflow passed");
+  await characterWorkflow({js,ready,choose,screenshot,send,tmp});
   }
 } finally {
   socket?.close(); edge?.kill(); host.kill();

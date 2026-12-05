@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import initialize
 from .management import chapter_range, check_scope, manage
+from . import characters
 
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
@@ -60,6 +61,9 @@ class Workspace:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN" if action in {"library", "read", "history"} else "BEGIN IMMEDIATE")
+            if action in {"characters", "character_save", "character_archive", "character_preview", "character_apply",
+                          "character_scan", "pronunciation_preview", "pronunciation_export", "glossary_export"}:
+                return characters.execute(db, action, data)
             if action in {"stories", "story", "archive", "cover", "seasons", "season", "episode", "production"}:
                 return manage(db, action, data)
             if action == "library":

@@ -53,6 +53,14 @@ class SchemaTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT title FROM seasons").fetchall(), [("Di sản Phase 1",)] * 2)
         Workspace(self.path, migrate=True)
         self.assertEqual(len(list(self.path.parent.glob("*.bak"))), 1)
+        workspace = Workspace(self.path)
+        workspace.execute("production", dict(episode=7,version=35,review="done"))
+        workspace.execute("character_save", dict(story="vn:one",revision=0,character={
+            "display":"Nhân vật cũ","first_chapter":1,"known_through":1}))
+        workspace = Workspace(self.path)
+        self.assertEqual(self.contents(self.path),before)
+        self.assertEqual(len(workspace.execute("characters",dict(story="vn:one"))["characters"]),1)
+        self.assertIn('"version": 35',workspace.execute("library",{})[0]["production"])
 
     def test_process_interruption_rolls_back_and_backup_recovers(self):
         self.legacy()

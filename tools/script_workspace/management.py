@@ -31,6 +31,21 @@ def story_id(value):
     return value
 
 
+def image_payload(encoded):
+    raw = base64.b64decode(encoded, validate=True)
+    if len(raw) > 2 * 1024 * 1024:
+        raise ValueError("Ảnh vượt quá 2 MiB.")
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.format not in ("PNG", "JPEG") or image.width * image.height > 16_000_000:
+                raise ValueError("Chọn ảnh PNG/JPEG tối đa 16 triệu điểm ảnh.")
+            mime = "image/png" if image.format == "PNG" else "image/jpeg"
+            image.verify()
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError("Không đọc được ảnh.") from exc
+    return raw, mime
+
+
 def chapter_range(value):
     value = text(value, 100)
     if not value:
@@ -56,15 +71,22 @@ def check_scope(db, episode, chapters):
 
 def manage(db, action, data):
     if action == "stories":
-        return [dict(r) for r in db.execute("""SELECT id,title,metadata,archived,
+        rows = [dict(r) for r in db.execute("""SELECT id,title,metadata,archived,
             cover IS NOT NULL AS has_cover FROM stories ORDER BY title,id""")]
+        for row in rows:
+            metadata = json.loads(row["metadata"])
+            metadata.pop("character_workspace", None)
+            row["metadata"] = json.dumps(metadata, ensure_ascii=False)
+        return rows
     if action == "story":
         identity = story_id(data["id"])
         if data.get("create") and db.execute("SELECT 1 FROM stories WHERE id=?", (identity,)).fetchone():
             raise ValueError("Mã truyện đã tồn tại. Chọn truyện để sửa thông tin.")
         title = required(data["title"])
-        metadata = {key: text(data.get(key, "")) for key in
-                    ("alternatives", "language", "source_type", "description", "reference")}
+        previous = db.execute("SELECT metadata FROM stories WHERE id=?", (identity,)).fetchone()
+        metadata = json.loads(previous[0]) if previous else {}
+        metadata.update({key: text(data.get(key, "")) for key in
+                         ("alternatives", "language", "source_type", "description", "reference")})
         db.execute("""INSERT INTO stories(id,title,metadata) VALUES(?,?,?)
             ON CONFLICT(id) DO UPDATE SET title=excluded.title,metadata=excluded.metadata""",
                    (identity, title, json.dumps(metadata, ensure_ascii=False)))
@@ -77,17 +99,7 @@ def manage(db, action, data):
             raise ValueError("Không tìm thấy truyện.")
         return {}
     if action == "cover":
-        raw = base64.b64decode(data["bytes"], validate=True)
-        if len(raw) > 2 * 1024 * 1024:
-            raise ValueError("Ảnh vượt quá 2 MiB.")
-        try:
-            with Image.open(io.BytesIO(raw)) as image:
-                if image.format not in ("PNG", "JPEG") or image.width * image.height > 16_000_000:
-                    raise ValueError("Chọn ảnh PNG/JPEG tối đa 16 triệu điểm ảnh.")
-                mime = "image/png" if image.format == "PNG" else "image/jpeg"
-                image.verify()
-        except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
-            raise ValueError("Không đọc được ảnh bìa.") from exc
+        raw, mime = image_payload(data["bytes"])
         if not db.execute("UPDATE stories SET cover=?,cover_type=? WHERE id=?",
                           (raw, mime, data["id"])).rowcount:
             raise ValueError("Không tìm thấy truyện.")
