@@ -29,7 +29,7 @@ class WorkspaceTests(unittest.TestCase):
         raw = "\ufeffTrời mưa. —\r\n\r\nĐèn sáng.".encode()
         first = self.upload(raw)
         initial = self.call("read", version=first)
-        self.assertEqual((initial["words"], initial["seconds"]), (4, 2))
+        self.assertEqual((initial["words"], initial["wpm"], initial["seconds"]), (4, 220, 1))
         second = self.call("edit", parent=first, texts=["Chiều xuống.", "Đèn sáng."])["version"]
         with self.assertRaisesRegex(ValueError, "tải lại"):
             self.call("edit", parent=first, texts=["Sai", "Sai"])
@@ -51,6 +51,15 @@ class WorkspaceTests(unittest.TestCase):
         script["sections"][0]["text"] = "Gió về."
         self.assertEqual(self.call("read", version=second)["script"], script)
         self.assertEqual(self.call("history")[1]["kind"], "generated")
+
+    def test_existing_unrelated_database_is_preserved(self):
+        other = self.path.with_name("other.db")
+        with closing(sqlite3.connect(other)) as db:
+            db.execute("CREATE TABLE notes(text)")
+        original = other.read_bytes()
+        with self.assertRaises(sqlite3.DatabaseError):
+            Workspace(other)
+        self.assertEqual(other.read_bytes(), original)
 
     def test_invalid_import_is_atomic(self):
         for raw, name in [(b"\xff","a.txt"), (b"hello","../a.txt"), (b"x","a.bin"), (b"","a.txt"),

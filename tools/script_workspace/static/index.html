@@ -14,7 +14,9 @@
 <article><p class="eyebrow" id="context">Thư viện cá nhân</p><h1 id="title">Mở một tập truyện</h1>
 <p id="empty">Thêm danh mục season.json hoặc nhập mã truyện và số tập để bắt đầu.</p>
 <p id="message" role="status"></p>
-<div id="desk" hidden><p id="meta"></p><div class="tabs"><button id="write" aria-pressed="true">Lời dẫn</button><button id="versions" aria-pressed="false">Lịch sử phiên bản</button></div>
+<div id="desk" hidden><p id="meta"></p>
+<label>Tốc độ đọc (đơn vị/phút) <input id="speed" type="number" min="1" step="1"></label>
+<div class="tabs"><button id="write" aria-pressed="true">Lời dẫn</button><button id="versions" aria-pressed="false">Lịch sử phiên bản</button></div>
 <div id="editor"><div id="sections"></div><div class="actions"><button class="primary" id="save" disabled>Lưu bản chỉnh sửa</button><a id="txt">Xuất TXT</a><a id="json">Xuất JSON</a></div></div>
 <div id="history" hidden><div class="pair"><label>Phiên bản đã chọn<select id="prior"></select></label>
 <label>So sánh với<select id="against"></select></label></div>

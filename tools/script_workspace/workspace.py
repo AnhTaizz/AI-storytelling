@@ -13,7 +13,7 @@ from tools.story_pipeline.checks import count_words, script_text, split_units
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = Draft202012Validator(json.loads(
     (ROOT / "schemas/story_pipeline/script_v0.schema.json").read_text(encoding="utf-8")))
-WPM = 150
+WPM = 220
 LIMIT = 2 * 1024 * 1024
 
 
@@ -50,6 +50,11 @@ def snapshot(db, episode, version):
 class Workspace:
     def __init__(self, path):
         self.path = path
+        if path.exists():
+            with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                db.execute("SELECT id,story,number,chapters FROM episodes LIMIT 0")
+                db.execute("SELECT id,episode,parent,restored,kind,filename,original,script,created FROM versions LIMIT 0")
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(path)) as db:
             db.executescript("""

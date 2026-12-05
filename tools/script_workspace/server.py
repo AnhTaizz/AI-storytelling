@@ -80,8 +80,14 @@ def server(workspace, port):
 def main():
     parser = argparse.ArgumentParser(description="Bàn biên tập kịch bản")
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
+                        help="Đường dẫn tới thư viện SQLite cục bộ")
     args = parser.parse_args()
-    with server(Workspace(ROOT / ".local/script_workspace/library.sqlite3"), args.port) as http:
+    try:
+        workspace = Workspace(args.database.expanduser())
+    except (OSError, sqlite3.Error) as exc:
+        parser.error(f"Không thể mở thư viện {args.database}: {exc}")
+    with server(workspace, args.port) as http:
         print(f"Mở http://127.0.0.1:{http.server_port}/", flush=True)
         http.serve_forever()
 

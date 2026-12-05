@@ -36,27 +36,22 @@ function tab(history) {
   el("write").setAttribute("aria-pressed", String(!history));
   el("versions").setAttribute("aria-pressed", String(history));
 }
-function episodeOptions(story, id) {
-  const rows = library.rows.filter(row => row.story === story);
-  el("episodes").replaceChildren(...rows.map(r =>
-    option("Tập " + r.number + (r.chapters ? " · Chương " + r.chapters : ""), r.id)));
-  if (rows.some(r => r.id === id)) el("episodes").value = id;
-}
 async function refresh(story, number) {
-  library.rows = await api("library");
-  const stories = [...new Set(library.rows.map(r => r.story))];
-  el("stories").replaceChildren(...stories.map(s => option(s, s)));
-  if (stories.includes(story)) el("stories").value = story;
-  episodeOptions(el("stories").value, library.rows.find(r => r.story === story && r.number === number)?.id);
-  el("catalog").open = !stories.length;
-  await openEpisode();
+  const rows = await api("library");
+  await openEpisode(rows.find(r => r.story === story && r.number === number) || rows[0], rows);
+  el("catalog").open = !rows.length;
 }
-async function openEpisode() {
-  const id = Number(el("episodes").value);
-  const row = library.rows.find(r => r.id === id);
+async function openEpisode(row, rows = library.rows) {
+  const id = row?.id ?? null;
   const history = row ? await api("history", {episode:id}) : [];
   const current = history.length ? await api("read", {episode:id,version:history[0].id}) : null;
-  Object.assign(library, {episode:id, history, current, dirty:false});
+  Object.assign(library, {rows, episode:id, history, current, dirty:false});
+  const stories = [...new Set(rows.map(r => r.story))];
+  el("stories").replaceChildren(...stories.map(s => option(s, s)));
+  el("stories").value = row?.story ?? "";
+  el("episodes").replaceChildren(...rows.filter(r => r.story === row?.story).map(r =>
+    option("Tập " + r.number + (r.chapters ? " · Chương " + r.chapters : ""), r.id)));
+  el("episodes").value = id ?? "";
   el("importPanel").hidden = !row;
   el("desk").hidden = !current;
   el("empty").hidden = Boolean(current);
@@ -67,8 +62,7 @@ async function openEpisode() {
   }
   if (!current) return;
   const top = history[0];
-  el("meta").textContent = titleOf(top) + "   ·   " + current.words + " từ   ·   ≈ " +
-    Math.floor(current.seconds / 60) + " phút " + (current.seconds % 60) + " giây (" + current.wpm + " từ/phút)";
+  showEstimate();
   el("sections").replaceChildren(...current.script.sections.map((s,i) => {
     const label = document.createElement("label"), name = document.createElement("span"), box = document.createElement("textarea");
     label.className = "section";
@@ -116,17 +110,19 @@ async function compare() {
 }
 async function save(action, extra) {
   const result = await api(action, {episode:library.episode, parent:library.history[0]?.id ?? null, ...extra});
-  await openEpisode();
+  await openEpisode(library.rows.find(r => r.id === library.episode));
   el("message").textContent = "Đã lưu bản #" + result.version + ".";
 }
 bind("stories","change", async () => {
+  const next = library.rows.find(r => r.story === el("stories").value);
   const old = library.rows.find(r => r.id === library.episode);
-  if (!leaveDraft()) { el("stories").value = old.story; return; }
-  episodeOptions(el("stories").value); await openEpisode();
+  el("stories").value = old.story;
+  if (leaveDraft()) await openEpisode(next);
 });
 bind("episodes","change", async () => {
-  if (!leaveDraft()) { el("episodes").value = library.episode; return; }
-  await openEpisode();
+  const next = library.rows.find(r => r.id === Number(el("episodes").value));
+  el("episodes").value = library.episode;
+  if (leaveDraft()) await openEpisode(next);
 });
 bind("newEpisode","submit",async () => {
   if (!leaveDraft()) return;
@@ -158,4 +154,26 @@ bind("prior","change",compare);
 bind("against","change",compare);
 bind("write","click",() => tab(false));
 bind("restore","click",async () => { if (leaveDraft()) await save("restore",{version:Number(el("prior").value)}); });
+const speedKey = "script-workspace.narration-speed";
+let speed;
+try { speed = Number(localStorage.getItem(speedKey)); } catch { /* Storage may be disabled. */ }
+function showEstimate() {
+  const {words, wpm} = library.current;
+  const rate = Number.isSafeInteger(speed) && speed > 0 ? speed : wpm;
+  el("speed").value = rate;
+  const seconds = Math.round(words * 60 / rate);
+  el("meta").textContent = titleOf(library.history[0]) + " · " + words + " đơn vị lời dẫn · Ước tính " +
+    Math.floor(seconds / 60) + " phút " + (seconds % 60) + " giây";
+}
+bind("speed","change", () => {
+  const rate = el("speed").valueAsNumber;
+  if (!Number.isSafeInteger(rate) || rate <= 0) {
+    showEstimate();
+    throw Error("Tốc độ đọc cần là số nguyên dương.");
+  }
+  speed = rate;
+  showEstimate();
+  try { localStorage.setItem(speedKey, String(speed)); }
+  catch { el("message").textContent = "Tốc độ đọc chỉ được lưu cho lần mở này."; }
+});
 perform(() => refresh());
