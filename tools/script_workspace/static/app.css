@@ -186,6 +186,12 @@ textarea{
   background:#fff6e6;
 }
 
+[hidden]{
+  display:none !important;
+}
+#productionHistory p{
+  white-space:pre-wrap;
+}
 input[type="checkbox"]{
   width:auto;
   margin-right:8px;

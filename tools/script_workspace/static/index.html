@@ -30,17 +30,20 @@
 <button id="archive">Lưu trữ truyện</button></details>
 <div id="episodeDetails" hidden><p id="progress"></p><details><summary>Thông tin tập</summary>
 <form id="episodeForm"><label>Tên tập<input id="episodeTitle"></label><label>Phạm vi chương<input id="chapters" placeholder="1–3"></label>
+<p>Phạm vi là khai báo thủ công. Để trống nghĩa là chưa khai báo, chưa xác minh nguồn. Khi đã có kịch bản, giữ nguyên phạm vi hoặc tạo tập / mùa thay thế.</p>
 <label>Thứ tự<input id="ordering" type="number" min="0" max="999999" required></label><label>Ghi chú<textarea id="episodeNotes"></textarea></label><button>Lưu thông tin tập</button></form></details>
 <details><summary>Theo dõi sản xuất thủ công</summary><p>Duyệt thủ công do chủ sở hữu ghi nhận. Cổng chất lượng M1/M9 có quy trình đánh giá riêng.</p>
 <form id="productionForm"><label>Phiên bản dùng sản xuất<select id="productionVersion"></select></label><div id="stages"></div>
-<label>URL đã xuất bản<input id="publicationUrl" type="url"></label><label>Ghi chú sản xuất<textarea id="productionNotes"></textarea></label><button>Lưu tiến độ</button></form></details></div>
+<label>URL đã xuất bản<input id="publicationUrl" type="url"></label><label>Ghi chú sản xuất<textarea id="productionNotes"></textarea></label><button>Lưu tiến độ</button></form>
+<p id="productionPin"></p><div id="productionExport" class="actions" hidden><a id="productiontxt">Xuất TXT bản sản xuất</a><a id="productionjson">Xuất JSON bản sản xuất</a></div>
+<details><summary>Hồ sơ sản xuất trước</summary><div id="productionHistory"></div></details></details></div>
 <p class="eyebrow" id="context">Thư viện cá nhân</p><h1 id="title">Mở một tập truyện</h1>
 <p id="empty">Thêm danh mục season.json hoặc nhập mã truyện và số tập để bắt đầu.</p>
 <p id="message" role="status"></p>
 <div id="desk" hidden><p id="meta"></p>
 <label>Tốc độ đọc (đơn vị/phút) <input id="speed" type="number" min="1" step="1"></label>
 <div class="tabs"><button id="write" aria-pressed="true">Lời dẫn</button><button id="versions" aria-pressed="false">Lịch sử phiên bản</button></div>
-<div id="editor"><div id="sections"></div><div class="actions"><button class="primary" id="save" disabled>Lưu bản chỉnh sửa</button><a id="txt">Xuất TXT</a><a id="json">Xuất JSON</a></div></div>
+<div id="editor"><div id="sections"></div><div class="actions"><button class="primary" id="save" disabled>Lưu bản chỉnh sửa</button><a id="txt">Xuất TXT nháp mới nhất</a><a id="json">Xuất JSON nháp mới nhất</a></div></div>
 <div id="history" hidden><div class="pair"><label>Phiên bản đã chọn<select id="prior"></select></label>
 <label>So sánh với<select id="against"></select></label></div>
 <p id="lineage"></p><div id="diff"></div><button id="restore">Khôi phục thành bản mới</button></div></div>

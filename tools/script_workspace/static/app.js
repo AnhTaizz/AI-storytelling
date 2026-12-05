@@ -1,6 +1,7 @@
 "use strict";
 const el = id => document.getElementById(id);
-const library = {rows: [], episode: null, history: [], current: null, dirty: false};
+const library = {rows: [], episode: null, history: [], current: null, dirty: false,
+  filters:{search:"",archived:false,filter:""}};
 const sources = {external: "Nhập ngoài", generated: "Pipeline tạo", manual: "Chỉnh sửa tay", restore: "Khôi phục"};
 const option = (label, value) => new Option(label, value);
 const titleOf = row => "Bản #" + row.id + " · " + sources[row.kind];
@@ -46,7 +47,8 @@ async function openEpisode(row, rows=library.rows, context=library) {
   const current=history.length ? await api("read",{episode:id,version:history[0].id}) : null;
   const story=context.story, season=context.season;
   Object.assign(library,{rows,episode:id,history,current,dirty:false,scriptDirty:false,formDirty:null,
-    story,season,stories:context.stories,seasons:context.seasons});
+    story,season,stories:context.stories,seasons:context.seasons,filters:context.filters});
+  restoreFilters(library.filters);
   el("stories").replaceChildren(...visibleStories(library.stories).map(s=>option(s.title,s.id)));
   el("stories").value=story ?? "";
   el("seasons").replaceChildren(...library.seasons.filter(s=>s.story===story).map(s=>option(s.title+" (#"+s.id+")",s.id)));

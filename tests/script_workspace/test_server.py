@@ -39,8 +39,12 @@ class ServerTests(unittest.TestCase):
         _, body = self.request("/api/import", dict(episode=ep,parent=None,kind="external",filename="Mưa.txt",
                                                    bytes=base64.b64encode(raw).decode()))
         first = json.loads(body)["version"]
+        self.assertEqual(self.request("/api/production", dict(episode=ep,version=first,review="done"))[0],200)
+        self.assertEqual(self.request("/api/episode", dict(episode=ep,chapters="1–3",ordering=1))[0],400)
         _, body = self.request("/api/edit", dict(episode=ep,parent=first,texts=["Sương sớm.","Mưa rơi."]))
         edited = json.loads(body)["version"]
+        _, body = self.request("/api/library", {})
+        self.assertEqual(json.loads(json.loads(body)[0]["production"])["version"],first)
         def export(ext, version):
             status, body = self.request(f"/export.{ext}?episode={ep}&version={version}")
             self.assertEqual(status, 200)

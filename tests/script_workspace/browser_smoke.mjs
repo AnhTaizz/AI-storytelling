@@ -151,8 +151,8 @@ try {
   assert.deepEqual(await js("Promise.all([1,2,3].map(async episode=>(await api('history',{episode})).length))"),[4,1,1]);
 
   // Pin a version for production through the actual form.
-  await js("el('productionVersion').value=library.history[0].id; el('scriptState').value='done'; el('reviewState').value='done'; document.querySelector('#productionForm button').click()");
-  await ready("el('progress').textContent.includes('2/5')");
+  await js("el('productionVersion').value=library.history[0].id; for(const key of Object.keys(stages)) el(key+'State').value='done'; el('publicationUrl').value='https://example.org/published'; el('productionNotes').value='Đã duyệt bản đầu'; document.querySelector('#productionForm button').click()");
+  await ready("el('progress').textContent.includes('5/5')");
   await js("el('filter').value='done'; el('filter').dispatchEvent(new Event('change'))");
   await ready("el('episodes').options.length === 1");
   await js("el('filter').value=''; el('filter').dispatchEvent(new Event('change'))");
@@ -162,17 +162,89 @@ try {
   const pinned = await js("JSON.parse(library.rows.find(r=>r.id===library.episode).production).version");
   await js("document.querySelector('#sections textarea').value='Bản nháp tiếp theo'; document.querySelector('#sections textarea').dispatchEvent(new Event('input')); el('save').click()");
   await ready("el('productionVersion').value === '"+pinned+"' && !el('save').disabled === false");
+  assert.equal(await js("fetch(el('productiontxt').href).then(r=>r.text()).then(s=>s.startsWith('Bản nháp chưa lưu'))"),true);
+  assert.equal(await js("fetch(el('productionjson').href).then(r=>r.json()).then(s=>s.sections[0].text)"),"Bản nháp chưa lưu");
+  assert.equal(await js("fetch(el('txt').href).then(r=>r.text()).then(s=>s.startsWith('Bản nháp tiếp theo'))"),true);
+  await js("el('versions').click()");
+  await ready("!el('history').hidden");
+  await js("el('prior').value="+pinned+"; el('prior').dispatchEvent(new Event('change'))");
+  await ready("!el('restore').disabled");
+  await js("el('restore').click()");
+  await ready("!el('editor').hidden && el('save').disabled");
+  assert.equal(await js("Number(el('productionVersion').value)"),pinned);
+  const replacement = await js("library.history[0].id");
+  await js("el('productionVersion').value="+replacement+"; window.confirm=()=>false; document.querySelector('#productionForm button').click()");
+  await ready("!document.querySelector('main').inert");
+  assert.equal(await js("JSON.parse(library.rows.find(r=>r.id===library.episode).production).version"),pinned);
+  assert.equal(await js("Number(el('productionVersion').value)"),pinned);
+  await js("el('productionVersion').value="+replacement+"; window.confirm=()=>true; document.querySelector('#productionForm button').click()");
+  await ready("Number(el('productionVersion').value) === "+replacement+" && el('reviewState').value === 'todo'");
+  assert.deepEqual(await js("['review','audio','video','publication'].map(k=>el(k+'State').value)"),["todo","todo","todo","todo"]);
+  assert.deepEqual(await js("[el('publicationUrl').value,el('productionNotes').value]"),["",""]);
+  assert.equal(await js("el('productionHistory').textContent.includes('Đã duyệt bản đầu')"),true);
+  await js("el('chapters').value='9-11'; document.querySelector('#episodeForm button').click()");
+  await ready("el('message').textContent.includes('tập mới')");
+  assert.equal(await js("library.rows.find(r=>r.id===library.episode).chapters"),"1–2");
+  await js("el('chapters').value='1 - 2'; document.querySelector('#episodeForm button').click()");
+  await ready("el('chapters').value === '1–2'");
+  await js("el('productionHistory').parentElement.open=true; el('productionPin').scrollIntoView({block:'center'})");
+  await screenshot("production");
+  await js("window.scrollTo(0,0)");
+  // Cancelled and failed filters preserve both narration and metadata drafts.
+  const guardedEpisode = await js("library.episode");
+  await js(`{
+    const narration=document.querySelector('#sections textarea');
+    narration.value='Lời dẫn đang sửa'; narration.dispatchEvent(new Event('input'));
+    el('description').value='Mô tả đang sửa'; el('description').dispatchEvent(new Event('input'));
+  }`);
+  for (const control of ["search","archived","filter"]) {
+    const change = control === "search" ? "el('search').value='ben'" :
+      control === "archived" ? "el('archived').checked=true" : "el('filter').value='todo'";
+    const event = control === "search" ? "input" : "change";
+    await js("window.confirm=()=>false; "+change+"; el('"+control+"').dispatchEvent(new Event('"+event+"'))");
+    await ready("!document.querySelector('main').inert");
+    assert.deepEqual(await js("readFilters()"),{search:"",archived:false,filter:""});
+    for (const action of ["library","read"]) {
+      await js(`{const original=window.fetch;
+        window.confirm=()=>true;
+        window.fetch=(url,init)=>{
+          if(url==="/api/${action}") {
+            window.fetch=original;
+            return Promise.resolve(Response.json({error:"Lỗi bộ lọc"},{status:503}));
+          }
+          return original(url,init);
+        };
+        ${change}; el('${control}').dispatchEvent(new Event('${event}'));
+      }`);
+      await ready("el('message').textContent === 'Lỗi bộ lọc'");
+      assert.deepEqual(await js("readFilters()"),{search:"",archived:false,filter:""});
+      assert.deepEqual(await js("[library.episode,Number(el('episodes').value),el('stories').value,Number(el('seasons').value),document.querySelector('#sections textarea').value,el('description').value]"),
+        [guardedEpisode,guardedEpisode,"ben-song",1,"Lời dẫn đang sửa","Mô tả đang sửa"]);
+    }
+  }
+  await js("el('save').click()");
+  await ready("el('save').disabled");
+  assert.equal(await js("fetch(el('json').href).then(r=>r.json()).then(s=>s.sections[0].text)"),"Lời dẫn đang sửa");
+  await js("el('stories').value='suoi'; el('stories').dispatchEvent(new Event('change'))");
+  await ready("library.story === 'suoi'");
+  await js("el('chapters').value='1–3'; document.querySelector('#episodeForm button').click()");
+  await ready("el('message').textContent.includes('chưa được xác minh')");
+  assert.equal(await js("library.rows.find(r=>r.id===library.episode).chapters"),"");
+  await js("el('chapters').value=''; document.querySelector('#episodeForm button').click()");
+  await ready("el('chapters').value === ''");
+  await js("el('stories').value='ben-song'; el('stories').dispatchEvent(new Event('change'))");
+  await ready("library.episode === "+guardedEpisode);
   // A second season can restart at episode one.
   await js("el('seasonTitle').value='Nhóm tập thay thế'; document.querySelector('#newSeason button').click()");
   await ready("el('seasons').options.length === 2 && el('desk').hidden");
   await js("el('number').value=1; document.querySelector('#newEpisode button').click()");
   await ready("el('episodes').options.length === 1");
   assert.equal(await js("library.history.length"),0);
+  await js("el('episodeTitle').value='Tập mở màn'; el('chapters').value='5–7'; el('ordering').value=2; document.querySelector('#episodeForm button').click()");
+  await ready("el('episodes').selectedOptions[0].text.includes('Tập mở màn')");
   await choose("#file","khac.txt","Kịch bản mùa khác.");
   await js("document.querySelector('#upload button').click()");
   await ready("!el('desk').hidden");
-  await js("el('episodeTitle').value='Tập mở màn'; el('chapters').value='5–7'; el('ordering').value=2; document.querySelector('#episodeForm button').click()");
-  await ready("el('episodes').selectedOptions[0].text.includes('Tập mở màn')");
   const selectedEpisode = await js("library.episode");
   const selectedSeason = await js("library.season");
   await js(`{window.fetchOriginal=window.fetch;

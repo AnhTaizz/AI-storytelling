@@ -13,7 +13,7 @@ Mở **http://127.0.0.1:8766/** trên máy đang chạy ứng dụng. Dùng `--p
 2. Trong **Nhập kịch bản**, chọn nguồn gốc rồi chọn tệp UTF-8, tối đa 2 MiB. Chọn **Pipeline tạo** cho `script_v1.json`, các bản Script JSON tiếp theo hoặc `script_final.txt` từ thư mục chạy. Chọn **Nhập từ bên ngoài** cho kịch bản tự mang vào. Tệp JSON cần đúng schema Script v0. Tệp TXT lấy tên tệp làm tiêu đề và tách đoạn theo dòng trắng.
 3. Đọc và sửa từng đoạn, rồi chọn **Lưu bản chỉnh sửa**. Pipeline đếm đơn vị lời dẫn theo khoảng trắng, bỏ qua cụm chỉ gồm dấu câu. Thời lượng ước tính dùng tốc độ tạm tính 220 đơn vị/phút. Chỉnh **Tốc độ đọc** theo giọng kể của bạn. Trình duyệt ghi nhớ lựa chọn cho địa chỉ workspace đang mở. Khi một cửa sổ khác đã lưu trước, sao chép phần đang sửa rồi tải lại trang để xem bản mới nhất.
 4. Trong **Lịch sử phiên bản**, chọn hai bản để đối chiếu theo mã đoạn. Ô màu vàng nhạt đánh dấu lời dẫn khác nhau. **Khôi phục thành bản mới** sao chép phiên bản ở ô bên trái và ghi nhận cả bản cha lẫn bản được khôi phục.
-5. Trong **Lời dẫn**, chọn **Xuất TXT** để lấy lời dẫn hoặc **Xuất JSON** để giữ tiêu đề, mã đoạn và thông tin đại từ. Hai định dạng đều dùng UTF-8 và xuất từ bản đã lưu hiện tại.
+5. Trong **Lời dẫn**, chọn **Xuất TXT nháp mới nhất** hoặc **Xuất JSON nháp mới nhất** để xuất bản nháp đã lưu gần nhất. JSON giữ tiêu đề, mã đoạn và thông tin đại từ. Trong phần sản xuất có hai nút xuất riêng cho chính xác phiên bản đang được ghim. Các định dạng đều dùng UTF-8.
 
 ![Màn hình sửa lời dẫn với dữ liệu minh họa](editor.png)
 
@@ -37,9 +37,17 @@ python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3"
 
 Mỗi mùa hoặc nhóm tập có mã ổn định riêng. Hai mùa cùng chứa Tập 1 có hai mã tập khác nhau và lịch sử riêng. Tạo nhóm thay thế bằng một mùa mới, chọn nhóm đích rồi nhập danh mục. Khi phạm vi chương đã khác danh mục nhập, ứng dụng báo lỗi để bạn chọn lại mùa. Đổi tên mùa không thay đổi định danh.
 
-Trong **Thông tin tập**, sửa tên, phạm vi chương, ghi chú và thứ tự hiển thị. Số thứ tự nhỏ đứng trước. Bộ lọc **Chuẩn bị kịch bản** giúp xem tập chưa làm, đang làm hoặc hoàn tất.
+Trong **Thông tin tập**, sửa tên, ghi chú và thứ tự hiển thị. Số thứ tự nhỏ đứng trước. Khai báo phạm vi chương trước khi nhập kịch bản đầu tiên. Khi tập đã có phiên bản kịch bản, chỉ cho phép phạm vi tương đương sau chuẩn hóa, chẳng hạn `1 - 3` và `1–3`, hoặc `3–3` và `3`. Để dùng phạm vi khác, tạo tập mới hoặc mùa thay thế.
+
+Phạm vi để trống nghĩa là chưa khai báo và chưa xác minh nguồn. Nếu tập đã có kịch bản, tiếp tục giữ trống hoặc tạo tập / mùa mới để khai báo phạm vi khác. Phạm vi nhập thủ công là thông tin người dùng khai báo; việc nhập phạm vi không xác minh nội dung nguồn của các kịch bản.
+
+Bộ lọc **Chuẩn bị kịch bản** giúp xem tập chưa làm, đang làm hoặc hoàn tất. Khi bạn huỷ điều hướng hoặc yêu cầu tải dữ liệu lỗi, ô tìm kiếm, lựa chọn hiện truyện lưu trữ và bộ lọc trở về giá trị đã áp dụng gần nhất. Lời dẫn và thông tin đang sửa được giữ lại cùng đúng truyện, mùa và tập đang mở.
 
 **Theo dõi sản xuất thủ công** có năm trạng thái riêng cho kịch bản, chủ sở hữu duyệt, âm thanh, video và xuất bản. Chọn chính xác một phiên bản đã lưu để dùng sản xuất rồi lưu tiến độ. Bản nháp mới hoặc thao tác khôi phục giữ nguyên lựa chọn này. Có thể ghi URL xuất bản và ghi chú. Duyệt thủ công là ghi nhận của chủ sở hữu. Cổng chất lượng M1/M9 tiếp tục dùng quy trình đánh giá chính thức riêng.
+
+Khi thay hoặc bỏ một bản sản xuất đã ghim, bạn cần xác nhận rõ. Ứng dụng đặt lại tiến độ duyệt, âm thanh, video, xuất bản, URL và ghi chú của bản thay thế. Trạng thái chuẩn bị kịch bản vẫn theo lựa chọn bạn lưu. **Hồ sơ sản xuất trước** giữ phiên bản, trạng thái, URL và ghi chú trước khi thay để tham khảo. Sau khi đổi bản, ghi nhận tiến độ mới bằng một lần lưu riêng.
+
+**Xuất TXT bản sản xuất** và **Xuất JSON bản sản xuất** luôn dùng bản ghim đã lưu, kể cả khi có bản nháp mới hơn hoặc bạn đang chọn một bản thay thế chưa lưu. Dòng **Bản sản xuất đã lưu** ghi rõ mã phiên bản dùng cho hai nút này.
 
 ![Thư viện nhiều mùa và tiến độ](library.png)
 

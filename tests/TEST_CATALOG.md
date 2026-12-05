@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 158 — test functions: 1602
+Suites: 14 — test files: 158 — test functions: 1604
 
 ## canonical_story
 
@@ -747,12 +747,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 
 ## script_workspace
 
-### test_management (3)
+### test_management (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.management`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ManagementTests.test_season_identity_import_idempotence_and_story_isolation`
 - `ManagementTests.test_metadata_cover_archive_and_episode_order`
 - `ManagementTests.test_production_selection_is_stable_across_edits_and_restore`
+- `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
+- `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
 
 ### test_schema (3)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

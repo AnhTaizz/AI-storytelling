@@ -9,7 +9,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from .schema import initialize
-from .management import manage
+from .management import chapter_range, check_scope, manage
 
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
@@ -90,13 +90,19 @@ class Workspace:
                     require(isinstance(chapters, list) and (not chapters or (
                         len(chapters) == 2 and all(type(n) is int and n > 0 for n in chapters)
                         and chapters[0] <= chapters[1])), "Phạm vi chương không hợp lệ.")
-                    label = "–".join(map(str, chapters))
+                    label = chapter_range("–".join(map(str, chapters)))
+                    existing = db.execute("SELECT id,chapters FROM episodes WHERE season=? AND number=?",
+                                          (season, number)).fetchone()
+                    if existing and label:
+                        check_scope(db, existing["id"], label)
+                        require(not existing["chapters"] or chapter_range(existing["chapters"]) == label,
+                                "Tập đã có phạm vi chương khác. Chọn tập mới / mùa thay thế.")
                     db.execute("""INSERT INTO episodes(story,season,number,chapters,ordering) VALUES(?,?,?,?,?)
                         ON CONFLICT(season,number) DO UPDATE SET chapters=excluded.chapters
                         WHERE excluded.chapters != '' AND episodes.chapters = ''""", (story, season, number, label, number))
                     existing = db.execute("SELECT chapters FROM episodes WHERE season=? AND number=?",
                                           (season, number)).fetchone()[0]
-                    require(not label or existing == label, "Tập đã có phạm vi chương khác.")
+                    require(not label or chapter_range(existing) == label, "Tập đã có phạm vi chương khác.")
                 return {"season": season}
             episode = data["episode"]
             require(db.execute("SELECT 1 FROM episodes WHERE id=?", (episode,)).fetchone(), "Chưa chọn tập.")

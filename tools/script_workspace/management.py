@@ -3,6 +3,7 @@ import base64
 import io
 import json
 import re
+from datetime import datetime, timezone
 
 from PIL import Image
 
@@ -28,6 +29,29 @@ def story_id(value):
     if not re.fullmatch(r"[\w.:-]{1,200}", value):
         raise ValueError("Mã truyện không hợp lệ.")
     return value
+
+
+def chapter_range(value):
+    value = text(value, 100)
+    if not value:
+        return ""
+    match = re.fullmatch(r"([1-9]\d*)(?:\s*[–-]\s*([1-9]\d*))?", value)
+    if not match:
+        raise ValueError("Phạm vi chương không hợp lệ.")
+    first, last = int(match[1]), int(match[2] or match[1])
+    if first > last:
+        raise ValueError("Phạm vi chương bị đảo.")
+    return str(first) if first == last else f"{first}–{last}"
+
+
+def check_scope(db, episode, chapters):
+    row = db.execute("SELECT chapters FROM episodes WHERE id=?", (episode,)).fetchone()
+    if row is None:
+        raise ValueError("Không tìm thấy tập.")
+    if chapter_range(row[0]) != chapters and db.execute(
+            "SELECT 1 FROM versions WHERE episode=? LIMIT 1", (episode,)).fetchone():
+        prefix = "Phạm vi chưa khai báo, nguồn chưa được xác minh. " if not row[0] else ""
+        raise ValueError(prefix + "Tập đã có kịch bản. Giữ nguyên phạm vi hoặc tạo tập mới / mùa thay thế.")
 
 
 def manage(db, action, data):
@@ -81,13 +105,8 @@ def manage(db, action, data):
         cursor = db.execute("INSERT INTO seasons(story,title) VALUES(?,?)", (identity, title))
         return {"season": cursor.lastrowid}
     if action == "episode":
-        chapters = text(data.get("chapters", ""), 100)
-        if chapters and not re.fullmatch(r"[1-9]\d*(?:[–-][1-9]\d*)?", chapters):
-            raise ValueError("Phạm vi chương không hợp lệ.")
-        ends = list(map(int, re.split("[–-]", chapters))) if chapters else []
-        if ends and ends[0] > ends[-1]:
-            raise ValueError("Phạm vi chương bị đảo.")
-        chapters = chapters.replace("-", "–")
+        chapters = chapter_range(data.get("chapters", ""))
+        check_scope(db, data["episode"], chapters)
         ordering = data["ordering"]
         if type(ordering) is not int or not 0 <= ordering <= 999999:
             raise ValueError("Thứ tự không hợp lệ.")
@@ -97,6 +116,13 @@ def manage(db, action, data):
             raise ValueError("Không tìm thấy tập.")
         return {}
     if action == "production":
+        row = db.execute("SELECT production FROM episodes WHERE id=?", (data["episode"],)).fetchone()
+        if row is None:
+            raise ValueError("Không tìm thấy tập.")
+        previous = json.loads(row[0])
+        expected_version = data.get("expected_version", data.get("replace_from"))
+        if expected_version != previous.get("version") or data.get("replace_from", expected_version) != expected_version:
+            raise ValueError("Cần xác nhận bản sản xuất hiện tại hoặc tải lại trước khi lưu.")
         production = {key: data.get(key, "todo") for key in STAGES}
         if any(value not in STATES for value in production.values()):
             raise ValueError("Trạng thái không hợp lệ.")
@@ -109,6 +135,18 @@ def manage(db, action, data):
         production.update(version=version, url=text(data.get("url", "")), notes=text(data.get("notes", "")))
         if production["url"] and not re.match(r"^https?://[^\s]+$", production["url"]):
             raise ValueError("URL cần bắt đầu bằng http:// hoặc https://.")
+        history = previous.get("history", [])
+        if previous.get("version") is not None and version != previous["version"]:
+            if data.get("confirm_replace") is not True or data.get("replace_from") != previous["version"]:
+                raise ValueError("Cần xác nhận thay phiên bản sản xuất. Tải lại nếu phiên bản đã đổi.")
+            history = [*history, {
+                "replaced_at": datetime.now(timezone.utc).isoformat(),
+                "record": {key: value for key, value in previous.items() if key != "history"},
+            }]
+            production.update({key: "todo" for key in STAGES if key != "script"})
+            production.update(url="", notes="")
+        if history:
+            production["history"] = history
         if not db.execute("UPDATE episodes SET production=? WHERE id=?",
                           (json.dumps(production, ensure_ascii=False), data["episode"])).rowcount:
             raise ValueError("Không tìm thấy tập.")
