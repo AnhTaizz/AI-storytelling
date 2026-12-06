@@ -5,6 +5,8 @@ import subprocess
 import sys
 import socket
 import time
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 import io
 import tempfile
 import threading
@@ -100,6 +102,20 @@ class ServerTests(unittest.TestCase):
                 finally:process.terminate();process.communicate(timeout=10)
             self.assertTrue(missing.is_file())
             self.assertEqual(existing.read_bytes(),before)
+            # Exercise the entrypoint in the measured process as well as the real CLI.
+            # Only the blocking serve loop is replaced; library validation and binding run.
+            for candidate,flags in ((Path(temp)/"direct.sqlite3",["--create"]),(existing,[])):
+                with self.subTest(entrypoint=candidate),patch.object(sys,"argv",["studio","--port","0","--database",str(candidate),*flags]), \
+                     patch.object(server.ThreadingHTTPServer,"serve_forever",return_value=None) as serve,redirect_stdout(io.StringIO()):
+                    server.main()
+                    serve.assert_called_once()
+            for candidate,flags in ((Path(temp)/"absent.sqlite3",[]),(existing,["--create"]),(Path(temp)/"absent.sqlite3",["--migrate"])):
+                with self.subTest(entrypoint=candidate,flags=flags),patch.object(sys,"argv",["studio","--database",str(candidate),*flags]), \
+                     redirect_stderr(io.StringIO()),self.assertRaises(SystemExit) as rejected:
+                    server.main()
+                self.assertEqual(rejected.exception.code,2)
+                self.assertEqual(existing.read_bytes(),before)
+                self.assertFalse((Path(temp)/"absent.sqlite3").exists())
             if sys.platform=="win32":
                 with socket.socket() as probe:
                     probe.bind(("127.0.0.1",0));port=probe.getsockname()[1]
