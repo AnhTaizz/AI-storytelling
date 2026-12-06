@@ -66,6 +66,7 @@ bind("handoffCreate","click",()=>handoffAction(async()=>{
   try {
     const created=await api("handoff_create",{...request,confirm:true});
     invalidateHandoff();
+    await refreshStudioOverview();
     renderHandoffHistory(await api("handoff_history",handoffData()));
     el("handoffStatus").textContent="Đã lưu gói "+created.id+" · bản ghim #"+created.script_version+" · SHA256 "+created.sha256;
   } catch(err) {invalidateHandoff();throw err;}

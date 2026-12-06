@@ -10,6 +10,7 @@ import {characterWorkflow} from "./character_workflow.mjs";
 import {sourceWorkflow} from "./source_workflow.mjs";
 import {handoffWorkflow} from "./handoff_workflow.mjs";
 import {studioWorkflow} from "./studio_workflow.mjs";
+import {studioConsistencyWorkflow} from "./studio_consistency_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
@@ -340,7 +341,10 @@ try {
   await characterWorkflow({js,ready,choose,screenshot,send,tmp});
   await sourceWorkflow({js,ready,choose,screenshot,send,tmp,python});
   await handoffWorkflow({js,ready,screenshot,send,tmp,python});
-  try {await studioWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});}
+  try {
+    await studioWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
+    await studioConsistencyWorkflow({js,ready,choose,waitFor:until});
+  }
   catch(error) {
     console.error('Studio state',await js("({page:studioPage,message:el('message').textContent,sourceHidden:el('sourceContent').hidden,sourcePreview:sourcePreviewRequest,invalid:[...document.querySelectorAll(':invalid')].map(n=>n.id)})"));
     if(process.argv[2]) {const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(process.argv[2],'studio-failure.png'),Buffer.from(data,'base64'));}

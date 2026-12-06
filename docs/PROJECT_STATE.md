@@ -1921,3 +1921,12 @@ quality gates passed with 1,495 tests counted, zero failures and nine declared
 environment gates. Screenshots include actual before/after, desktop, mobile and
 dark-theme captures. Committed-HEAD CI and independent review are recorded in the PR;
 manual owner MVP acceptance is still pending.
+
+PR #69 focused follow-up refreshes overview after saved handoffs and production
+source summaries after saved source selections without reconstructing an episode.
+Unavailable summary reads show an explicit stale state and can be retried through
+the existing workspace navigation. Comparison views commit both saved reads,
+lineage, exact export URLs and restore identity atomically; failures retain the
+last committed pair and all cross-workspace drafts/previews. No new schema,
+dependencies, design expansion or owner-library access. The next milestone is
+manual owner acceptance, not another feature-development phase.

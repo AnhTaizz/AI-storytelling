@@ -5,6 +5,7 @@ const library = {rows: [], episode: null, history: [], current: null, dirty: fal
 const sources = {external: "Nhập ngoài", generated: "Pipeline tạo", manual: "Chỉnh sửa tay", restore: "Khôi phục"};
 const option = (label, value) => new Option(label, value);
 const titleOf = row => "Bản #" + row.id + " · " + sources[row.kind];
+let comparison=null;
 
 async function api(action, data = {}) {
   const response = await fetch("/api/" + action, {method: "POST", headers: {"Content-Type":"application/json"},
@@ -74,7 +75,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
     el("title").textContent = current?.script.title_idea || "Tập chưa có kịch bản";
     el("empty").textContent = "Chọn tệp JSON hoặc TXT rồi nhấn Nhập vào tập.";
   }
-  if (!current) {el("sections").replaceChildren();el("save").disabled=true;renderStudio(summary,info);return;}
+  if (!current) {el("sections").replaceChildren();el("save").disabled=true;resetComparison();renderStudio(summary,info);return;}
   const top = history[0];
   showEstimate();
   el("sections").replaceChildren(...current.script.sections.map((s,i) => {
@@ -96,34 +97,58 @@ async function openEpisode(row, rows=library.rows, context=library) {
   el("prior").replaceChildren(...history.map(h => option(titleOf(h) + " · " + h.created + " UTC", h.id)));
   el("prior").value = history[1]?.id || top.id;
   el("against").replaceChildren(...history.map(h => option(titleOf(h), h.id)));
+  resetComparison();
   tab(false);
   renderStudio(summary,info);
 }
-async function compare() {
-  const version = Number(el("prior").value), head = library.history[0], target = Number(el("against").value);
-  const prior = library.history.find(h => h.id === version);
-  const old = await api("read", {episode:library.episode,version});
-  for(const format of ["txt","json"])el("selected"+format).href="/export."+format+"?episode="+library.episode+"&version="+version;
-  el("lineage").textContent = [prior.filename, prior.parent ? "Bản cha #" + prior.parent : "Bản đầu tiên",
-    prior.restored && "Khôi phục từ #" + prior.restored].filter(Boolean).join(" · ");
-  const texts = script => new Map(script.sections.map(s => [s.beat_id,s.text]));
-  const other = target === head.id ? library.current : await api("read", {episode:library.episode,version:target});
-  const left = texts(old.script), right = texts(other.script);
-  const diff = el("diff");
-  diff.replaceChildren();
-  for (const beat of new Set([...left.keys(), ...right.keys()])) {
-    const pair = document.createElement("div");
-    pair.className = "pair";
-    for (const [id, value] of [[version,left.get(beat)], [target,right.get(beat)]]) {
-      const cell = document.createElement("div"), heading = document.createElement("strong"), p = document.createElement("p");
-      heading.textContent = beat + " · Bản #" + id;
-      p.textContent = value ?? "Không có đoạn này";
-      if (left.get(beat) !== right.get(beat)) p.className = "changed";
-      cell.append(heading,p); pair.append(cell);
-    }
-    diff.append(pair);
+function restoreComparisonSelection() {
+  const saved=comparison?.episode===library.episode ? comparison : null;
+  el("prior").value=saved?.version ?? library.history[1]?.id ?? library.history[0]?.id ?? "";
+  el("against").value=saved?.target ?? library.history[0]?.id ?? "";
+}
+function resetComparison() {
+  comparison=null;restoreComparisonSelection();
+  el("diff").replaceChildren();el("lineage").textContent="Chưa tải bản đối chiếu. Xuất và khôi phục chỉ dùng bản đã hiển thị thành công.";
+  el("restore").disabled=true;
+  for(const format of ["txt","json"]) {
+    const link=el("selected"+format);link.removeAttribute("href");link.setAttribute("aria-disabled","true");link.tabIndex=-1;link.classList.add("muted");
   }
-  el("restore").disabled = version === head.id;
+}
+async function compare() {
+  const episode=library.episode,version=Number(el("prior").value),target=Number(el("against").value);
+  restoreComparisonSelection();
+  try {
+    const prior=library.history.find(h=>h.id===version);
+    if(!prior || !library.history.some(h=>h.id===target))throw Error("Chọn hai phiên bản đã lưu của tập.");
+    const old=await api("read",{episode,version});
+    const other=await api("read",{episode,version:target});
+    const texts=script=>new Map(script.sections.map(s=>[s.beat_id,s.text]));
+    const left=texts(old.script),right=texts(other.script),pairs=[];
+    for(const beat of new Set([...left.keys(),...right.keys()])) {
+      const pair=document.createElement("div");pair.className="pair";
+      for(const [id,value] of [[version,left.get(beat)],[target,right.get(beat)]]) {
+        const cell=document.createElement("div"),heading=document.createElement("strong"),p=document.createElement("p");
+        heading.textContent=beat+" · Bản #"+id;p.textContent=value ?? "Không có đoạn này";
+        if(left.get(beat)!==right.get(beat))p.className="changed";
+        cell.append(heading,p);pair.append(cell);
+      }
+      pairs.push(pair);
+    }
+    if(library.episode!==episode)return;
+    const lineage=[prior.filename,prior.parent ? "Bản cha #"+prior.parent : "Bản đầu tiên",
+      prior.restored && "Khôi phục từ #"+prior.restored].filter(Boolean).join(" · ");
+    // Commit one complete view. Actions always read this identity, never pending controls.
+    comparison={episode,version,target};restoreComparisonSelection();
+    el("diff").replaceChildren(...pairs);el("lineage").textContent=lineage;
+    for(const format of ["txt","json"]) {
+      const link=el("selected"+format);link.href="/export."+format+"?episode="+episode+"&version="+version;
+      link.setAttribute("aria-disabled","false");link.tabIndex=0;link.classList.remove("muted");
+    }
+    el("restore").disabled=version===library.history[0].id;
+  } catch(error) {
+    if(library.episode===episode)restoreComparisonSelection();
+    throw error;
+  }
 }
 async function save(action, extra) {
   if (library.formDirty && !leaveDraft()) return;
@@ -172,7 +197,10 @@ bind("versions","click",async () => { await compare(); tab(true); });
 bind("prior","change",compare);
 bind("against","change",compare);
 bind("write","click",() => tab(false));
-bind("restore","click",async () => { if (leaveDraft()) await save("restore",{version:Number(el("prior").value)}); });
+bind("restore","click",async () => {
+  if(!comparison || comparison.episode!==library.episode)throw Error("Tải bản đối chiếu trước khi khôi phục.");
+  if(leaveDraft())await save("restore",{version:comparison.version});
+});
 const speedKey = "script-workspace.narration-speed";
 let speed;
 try { speed = Number(localStorage.getItem(speedKey)); } catch { /* Storage may be disabled. */ }

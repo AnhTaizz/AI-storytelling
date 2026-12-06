@@ -53,6 +53,10 @@ Thanh chọn trên cùng luôn cho biết tác phẩm, mùa và tập. Nhãn bê
 
 Chuyển không gian trong **cùng tập** giữ lời dẫn, metadata, biểu mẫu nguồn/nhân vật, tệp đã chọn và bản xem trước. Đổi tác phẩm/mùa/tập vẫn hỏi trước khi bỏ bản nháp. Nếu hủy hoặc tải lỗi, lựa chọn đã mở và mọi bản nháp vẫn ở đúng đích ghi. Những thao tác lưu hoặc thay dữ liệu có cảnh báo riêng tiếp tục dùng xác nhận cũ; chuyển trang không tự lưu.
 
+Sau khi tạo gói bàn giao, số liệu Tổng quan được cập nhật riêng. Khi lưu bộ nguồn của tập, phần tóm tắt Sản xuất cập nhật đúng revision đã lưu. Các lần đọc này không tải lại tập, không dựng lại biểu mẫu và không bỏ bản nháp/tệp/bản xem trước ở không gian khác. Nếu không tải được, phần tóm tắt ghi rõ **chưa cập nhật / đã cũ**; mở lại Tổng quan hoặc Sản xuất để thử đọc lại. Một lần đọc tóm tắt lỗi không hoàn tác dữ liệu đã lưu.
+
+Trong **Lịch sử phiên bản**, chỉ khi cả hai bản đọc thành công thì lựa chọn đang hiển thị, phần đối chiếu, lineage, liên kết xuất và đích khôi phục mới cùng đổi. Nếu một lần đọc lỗi, hai ô chọn trở về cặp đã hiển thị thành công gần nhất, cùng đúng URL xuất và đích khôi phục của cặp đó. Khi chưa có bản đối chiếu hợp lệ, xuất bản đang đối chiếu và khôi phục bị khóa. Lời dẫn chưa lưu và tập đang chọn được giữ.
+
 Trong Kịch bản, **Đọc cùng nguyên tác** mở cùng bộ đọc nguồn đang dùng, không tạo bản sao hoặc ghim nguồn mới. Hai vùng đọc/sửa cuộn độc lập. Đến Nguyên tác để chọn bộ nguồn hoặc nhập chương; quay về vẫn giữ lời dẫn. **Chế độ tập trung** ẩn điều hướng; Esc hoặc **Thoát tập trung** đưa thanh bên trở lại. Mục lục đưa con trỏ trực tiếp vào đoạn cần sửa. Thống kê bản nháp gọi lại bộ đếm xác định hiện có; chỉ là ước tính, không sửa hay lưu lời dẫn.
 
 ![Tổng quan từ thư viện tổng hợp](studio-overview-1920.png)

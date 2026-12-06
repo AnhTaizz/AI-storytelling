@@ -2,6 +2,7 @@
 const studioPages={overview:"Tổng quan",library:"Tác phẩm",script:"Kịch bản",sources:"Nguyên tác",characters:"Nhân vật",production:"Sản xuất",settings:"Cài đặt"};
 let studioPage="overview",studioSummary=null,studioInfo=null;
 const workspaceScroll=new Map();
+let studioOverviewStale=false,studioSourceStale=false;
 function preference(key,fallback) {try{return localStorage.getItem("studio."+key) ?? fallback;}catch{return fallback;}}
 function remember(key,value) {try{localStorage.setItem("studio."+key,value);}catch{el("preferenceStatus").textContent="Trình duyệt chỉ giữ cài đặt trong phiên này.";}}
 function move(id,parent) {parent.append(el(id));}
@@ -45,6 +46,8 @@ function assembleStudio() {
     workspace.append(...original.childNodes);original.replaceWith(workspace);
   }
   move("message",el("globalMessage"));move("title",el("scriptTitle"));move("empty",el("scriptEmpty"));move("desk",el("scriptHome"));
+  const summaryStatus=node("p");summaryStatus.id="overviewSummaryStatus";summaryStatus.setAttribute("role","status");summaryStatus.hidden=true;
+  el("overviewMetrics").before(summaryStatus);
   el("readingPreference").append(el("speed").closest("label"));
   const importBox=panel("scriptImportBox","Nhập kịch bản JSON hoặc TXT");el("scriptImport").append(importBox);move("importPanel",importBox);
   const toolbar=node("div",undefined,"editor-toolbar");toolbar.id="editorToolbar";
@@ -106,6 +109,8 @@ function showWorkspace(page,focus=true) {
   if(changed)window.scrollTo(0,workspaceScroll.get(page)||0);
   if(page==="script")sizeEditors();
   if(focus)el("workspaceTitle").focus({preventScroll:true});
+  if(page==="overview" && studioOverviewStale)return refreshStudioOverview();
+  if(page==="production" && studioSourceStale)return refreshStudioSourceSummary();
 }
 function setFocusMode(active) {document.body.classList.toggle("focus-mode",active);el("focusMode").setAttribute("aria-pressed",String(active));el("focusMode").textContent=active ? "Thoát tập trung (Esc)" : "Chế độ tập trung";}
 function setSidebar(compact) {document.body.classList.toggle("compact-sidebar",compact);el("compactSidebar").checked=compact;el("collapseSidebar").setAttribute("aria-expanded",String(!compact));remember("sidebar",compact ? "compact" : "wide");}
@@ -153,12 +158,19 @@ async function goStudioEpisode(story,season,episode,page="script") {
   if(page==="library")el("storyDetails").open=true;
 }
 function renderStudio(summary,info) {
-  studioSummary=summary;studioInfo=info;
+  studioInfo=info;
   if(!library.current)showEstimate();
   const row=library.rows.find(r=>r.id===library.episode),production=JSON.parse(row?.production || "{}");
   el("studioVersions").dataset.savedLabel="Nháp "+(row?.latest ? "#"+row.latest : "—")+" · Sản xuất "+(production.version ? "#"+production.version : "chưa ghim");
   el("productionEmpty").hidden=Boolean(row);el("productionContent").hidden=!row;
   document.querySelectorAll("[data-story-empty]").forEach(n=>n.hidden=Boolean(library.story));
+  renderStudioOverview(summary);
+  el("applicationInfo").replaceChildren(...Object.entries({"Ứng dụng":info.application,"Phiên bản":info.version,"SQLite schema":info.schema,"Tệp thư viện":info.database}).flatMap(([k,v])=>[node("dt",k),node("dd",v)]));
+  renderStoryCards();renderOutline();updateStudioDraft();renderStudioSourceSummary(sourceState);
+}
+function renderStudioOverview(summary) {
+  studioSummary=summary;studioOverviewStale=false;
+  el("overviewSummaryStatus").textContent="";el("overviewSummaryStatus").hidden=true;
   el("overviewMetrics").replaceChildren(...[["Tác phẩm đang hoạt động",summary.stories],["Tập của tác phẩm đang hoạt động",summary.episodes],
     ["Đã có kịch bản",summary.scripted],["Đã duyệt bản sản xuất thủ công",summary.approved],["Tập có gói bàn giao",summary.handed_off],
     ["Chuẩn bị kịch bản hoàn tất",summary.preparation.done]].map(([label,count])=>{const c=node("div",undefined,"metric");c.append(node("span",label),node("strong",count));return c;}));
@@ -166,12 +178,27 @@ function renderStudio(summary,info) {
     const card=node("div",undefined,"recent-row");card.append(node("div",r.story_title+" / "+r.season_title+" · Tập "+r.number),
       node("span","Bản #"+r.version+" · "+r.created+" UTC", "muted"),action("Tiếp tục biên tập →",()=>goStudioEpisode(r.story,r.season,r.episode)));return card;
   }) : [node("p","Chưa có bản kịch bản. Tạo tác phẩm, mùa và tập rồi nhập lời dẫn để bắt đầu.","workspace-empty")]));
-  el("applicationInfo").replaceChildren(...Object.entries({"Ứng dụng":info.application,"Phiên bản":info.version,"SQLite schema":info.schema,"Tệp thư viện":info.database}).flatMap(([k,v])=>[node("dt",k),node("dd",v)]));
-  renderStoryCards();renderOutline();updateStudioDraft();
+}
+async function refreshStudioOverview() {
+  try {renderStudioOverview(await api("studio_summary"));}
+  catch {
+    studioOverviewStale=true;el("overviewSummaryStatus").hidden=false;
+    el("overviewSummaryStatus").textContent="Tổng quan chưa cập nhật: không tải được số liệu. Các số đang hiển thị đã cũ; mở lại Tổng quan để thử lại. Dữ liệu đã lưu và bản nháp được giữ.";
+  }
+}
+function renderStudioSourceSummary(state,unavailable=false) {
+  studioSourceStale=unavailable;
+  const row=library.rows.find(r=>r.id===library.episode),production=JSON.parse(row?.production || "{}");
   el("productionSummary").querySelectorAll(".input-summary").forEach(n=>n.remove());
-  const inputs=node("p","Phạm vi: "+(row?.chapters || "chưa khai báo")+" · Lựa chọn nguồn #"+sourceState.selection_revision+
-    " · "+(sourceState.selection ? "Đã ghim bộ nguồn; xem trước để kiểm tra lại" : "Thiếu bộ nguồn đã ghim")+
+  const inputs=node("p",unavailable ? "Nguồn chưa cập nhật: không tải được lựa chọn đã lưu. Thông tin trước có thể đã cũ; mở lại Sản xuất để thử lại. Bản nháp được giữ." :
+    "Phạm vi: "+(row?.chapters || "chưa khai báo")+" · Lựa chọn nguồn #"+state.selection_revision+
+    " · "+(state.selection ? "Đã ghim bộ nguồn; xem trước để kiểm tra lại" : "Thiếu bộ nguồn đã ghim")+
     " · "+(production.version ? "Dùng đúng bản sản xuất đã lưu" : "Thiếu bản sản xuất"),"input-summary");el("productionSummary").append(inputs);
+}
+async function refreshStudioSourceSummary() {
+  const story=library.story,episode=library.episode;
+  try {const state=await api("source_state",{story,episode});if(story===library.story && episode===library.episode)renderStudioSourceSummary(state);}
+  catch {if(story===library.story && episode===library.episode)renderStudioSourceSummary(null,true);}
 }
 function renderStoryCards() {
   el("storyCards").replaceChildren(...visibleStories(library.stories).map(story=>{
