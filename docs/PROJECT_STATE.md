@@ -1882,3 +1882,10 @@ consumer contract and synthetic fixture are documented. Pronunciation Lab's manu
 JSON candidates are a separate contract. No Voice Studio code or owner databases
 were changed, no TTS/GPU/API inference was invoked, and DEC-009 remains in force.
 Independent review is pending. [Vietnamese handoff guide](guides/script-workspace/README.md#bàn-giao-sản-xuất-ngoại-tuyến).
+
+PR #68 final validator follow-up checks normalized pronunciation ownership and
+per-identity target consistency independently of the supplied conflicts list.
+Scoped glossary packages also require valid per-character chapter cutoffs and
+known in-scope reference evidence. Rehashed adversarial ZIP regressions cover both
+checks while retaining valid v1 packages and equivalent same-identity spellings.
+No schema change, owner-library migration or Voice Studio change is involved.

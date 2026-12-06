@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+import unicodedata
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -179,6 +180,25 @@ def build_archive(manifest, content):
     return raw
 
 
+def validate_pronunciation(rules, conflicts):
+    # Derive ownership and targets from the rules, independently of claimed conflicts.
+    names, identities = {}, {}
+    conflicting = {c["normalized_name"] for c in conflicts}
+    for rule in rules:
+        name, identity, hint, variants = (rule[k] for k in ("name","character_id","hint","variants"))
+        need(all(isinstance(s,str) and s.strip() for s in (name,identity,hint))
+             and isinstance(variants,dict),"Danh tính / đích phát âm không hợp lệ.")
+        normalized = characters.key(name)
+        need(rule["normalized_name"]==normalized and normalized not in conflicting,"Quy tắc phát âm mơ hồ.")
+        need(all(isinstance(k,str) and k.strip() and isinstance(v,str) and v.strip()
+                 for k,v in variants.items()),"Biến thể phát âm không hợp lệ.")
+        # NFC-equivalent hints are the same target; spelling variants keep their bytes.
+        target = (unicodedata.normalize("NFC",hint),
+                  {k:unicodedata.normalize("NFC",v) for k,v in variants.items()})
+        need(names.setdefault(normalized,identity)==identity,"Tên phát âm thuộc nhiều danh tính.")
+        need(identities.setdefault(identity,target)==target,"Đích phát âm không nhất quán cho một danh tính.")
+
+
 def validate_package(raw):
     """Validate an untrusted interchange ZIP in memory, without extracting paths."""
     from .workspace import validate
@@ -284,15 +304,21 @@ def validate_package(raw):
                  and p["conflict_policy"]=="exclude_shared_identity_names","Danh tính từ điển không khớp.")
             need(p["entries"]==[dict(source=r["name"],target=r["hint"]) for r in p["rules"]]
                  and digest(p["rules"])==manifest["pronunciation_rules_fingerprint"],"Quy tắc phát âm không khớp.")
-            conflicting = {c["normalized_name"] for c in p["conflicts"]}
-            need(all(characters.key(r["name"]) not in conflicting and r["normalized_name"]==characters.key(r["name"])
-                     and r["hint"] for r in p["rules"]),"Quy tắc phát âm mơ hồ.")
+            validate_pronunciation(p["rules"],p["conflicts"])
         if "glossary.json" in content:
             need(config["glossary"],"Tệp glossary trái với tùy chọn đã xác nhận.")
             glossary = read_json(content["glossary.json"])
             _,end = sources.parse_range(manifest["chapter_range"].replace("–","-"))
             need(glossary["format"]=="STORY_GLOSSARY/v0" and glossary["story_id"]==manifest["story_id"]
-                 and glossary["through_chapter"]==end,"Phạm vi glossary không khớp.")
+                 and type(glossary["through_chapter"]) is int and glossary["through_chapter"]==end,"Phạm vi glossary không khớp.")
+            need(isinstance(glossary["characters"],list),"Danh sách nhân vật glossary không hợp lệ.")
+            for character in glossary["characters"]:
+                first = characters.chapter(character.get("first_chapter"),optional=False)
+                known = characters.chapter(character.get("known_through"),optional=False)
+                need(first<=known<=end,"Thông tin nhân vật glossary vượt phạm vi hoặc bị đảo.")
+                for field in ("source_refs","import_sources"):
+                    _,evidence,unknown = characters.reference_evidence(character.get(field,[]))
+                    need(not unknown and all(n<=known for n in evidence),"Chương tham chiếu glossary chưa rõ hoặc vượt mốc thông tin.")
         need(not config["glossary"] or "glossary.json" in content,"Thiếu glossary đã yêu cầu.")
         return manifest
     except (KeyError,TypeError,UnicodeError,IndexError,AttributeError,OverflowError,zipfile.BadZipFile,RuntimeError) as exc:

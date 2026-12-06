@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 161 — test functions: 1633
+Suites: 14 — test files: 161 — test functions: 1635
 
 ## canonical_story
 
@@ -761,7 +761,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characte
 - `CharacterTests.test_artifact_reference_evidence_and_unknown_provenance_are_conservative`
 - `CharacterTests.test_pronunciation_ambiguity_includes_unconfirmed_identities_and_exports`
 
-### test_handoff (7)
+### test_handoff (9)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `HandoffTests.test_exact_pinned_script_unicode_dictionary_scope_privacy_and_round_trip`
@@ -769,6 +769,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `HandoffTests.test_history_redownload_immutable_and_change_indicators_after_edits`
 - `HandoffTests.test_manual_unverified_unknown_scope_missing_pin_and_reference_exclusions`
 - `HandoffTests.test_validation_rejects_paths_hashes_versions_identity_scope_and_text_changes`
+- `HandoffTests.test_pronunciation_semantics_reject_rehashed_conflicts_and_allow_equivalent_identity_forms`
+- `HandoffTests.test_glossary_character_cutoffs_reject_rehashed_future_unknown_and_inconsistent_information`
 - `HandoffTests.test_interrupted_creation_rolls_back_and_cli_validates_without_library`
 - `HandoffTests.test_synthetic_interoperability_fixture_and_verified_consumer_field_mapping`
 

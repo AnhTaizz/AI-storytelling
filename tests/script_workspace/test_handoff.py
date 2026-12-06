@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unicodedata
 import zipfile
 from contextlib import closing
 from pathlib import Path
@@ -17,6 +18,22 @@ from tools.script_workspace.workspace import Workspace
 
 def encoded(raw):
     return base64.b64encode(raw).decode()
+
+
+def archive(content):
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,"w") as z:
+        for name,value in content.items():z.writestr(name,value)
+    return stream.getvalue()
+
+
+def rehashed(content):
+    manifest=json.loads(content["manifest.json"])
+    if "pronunciation.json" in content:
+        manifest["pronunciation_rules_fingerprint"]=handoff.digest(json.loads(content["pronunciation.json"])["rules"])
+    manifest["files"]={n:dict(sha256=handoff.sha(value),bytes=len(value)) for n,value in content.items() if n!="manifest.json"}
+    content["manifest.json"]=handoff.packed(manifest)
+    return archive(content)
 
 
 class HandoffTests(unittest.TestCase):
@@ -183,11 +200,6 @@ class HandoffTests(unittest.TestCase):
     def test_validation_rejects_paths_hashes_versions_identity_scope_and_text_changes(self):
         raw=self.download(self.create()["id"])
         original={n:zipfile.ZipFile(io.BytesIO(raw)).read(n) for n in zipfile.ZipFile(io.BytesIO(raw)).namelist()}
-        def archive(content):
-            stream=io.BytesIO()
-            with zipfile.ZipFile(stream,"w") as z:
-                for name,value in content.items():z.writestr(name,value)
-            return stream.getvalue()
         for issue in ("path","hash","version","pin","text","section_order","reference_identity","future","dictionary","span","coverage","consumer"):
             content=copy.deepcopy(original);m=json.loads(content["manifest.json"])
             if issue=="path":content["../private.txt"]=b"bad"
@@ -214,6 +226,69 @@ class HandoffTests(unittest.TestCase):
             with self.subTest(size=len(raw_bad)),self.assertRaises(ValueError):handoff.validate_package(raw_bad)
         for text in ('{"x":1,"x":2}','{"x":NaN}'):
             with self.assertRaises(ValueError):handoff.read_json(text)
+
+    def test_pronunciation_semantics_reject_rehashed_conflicts_and_allow_equivalent_identity_forms(self):
+        raw=self.download(self.create()["id"])
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            original={n:z.read(n) for n in z.namelist()}
+        for issue in ("other_identity","other_identity_same_target","other_target","alias_target","engine_target","empty_identity","empty_target","invalid_variants"):
+            content=copy.deepcopy(original);p=json.loads(content["pronunciation.json"])
+            p["conflicts"]=[]
+            rule=copy.deepcopy(p["rules"][0])
+            rule["name"]=unicodedata.normalize("NFD",rule["name"].upper())
+            if issue.startswith("other_identity"):
+                rule["character_id"]="b"*32
+                if issue=="other_identity":rule["hint"]="Other identity hint"
+            elif issue in ("other_target","alias_target"):
+                rule["hint"]="Inconsistent target"
+                if issue=="alias_target":rule["name"]="Separate alias"
+            elif issue=="engine_target":rule["variants"]={"engine":"Different engine target"}
+            elif issue=="empty_identity":rule["character_id"]=""
+            elif issue=="empty_target":rule["hint"]="  "
+            elif issue=="invalid_variants":rule["variants"]={"engine":None}
+            rule["normalized_name"]=handoff.characters.key(rule["name"])
+            p["rules"].append(rule)
+            p["entries"]=[dict(source=r["name"],target=r["hint"]) for r in p["rules"]]
+            content["pronunciation.json"]=handoff.packed(p)
+            with self.subTest(issue=issue),self.assertRaisesRegex(ValueError,"phát âm"):
+                handoff.validate_package(rehashed(content))
+        # One owner may export several NFC/NFD/case/spacing forms with one target.
+        content=copy.deepcopy(original);p=json.loads(content["pronunciation.json"])
+        rule=copy.deepcopy(p["rules"][0]);rule["name"]=unicodedata.normalize("NFD","  "+rule["name"].upper()+"  ")
+        rule["hint"]=unicodedata.normalize("NFD",rule["hint"])
+        p["rules"].append(rule);p["entries"].append(dict(source=rule["name"],target=rule["hint"]))
+        content["pronunciation.json"]=handoff.packed(p)
+        self.assertEqual(handoff.validate_package(rehashed(content))["format"],handoff.FORMAT)
+        self.assertEqual(handoff.validate_package(raw)["format"],handoff.FORMAT)
+
+    def test_glossary_character_cutoffs_reject_rehashed_future_unknown_and_inconsistent_information(self):
+        raw=self.download(self.create(glossary=True)["id"])
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            original={n:z.read(n) for n in z.namelist()}
+        for issue in ("future_first","future_known","unknown_first","unknown_known","missing_first","missing_known",
+                      "boolean_first","string_known","zero_first","inverted","future_reference","unknown_reference","unknown_import"):
+            content=copy.deepcopy(original);g=json.loads(content["glossary.json"]);c=g["characters"][0]
+            if issue=="future_first":c["first_chapter"]=4
+            elif issue=="future_known":c["known_through"]=4
+            elif issue=="unknown_first":c["first_chapter"]=None
+            elif issue=="unknown_known":c["known_through"]=None
+            elif issue=="missing_first":del c["first_chapter"]
+            elif issue=="missing_known":del c["known_through"]
+            elif issue=="boolean_first":c["first_chapter"]=True
+            elif issue=="string_known":c["known_through"]="3"
+            elif issue=="zero_first":c["first_chapter"]=0
+            elif issue=="inverted":c.update(first_chapter=3,known_through=2)
+            elif issue=="future_reference":c["source_refs"]=[dict(chapter_range=[1,4])]
+            elif issue=="unknown_reference":c["source_refs"]=[dict(chapter=None)]
+            elif issue=="unknown_import":c["import_sources"]=["unverifiable.json"]
+            content["glossary.json"]=handoff.packed(g)
+            with self.subTest(issue=issue),self.assertRaises(ValueError):
+                handoff.validate_package(rehashed(content))
+        content=copy.deepcopy(original);g=json.loads(content["glossary.json"])
+        g["characters"][0].update(first_chapter=3,known_through=3,source_refs=[dict(chapter=3)])
+        content["glossary.json"]=handoff.packed(g)
+        self.assertEqual(handoff.validate_package(rehashed(content))["format"],handoff.FORMAT)
+        self.assertEqual(handoff.validate_package(raw)["format"],handoff.FORMAT)
 
     def test_interrupted_creation_rolls_back_and_cli_validates_without_library(self):
         preview=self.preview()

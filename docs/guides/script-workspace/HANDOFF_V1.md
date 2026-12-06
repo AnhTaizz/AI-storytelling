@@ -47,6 +47,10 @@ SHA256 của toàn ZIP lưu ngoài gói trong lịch sử SQLite và trả về 
 
 Validator hiện kiểm tra cấu trúc, danh mục đường dẫn, hash, định danh liên quan, phạm vi cơ học và round-trip lời dẫn. Không có nguyên tác trong ZIP nên validator ngoại tuyến không thể xác minh lại ý nghĩa sự kiện hoặc trích đoạn với toàn bộ nguồn. Snapshot chỉ ghi nhận các kiểm tra cơ học producer đã thực hiện tại lúc tạo.
 
+Checksum đúng không thay thế kiểm tra nội dung. Validator tự nhóm tên phát âm theo chuẩn hóa NFC, chữ hoa/thường và khoảng trắng: một tên không được thuộc nhiều danh tính, và mọi quy tắc của cùng danh tính phải thống nhất hint cùng biến thể engine. Các dạng viết tương đương của cùng nhân vật vẫn được giữ; hint tương đương NFC được chấp nhận. Danh sách `conflicts` không phải căn cứ duy nhất để phát hiện xung đột.
+
+Từng nhân vật glossary phải có `first_chapter` và `known_through` là số nguyên dương, theo thứ tự và không vượt chương cuối tập. Mốc chưa rõ, tham chiếu không xác định được chương hoặc bằng chứng sau mốc thông tin đều bị từ chối, kể cả khi `through_chapter` của tài liệu và mọi hash đều hợp lệ. Định dạng v1 và các gói hợp lệ hiện có không thay đổi; không cần nâng schema thư viện.
+
 ```powershell
 python -m tools.script_workspace.handoff "D:\BanGiao\handoff-<id>.zip"
 Get-FileHash -Algorithm SHA256 "D:\BanGiao\handoff-<id>.zip"
