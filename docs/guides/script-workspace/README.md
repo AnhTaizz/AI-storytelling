@@ -105,19 +105,72 @@ Danh sách `rules` chỉ chứa quy tắc thay thế không mơ hồ; `conflicts
 
 ![Gợi ý tên và đại từ cạnh từng đoạn](character-check.png)
 
-Nhân vật và chân dung được lưu theo mã trong metadata SQLite. Schema v3 tạo ranh giới tương thích để workspace Phase 2 từ chối mở thư viện đã nâng cấp, bảo vệ dữ liệu nhân vật khi sửa thông tin truyện. Mọi dữ liệu và bản ghim Phase 1/2 được giữ lại.
+Nhân vật và chân dung được lưu theo mã trong metadata SQLite. Ranh giới tương thích schema tiếp tục bảo vệ dữ liệu khỏi workspace cũ. Mọi dữ liệu và bản ghim Phase 1–3 được giữ lại khi nâng lên v4.
 
-## Nâng cấp thư viện lên schema v3
+## Nguồn truyện
 
-Ứng dụng dùng `PRAGMA user_version=3`. Thư viện Phase 1 hoặc schema v2 (bao gồm bản Phase 3 trước sửa lỗi này) cần đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
+Mở **Nguồn truyện · đọc và chuẩn bị ngữ cảnh** trong truyện đang chọn. Tạo **Bộ nguồn / ấn bản** với tên, mã ngôn ngữ (`ja`, `ko`, `zh-Hant`, `vi`...), ấn bản, tham chiếu và ghi chú. Mỗi bộ có mã riêng. Dùng bộ khác cho ấn bản hoặc cách đánh số chương khác. Sau khi nhập, ngôn ngữ và stream nguồn được giữ cố định; tên và ghi chú vẫn sửa được.
+
+### Nhập và xem trước
+
+Chọn một hay nhiều tệp TXT UTF-8. Kiểm tra số chương từng dòng: một nhóm số trong tên tệp chỉ tạo gợi ý, không đánh lại số. Tên không rõ số cần nhập tay. Số chương 0 được giữ cho phần mở đầu. Không gộp hai tệp cùng số chương trong một lần nhập. Mỗi tệp tối đa 2 MiB, mỗi lần tối đa 100 tệp và 6 MiB byte gốc.
+
+Với manifest `LIGHT_NOVEL_INGESTION/v0` JSON/YAML hiện có, chọn manifest riêng rồi chọn các chương theo đúng đường dẫn tương đối. Nếu manifest ghi `raw/chapter_001.txt`, chọn thư mục chứa `raw`, không chọn chính thư mục `raw`. Bộ chọn thư mục chỉ tải các tệp TXT, bỏ qua manifest và hồ sơ chuẩn bị. Có thể chọn từng tệp nếu manifest dùng tên tệp ở gốc. Workspace không tự đọc đường dẫn trên ổ đĩa từ manifest: chỉ dùng các tệp bạn đã chọn. Tất cả chương trong manifest phải có; hash, mã truyện, ngôn ngữ và stream phải khớp. Manifest đầu tiên có thể xác lập stream của bộ nguồn mới. Danh tính tài liệu đã lưu không thể đổi sang số chương khác trong cùng bộ.
+
+Mã truyện trong nguồn phải theo quy tắc định danh canonical hiện có: chữ Latin, số và `._:-`, tối đa 128 ký tự. Một manifest với mã khác không tự tạo hoặc đổi truyện. Chọn đúng truyện trước khi nhập.
+
+**Giữ nguyên byte văn bản** là mặc định. **Phát hiện xuống dòng tự động** và **Mỗi dòng thành một đoạn** tái sử dụng các hàm chuẩn bị nguồn hiện có. Chuẩn bị không sửa byte gốc. **Xem trước nhập nguồn** hiển thị số chương theo thứ tự, khoảng thiếu giữa các chương đã có / đang nhập, cảnh báo bố cục, số đoạn trước/sau và hash gốc. Chương trùng bị từ chối. Chỉ **Áp dụng bản xem trước** mới ghi vào thư viện. Nếu thư viện hoặc yêu cầu đổi, cần xem trước lại.
+
+![Xem trước một bản nguồn thay đổi](source-import.png)
+
+Nhập lại byte và cách chuẩn bị giống nhau giữ nguyên mã phiên bản. Thay nội dung hoặc cách chuẩn bị tạo bản bất biến mới. Byte gốc, hash gốc, văn bản chuẩn bị, hash chuẩn bị, thiết lập và provenance nằm riêng trong SQLite; manifest gốc được giữ nguyên byte trong provenance khi có. **Tải byte nguồn gốc** lấy đúng bản đang đọc. Thay metadata của bộ nguồn không sửa provenance đã ghi trong phiên bản cũ.
+
+### Đọc và ghi tham chiếu
+
+Chọn chương, rồi chọn **Phiên bản nguồn đã chọn**. Mỗi lựa chọn ghi rõ mã bản và hash. Chọn chương lần đầu dùng bản mới nhất để đọc, không ghim bản đó cho tập. Bạn có thể quay lại bản cũ trong cùng danh sách. Bộ tìm cục bộ tìm theo chuỗi, không suy luận ý nghĩa, trong bản đã chọn cho từng chương; chương chưa mở dùng bản mới nhất và kết quả ghi rõ mã bản.
+
+Đoạn nguồn dùng đúng phân đoạn `PARAGRAPH_SEGMENT_V0` từ adapter M3, có nhãn `[chương.đoạn]`, mã segment và `TEXT_RANGE_V0` với hash / vị trí byte. Văn bản hiển thị là bản chuẩn bị của chính phiên bản đó. Chọn một bản kịch bản đã lưu để đọc ở cột bên cạnh; số đơn vị lời dẫn dùng nguyên bộ đếm pipeline hiện có.
+
+Trong **Ghi tham chiếu thủ công**, chọn mã đoạn kịch bản và đoạn nguồn đang đọc rồi lưu. Tham chiếu gắn với mã phiên bản kịch bản, phiên bản nguồn, mã document, hash và locator chính xác. Nhập nguồn mới hoặc lưu / khôi phục kịch bản không chuyển tham chiếu. Khi đọc bản khác, dòng tham chiếu báo **Khác phiên bản đang đọc; giữ tham chiếu gốc**. Tham chiếu không phân giải được báo **Chưa giải quyết**, không tự đoán đoạn thay thế. Đây là ghi chú thủ công, không xác nhận đúng sự kiện hay tự căn chỉnh ý nghĩa.
+
+Nhãn phạm vi tách riêng **Lịch sử** (chương trước tập), **Hiện tại** (chương thuộc tập), **Tương lai** (sau chương cuối tập) và **Chưa xác minh** (phạm vi chưa rõ hoặc tham chiếu không phân giải được). Có thể ghi thủ công lịch sử hoặc hiện tại. Nút lưu bị khóa và backend từ chối ghi mới tham chiếu tương lai hoặc tập chưa có phạm vi rõ ràng. Với tập đã có kịch bản nhưng chưa khai báo phạm vi, dùng tập / mùa thay thế có phạm vi đúng. Bản ghi cũ vẫn được giữ nguyên để đối chiếu và mang nhãn cảnh báo tương ứng; phân giải đúng locator không xác nhận tính đúng sự kiện.
+
+![Đọc nguồn bên cạnh kịch bản và ghi tham chiếu](source-reader.png)
+
+Điều hướng truyện, mùa và tập tiếp tục bảo vệ lời dẫn và metadata chưa lưu. Đổi bộ nguồn hoặc bản đang đọc hỏi về biểu mẫu nguồn có thể bị thay thế. Khi tải lỗi, lựa chọn cũ, văn bản và các ghi chú chưa lưu được giữ lại. Đọc nguồn hoặc xuất gói không sửa kịch bản hay bản ghim sản xuất.
+
+Sau khi đồng ý đổi bộ nguồn hoặc tạo bộ mới, workspace xóa trạng thái của bộ trước: chương / bản đang đọc, cột kịch bản và mã đoạn, kết quả tìm, ghi chú tham chiếu, tệp TXT / thư mục / manifest đã chọn, lựa chọn chuẩn bị và bản xem trước nhập. Chọn lại tệp rồi xem trước trong đúng bộ nguồn mới. Hủy hoặc tải thất bại giữ nguyên trạng thái đã mở, bản xem trước và các bản nháp. Lời dẫn đang sửa được giữ khi chỉ đổi bộ nguồn. Sửa metadata bộ nguồn cũng yêu cầu xem trước nhập lại.
+
+### Xuất ngữ cảnh cho tập
+
+Khai báo phạm vi chương của tập trước khi nhập kịch bản đầu tiên. Trong **Bộ nguồn chính xác cho tập**, chọn rõ một bản cho từng chương của tập. Không tự dùng bản mới nhất. Chương trước có ô lịch sử tùy chọn; chương tương lai bị khóa. Nhấn **Lưu bộ phiên bản nguồn của tập** để ghim. Bộ đã ghim có tên và danh sách mã riêng. Nhập thêm bản nguồn không thay bộ này. Thay lựa chọn cần lưu rõ ràng; ứng dụng từ chối cửa sổ có lựa chọn cũ hơn.
+
+**Tải gói ngữ cảnh ZIP từ lựa chọn đã lưu** luôn xuất bộ đã ghim, kể cả khi bộ đang đọc hoặc các ô chưa lưu khác bộ đã ghim. Gói gồm:
+
+- `current.txt`: đúng các chương thuộc tập, UTF-8, nhãn đoạn theo `Chapter.render` hiện có.
+- `history.txt`: chỉ có khi bạn chủ động chọn chương trước; giữ riêng khỏi nguồn tập hiện tại.
+- `glossary.json`: tùy chọn, glossary tương thích theo chương cuối tập; áp dụng bảo vệ phạm vi toàn bản ghi của Character Workspace.
+- `manifest.json`: mã truyện / tập / bộ nguồn, phạm vi, bộ revision chính xác, fingerprint, hash gốc và chuẩn bị, thiết lập, locator đoạn, số ký tự và SHA256 / độ dài của từng tệp nội dung xuất. Hash của bản thân manifest không tự nhúng trong nó.
+
+Dòng bộ đã ghim hiển thị mã **Lựa chọn #n**. Khi xuất, workspace gửi đúng mã đã hiển thị và backend yêu cầu `expected` là số nguyên khớp revision đã lưu. Nếu cửa sổ khác thay bộ đã ghim, yêu cầu cũ bị từ chối trước khi tạo ZIP; không tải bộ mới trong im lặng. Tải lại thư viện nguồn, kiểm tra bộ đã ghim rồi xuất lại. Việc sửa metadata trong lúc biểu mẫu ngữ cảnh chưa lưu không tự nâng mã kỳ vọng lên bản chưa được hiển thị. Có thể đổi bộ nguồn rồi chọn lại để tải trạng thái mới, sau khi đồng ý xử lý các biểu mẫu nguồn chưa lưu; lời dẫn vẫn giữ nguyên.
+
+Gói bị từ chối khi tập chưa khai báo phạm vi, thiếu chương, nhiều bản của cùng chương, khác truyện / bộ nguồn hoặc có chương tương lai. Số ký tự nguồn là số code point Unicode (gồm BOM và xuống dòng nếu có), không phải số từ tiếng Việt. Khi chọn kịch bản đọc bên cạnh, manifest ghi số đơn vị lời dẫn của đúng bản đã lưu đó. Hai phép đếm không dùng để suy ra tỷ lệ nén đã hiệu chỉnh.
+
+![Chọn bộ phiên bản và tải ngữ cảnh theo tập](source-context.png)
+
+Gói dùng ngoại tuyến để bạn tự mang vào ChatGPT Web hoặc tích hợp pipeline sau này. Workspace không gọi LLM, tạo plan, thay retrieval hoặc ghi vào bộ nhớ pipeline. Phạm vi hiện tại chỉ là nguồn TXT Light Novel / Web Novel cục bộ.
+
+## Nâng cấp thư viện lên schema v4
+
+Ứng dụng dùng `PRAGMA user_version=4`. Thư viện Phase 1, schema v2 hoặc v3 cần đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
 
 ```powershell
 python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3" --migrate
 ```
 
-Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1, hoặc `library.sqlite3.schema2-<id>.bak` cho schema v2. Nâng v2 lên v3 chỉ đổi dấu phiên bản schema trong giao dịch, giữ nguyên mọi hàng dữ liệu, metadata, nhân vật, cách đọc, chân dung và hồ sơ sản xuất. Các tập Phase 1 được đưa vào mùa **Di sản Phase 1** của từng truyện. Mã tập, mã phiên bản, byte nhập gốc, nội dung, bản cha và tham chiếu khôi phục được giữ nguyên. Nếu gián đoạn trước khi hoàn tất giao dịch, SQLite phục hồi về schema trước khi chuyển khi mở lại; bản sao vẫn dùng để phục hồi.
+Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1, hoặc `library.sqlite3.schema2-<id>.bak` / `library.sqlite3.schema3-<id>.bak` cho schema v2/v3. Nâng v2/v3 lên v4 thêm các bảng nguồn trong giao dịch, giữ nguyên mọi hàng dữ liệu cũ, metadata, nhân vật, cách đọc, chân dung và hồ sơ sản xuất. Các tập Phase 1 được đưa vào mùa **Di sản Phase 1** của từng truyện. Mã tập, mã phiên bản, byte nhập gốc, nội dung, bản cha và tham chiếu khôi phục được giữ nguyên. Nếu gián đoạn trước khi hoàn tất giao dịch, SQLite phục hồi về schema trước khi chuyển khi mở lại; bản sao vẫn dùng để phục hồi.
 
-**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v3. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
+**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v4. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
 
 Trong công việc triển khai này, mọi kiểm tra chuyển đổi đều dùng dữ liệu giả lập trong thư mục tạm. Thư viện thật của chủ sở hữu cần phê duyệt riêng trước khi chuyển.
 
@@ -129,4 +182,4 @@ python -m tools.ci.run_tests --suite script_workspace
 
 Trên Windows, với Edge và Node.js 22 trở lên, `node tests/script_workspace/browser_smoke.mjs` chạy thử bằng dữ liệu minh họa trong thư mục tạm. Thêm đường dẫn thư mục ảnh làm đối số để lưu ảnh các luồng chính. Biến môi trường `WORKSPACE_PYTHON` có thể trỏ đến Python của môi trường dự án.
 
-Đặt `WORKSPACE_MIGRATION=1` để chạy nghiệm thu trình duyệt với thư viện Phase 1 giả lập, hoặc `WORKSPACE_MIGRATION=2` cho thư viện v2 có nhân vật, cách đọc và bản ghim sản xuất. Bộ Python kiểm tra mọi hàng dữ liệu trước/sau chuyển, bản sao, lỗi schema tương lai, loader Phase 2 đã duyệt từ commit `b4a74a8`, và tiến trình bị dừng trước khi giao dịch hoàn tất.
+Đặt `WORKSPACE_MIGRATION=1` cho Phase 1 giả lập, `2` cho v2 hoặc `3` cho v3 có nhân vật, cách đọc và bản ghim sản xuất. Bộ Python kiểm tra mọi hàng dữ liệu trước/sau chuyển, bản sao, lỗi schema tương lai, loader cũ từ commit `b4a74a8` và `6f8e890`, và tiến trình bị dừng trước khi giao dịch hoàn tất. Browser kiểm tra cả gói ZIP thực tải xuống và hash nội dung.

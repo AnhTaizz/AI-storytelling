@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/characters.js"></script><script defer src="/manage.js"></script>
+<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/characters.js"></script><script defer src="/sources.js"></script><script defer src="/manage.js"></script>
 <header><strong>Bàn biên tập</strong><span>Thư viện kịch bản</span></header>
 <main><aside><h2>Thư viện</h2>
 <label>Tìm truyện<input id="search" type="search"></label>
@@ -19,7 +19,32 @@
 <section id="importPanel" hidden><h2>Nhập kịch bản</h2>
 <form id="upload"><label>Nguồn<select id="kind"><option value="external">Nhập từ bên ngoài</option><option value="generated">Pipeline tạo</option></select></label>
 <label>Tệp JSON hoặc TXT<input type="file" id="file" accept=".json,.txt" required></label><button>Nhập vào tập</button></form></section></aside>
-<article><details id="characterPanel" hidden><summary>Nhân vật · <span id="characterStory"></span></summary>
+<article><details id="sourcePanel" hidden><summary>Nguồn truyện · đọc và chuẩn bị ngữ cảnh</summary>
+<p>Nguồn văn bản cục bộ. Tham chiếu do người dùng ghi thủ công; chưa xác minh nội dung kịch bản.</p>
+<label>Bộ nguồn / ấn bản<select id="sourceCollection"></select></label><button id="newSourceCollection">Thêm bộ nguồn</button>
+<form id="sourceCollectionForm"><div class="pair"><label>Tên bộ nguồn<input id="sourceTitle" required maxlength="200"></label>
+<label>Ngôn ngữ<input id="sourceLanguage" required placeholder="ja, ko, vi" value="ja"></label>
+<label>Ấn bản<input id="sourceEdition" maxlength="200"></label><label>Tham chiếu nguồn<input id="sourceReference" maxlength="2000"></label></div>
+<label>Ghi chú nguồn<textarea id="sourceNotes"></textarea></label><button>Lưu bộ nguồn</button></form>
+<div id="sourceContent" hidden><details open><summary>Nhập chương · xem trước trước khi lưu</summary>
+<form id="sourceImport"><label>Chọn tệp TXT UTF-8<input id="sourceFiles" type="file" accept=".txt" multiple></label>
+<label>Hoặc chọn thư mục có các tệp theo manifest<input id="sourceFolder" type="file" webkitdirectory multiple></label>
+<label>Manifest LIGHT_NOVEL_INGESTION/v0 tùy chọn<input id="sourceManifest" type="file" accept=".json,.yaml,.yml"></label>
+<p>Với TXT riêng lẻ, xác nhận số chương ở từng dòng. Số lấy từ tên chỉ là gợi ý, không tự đánh lại số. Với thư mục, chỉ tải tệp TXT; đường dẫn tính từ bên trong thư mục đã chọn. Chọn manifest riêng ở ô trên.</p>
+<div id="sourceUploadRows"></div><label>Chuẩn bị đoạn<select id="sourceLayout"><option value="keep">Giữ nguyên byte văn bản</option><option value="auto">Phát hiện xuống dòng tự động</option><option value="lines">Mỗi dòng thành một đoạn</option></select></label>
+<button>Xem trước nhập nguồn</button></form><div id="sourcePreview" aria-live="polite"></div><button id="sourceApply" disabled>Áp dụng bản xem trước</button></details>
+<div class="pair"><label>Chương<select id="sourceChapter"></select></label><label>Phiên bản nguồn đã chọn<select id="sourceRevision"></select></label></div>
+<p id="sourceStats"></p><button id="sourceOriginal">Tải byte nguồn gốc</button>
+<form id="sourceSearchForm"><label>Tìm trong bộ phiên bản đang chọn để đọc<input id="sourceQuery" type="search" maxlength="200"></label><button>Tìm nguồn cục bộ</button></form><div id="sourceSearchResults"></div>
+<div class="pair sourceReading"><section><h2>Văn bản nguồn</h2><div id="sourceReader"></div></section><section>
+<label>Kịch bản đã lưu để đọc bên cạnh<select id="sourceScriptVersion"></select></label><div id="sourceScript"></div></section></div>
+<form id="sourceLinkForm"><h3>Ghi tham chiếu thủ công</h3><label>Mã đoạn kịch bản<select id="sourceSection"></select></label>
+<label>Đoạn nguồn của phiên bản đang đọc<select id="sourcePassage"></select></label><p id="sourceLinkScope"></p><label>Ghi chú tham chiếu<textarea id="sourceLinkNotes"></textarea></label><button id="sourceLinkSave" disabled>Lưu tham chiếu đúng phiên bản</button></form><div id="sourceLinks"></div>
+<form id="sourceContextForm"><h3>Bộ nguồn chính xác cho tập</h3><p id="sourceContextStatus"></p>
+<p>Chọn một bản cho mỗi chương thuộc tập. Chương trước chỉ đi vào tệp lịch sử riêng khi tích chọn. Chương tương lai không được xuất. Nhập mới không đổi lựa chọn đã lưu.</p>
+<div id="sourceContextRows"></div><button>Lưu bộ phiên bản nguồn của tập</button></form>
+<label><input id="sourceIncludeGlossary" type="checkbox"> Kèm glossary theo chương cuối của tập</label><button id="sourceExport">Tải gói ngữ cảnh ZIP từ lựa chọn đã lưu</button>
+</div></details><details id="characterPanel" hidden><summary>Nhân vật · <span id="characterStory"></span></summary>
 <p>Thư viện biên tập cục bộ. Xuất bảng tên khi cần bàn giao cho pipeline. Dữ liệu từ tệp cần chủ sở hữu kiểm tra.</p>
 <form id="characterFilters" class="pair"><label>Tìm tên / biệt danh<input id="characterSearch" type="search"></label>
 <label>Đến chương (bắt buộc khi xuất hoặc kiểm tra)<input id="characterCutoff" type="number" min="1"></label>

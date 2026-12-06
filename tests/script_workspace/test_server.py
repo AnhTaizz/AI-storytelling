@@ -30,7 +30,7 @@ class ServerTests(unittest.TestCase):
         return response.status, response.read()
 
     def test_editor_workflow_exports_saved_versions(self):
-        for asset in ("/","/app.js","/app.css","/manage.js"):
+        for asset in ("/","/app.js","/app.css","/manage.js","/sources.js"):
             self.assertEqual(self.request(asset)[0], 200)
         self.assertEqual(self.request("/api/catalog", {"story_id":"mua","episodes":[{"episode":1}]})[0], 200)
         _, body = self.request("/api/library", {})

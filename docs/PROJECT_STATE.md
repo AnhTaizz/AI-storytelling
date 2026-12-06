@@ -1840,3 +1840,24 @@ including identities without confirmed hints. Unknown chapter provenance remains
 excluded from scoped exports. All migration verification uses synthetic libraries.
 Independent review and owner acceptance of Phase 3 are pending.
 See the [Vietnamese guide](guides/script-workspace/README.md#nhân-vật-và-cách-đọc).
+
+## Source Workspace Phase 4 (2026-12-06)
+
+The owner accepted Phase 3 F1–F3 and authorized merging PR #66 at exact HEAD
+`6f8e890`. Normal merge `b78348c` has an identical tree and passing post-merge
+CI run `47549934674`. GitHub's cleanup removed the Phase 3 branch; it was restored
+at the exact reviewed reference without changing repository settings.
+
+Phase 4 adds local text-source collections, explicit import previews, immutable
+original/prepared revisions, a source reader beside saved scripts, manual exact-version
+passage references and revision-pinned offline episode context packages. It reuses
+the unchanged frozen M3 adapter and preparation helpers. Schema v4 migration requires
+explicit consent and a consistent backup; verification uses synthetic libraries only.
+Independent review and owner acceptance are pending. No inference, retrieval change
+or production automation is introduced. [Vietnamese source guide](guides/script-workspace/README.md#nguồn-truyện).
+
+PR #67 review follow-up (2026-12-06) resets source collection UI state only after
+successful guarded navigation, binds exports to the displayed saved-selection
+revision, and enforces manual reference chapter scope. Historical/current references
+remain explicit manual records; new future or unverified-scope references are refused.
+Existing records are retained and classified without a schema change or migration.
