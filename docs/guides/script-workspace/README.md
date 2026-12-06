@@ -133,9 +133,13 @@ Chọn chương, rồi chọn **Phiên bản nguồn đã chọn**. Mỗi lựa 
 
 Trong **Ghi tham chiếu thủ công**, chọn mã đoạn kịch bản và đoạn nguồn đang đọc rồi lưu. Tham chiếu gắn với mã phiên bản kịch bản, phiên bản nguồn, mã document, hash và locator chính xác. Nhập nguồn mới hoặc lưu / khôi phục kịch bản không chuyển tham chiếu. Khi đọc bản khác, dòng tham chiếu báo **Khác phiên bản đang đọc; giữ tham chiếu gốc**. Tham chiếu không phân giải được báo **Chưa giải quyết**, không tự đoán đoạn thay thế. Đây là ghi chú thủ công, không xác nhận đúng sự kiện hay tự căn chỉnh ý nghĩa.
 
+Nhãn phạm vi tách riêng **Lịch sử** (chương trước tập), **Hiện tại** (chương thuộc tập), **Tương lai** (sau chương cuối tập) và **Chưa xác minh** (phạm vi chưa rõ hoặc tham chiếu không phân giải được). Có thể ghi thủ công lịch sử hoặc hiện tại. Nút lưu bị khóa và backend từ chối ghi mới tham chiếu tương lai hoặc tập chưa có phạm vi rõ ràng. Với tập đã có kịch bản nhưng chưa khai báo phạm vi, dùng tập / mùa thay thế có phạm vi đúng. Bản ghi cũ vẫn được giữ nguyên để đối chiếu và mang nhãn cảnh báo tương ứng; phân giải đúng locator không xác nhận tính đúng sự kiện.
+
 ![Đọc nguồn bên cạnh kịch bản và ghi tham chiếu](source-reader.png)
 
 Điều hướng truyện, mùa và tập tiếp tục bảo vệ lời dẫn và metadata chưa lưu. Đổi bộ nguồn hoặc bản đang đọc hỏi về biểu mẫu nguồn có thể bị thay thế. Khi tải lỗi, lựa chọn cũ, văn bản và các ghi chú chưa lưu được giữ lại. Đọc nguồn hoặc xuất gói không sửa kịch bản hay bản ghim sản xuất.
+
+Sau khi đồng ý đổi bộ nguồn hoặc tạo bộ mới, workspace xóa trạng thái của bộ trước: chương / bản đang đọc, cột kịch bản và mã đoạn, kết quả tìm, ghi chú tham chiếu, tệp TXT / thư mục / manifest đã chọn, lựa chọn chuẩn bị và bản xem trước nhập. Chọn lại tệp rồi xem trước trong đúng bộ nguồn mới. Hủy hoặc tải thất bại giữ nguyên trạng thái đã mở, bản xem trước và các bản nháp. Lời dẫn đang sửa được giữ khi chỉ đổi bộ nguồn. Sửa metadata bộ nguồn cũng yêu cầu xem trước nhập lại.
 
 ### Xuất ngữ cảnh cho tập
 
@@ -147,6 +151,8 @@ Khai báo phạm vi chương của tập trước khi nhập kịch bản đầu
 - `history.txt`: chỉ có khi bạn chủ động chọn chương trước; giữ riêng khỏi nguồn tập hiện tại.
 - `glossary.json`: tùy chọn, glossary tương thích theo chương cuối tập; áp dụng bảo vệ phạm vi toàn bản ghi của Character Workspace.
 - `manifest.json`: mã truyện / tập / bộ nguồn, phạm vi, bộ revision chính xác, fingerprint, hash gốc và chuẩn bị, thiết lập, locator đoạn, số ký tự và SHA256 / độ dài của từng tệp nội dung xuất. Hash của bản thân manifest không tự nhúng trong nó.
+
+Dòng bộ đã ghim hiển thị mã **Lựa chọn #n**. Khi xuất, workspace gửi đúng mã đã hiển thị và backend yêu cầu `expected` là số nguyên khớp revision đã lưu. Nếu cửa sổ khác thay bộ đã ghim, yêu cầu cũ bị từ chối trước khi tạo ZIP; không tải bộ mới trong im lặng. Tải lại thư viện nguồn, kiểm tra bộ đã ghim rồi xuất lại. Việc sửa metadata trong lúc biểu mẫu ngữ cảnh chưa lưu không tự nâng mã kỳ vọng lên bản chưa được hiển thị. Có thể đổi bộ nguồn rồi chọn lại để tải trạng thái mới, sau khi đồng ý xử lý các biểu mẫu nguồn chưa lưu; lời dẫn vẫn giữ nguyên.
 
 Gói bị từ chối khi tập chưa khai báo phạm vi, thiếu chương, nhiều bản của cùng chương, khác truyện / bộ nguồn hoặc có chương tương lai. Số ký tự nguồn là số code point Unicode (gồm BOM và xuống dòng nếu có), không phải số từ tiếng Việt. Khi chọn kịch bản đọc bên cạnh, manifest ghi số đơn vị lời dẫn của đúng bản đã lưu đó. Hai phép đếm không dùng để suy ra tỷ lệ nén đã hiệu chỉnh.
 

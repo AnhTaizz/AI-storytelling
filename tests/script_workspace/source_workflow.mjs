@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
+import {readFile,mkdir,readdir} from "node:fs/promises";
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import path from "node:path";
 
 export async function sourceWorkflow({js,ready,choose,screenshot,send,tmp,python}) {
@@ -95,5 +96,121 @@ export async function sourceWorkflow({js,ready,choose,screenshot,send,tmp,python
   assert.equal(await js("JSON.parse(library.rows.find(r=>r.id===library.episode).production).version"),pin);
   await js("el('sourceContextForm').scrollIntoView({block:'start'})");
   await screenshot("source-context");
+  await sourceReviewWorkflow({js,ready,choose,send,tmp,python,collection,latest});
   console.log("Source browser workflow passed");
+}
+
+async function sourceReviewWorkflow({js,ready,choose,send,tmp,python,collection,latest}) {
+  const draft=await js("document.querySelector('#sections textarea').value");
+  const checkReset=async()=>{
+    assert.deepEqual(await js("[sourceChapter,sourceRevision,sourceRead,sourceScript,sourcePreviewRequest,sourceChoices.size]"),[null,null,null,null,null,0]);
+    assert.deepEqual(await js("['sourceReader','sourceScript','sourcePreview','sourceSearchResults','sourceUploadRows','sourceLinks','sourcePassage','sourceSection'].map(id=>el(id).childElementCount)"),Array(8).fill(0));
+    assert.deepEqual(await js("['sourceFiles','sourceFolder','sourceManifest'].map(id=>el(id).files.length)"),[0,0,0]);
+    assert.deepEqual(await js("[el('sourceQuery').value,el('sourceLinkNotes').value,el('sourceLayout').value,el('sourceApply').disabled,el('sourceLinkSave').disabled,el('sourceScriptVersion').value]"),["","","keep",true,true,""]);
+    assert.equal(await js("document.querySelector('#sections textarea').value"),draft);
+    assert.equal(await js("library.scriptDirty"),true);
+  };
+  // New collection cancellation keeps the old reader, drafts and valid preview.
+  await choose("#sourceFiles","chapter_9.txt","Unapplied source A");
+  const manifest={contract_version:"LIGHT_NOVEL_INGESTION/v0",story_id:await js("library.story"),
+    stream_id:await js("sourceState.collections.find(c=>c.id===sourceCollection).stream"),source_language:"ko",
+    documents:[{document_id:"review-doc-9",order:9,path:"chapter_9.txt",expected_sha256:createHash("sha256").update("Unapplied source A").digest("hex")}]};
+  await choose("#sourceManifest","review-manifest.json",JSON.stringify(manifest));
+  await js("el('sourceLayout').value='lines';document.querySelector('#sourceImport button').click()");
+  await ready("sourcePreviewRequest !== null");
+  const tokenA=await js("sourcePreviewRequest.token");
+  await js("window.confirm=()=>false;el('newSourceCollection').click()");
+  await ready("sourceCollection==='"+collection+"'");
+  assert.equal(await js("sourcePreviewRequest.token"),tokenA);
+  await js("window.confirm=()=>true;el('newSourceCollection').click()");
+  await ready("sourceCollection===null");
+  await checkReset();
+  await js("el('sourceTitle').value='Bộ nguồn B';el('sourceLanguage').value='ko';document.querySelector('#sourceCollectionForm button').click()");
+  await ready("sourceCollection!==null && sourceCollection!=='"+collection+"'");
+  const other=await js("sourceCollection");
+  await checkReset();
+  await choose("#sourceFiles","chapter_1.txt","Collection B only");
+  await js("document.querySelector('#sourceImport button').click()");
+  await ready("sourcePreviewRequest?.collection==='"+other+"'");
+  await js("el('sourceApply').click()");
+  await ready("collectionRevisions().length===1 && sourcePreviewRequest===null");
+  await js("el('sourceChapter').value=1;el('sourceChapter').dispatchEvent(new Event('change'))");
+  await ready("sourceRead?.chapter===1");
+  assert.equal(await js("el('sourceReader').textContent.includes('Collection B only')"),true);
+  const otherRevision=await js("sourceRevision");
+  await js("el('sourceQuery').value='Collection';document.querySelector('#sourceSearchForm button').click()");
+  await ready("el('sourceSearchResults').querySelector('button') !== null");
+  await choose("#sourceFiles","chapter_2.txt","Unapplied source B");
+  await js("document.querySelector('#sourceImport button').click()");
+  await ready("sourcePreviewRequest !== null");
+  const tokenB=await js("sourcePreviewRequest.token");
+  await js("el('sourceLinkNotes').value='B chưa lưu';el('sourceLinkNotes').dispatchEvent(new Event('input',{bubbles:true}));window.confirm=()=>false;el('sourceCollection').value='"+collection+"';el('sourceCollection').dispatchEvent(new Event('change'))");
+  await ready("el('sourceCollection').value==='"+other+"'");
+  assert.equal(await js("sourcePreviewRequest.token"),tokenB);
+  await js("{window.confirm=()=>true;const fetchBefore=window.fetch;window.fetch=(url,init)=>{if(url==='/api/source_state'){window.fetch=fetchBefore;return Promise.resolve(Response.json({error:'Lỗi đổi bộ nguồn'},{status:503}));}return fetchBefore(url,init);};el('sourceCollection').value='"+collection+"';el('sourceCollection').dispatchEvent(new Event('change'));}");
+  await ready("el('message').textContent==='Lỗi đổi bộ nguồn'");
+  assert.deepEqual(await js("[sourceCollection,sourceRevision,sourcePreviewRequest.token,el('sourceLinkNotes').value]"),[other,otherRevision,tokenB,"B chưa lưu"]);
+  await js("el('sourceCollection').value='"+collection+"';el('sourceCollection').dispatchEvent(new Event('change'))");
+  await ready("sourceCollection==='"+collection+"'");
+  await checkReset();
+  assert.equal(await js("sourceState.revisions.some(r=>r.chapter===9)"),false);
+  // A second client updates the pin. A metadata refresh must not advance the
+  // expected export revision while the displayed saved pin stays unchanged.
+  const staleDir=path.join(tmp,"stale-export");await mkdir(staleDir);
+  await send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:staleDir});
+  const oldPin=await js("el('sourceContextStatus').textContent"),expected=await js("sourceDisplayedSelectionRevision");
+  await js("el('sourceContextRows').querySelector('select[data-chapter=\"1\"]').value="+latest+";el('sourceContextForm').dispatchEvent(new Event('input',{bubbles:true}))");
+  await js("api('source_select',sourceData({expected:"+expected+",selection:{collection:sourceCollection,current:["+latest+",sourceState.selection.current[1]],history:[]}}))");
+  await js("el('sourceTitle').value='Nguồn A sửa tên';document.querySelector('#sourceCollectionForm button').click()");
+  await ready("sourceState.selection_revision === "+(expected+1));
+  assert.equal(await js("sourceDisplayedSelectionRevision"),expected);
+  assert.equal(await js("el('sourceContextStatus').textContent"),oldPin);
+  await js("el('sourceExport').click()");
+  await ready("el('message').textContent.includes('Tải lại thư viện nguồn trước khi xuất')");
+  assert.deepEqual(await readdir(staleDir),[]);
+  assert.equal(await js("document.querySelector('#sections textarea').value"),draft);
+  assert.equal(await js("library.formDirty.has('sourceContextForm')"),true);
+  for(const id of [other,collection]) {
+    await js("el('sourceCollection').value='"+id+"';el('sourceCollection').dispatchEvent(new Event('change'))");
+    await ready("sourceCollection==='"+id+"'");
+  }
+  assert.equal(await js("sourceDisplayedSelectionRevision"),expected+1);
+  await js("el('sourceExport').click()");
+  await ready("el('message').textContent.includes('Đã xuất đúng bộ nguồn đã ghim')");
+  const episode=await js("library.episode"),filename=path.join(staleDir,'context-episode-'+episode+'.zip');
+  for(let n=0;n<100;n++) {try {await readFile(filename);break;}catch {await new Promise(r=>setTimeout(r,100));}}
+  const downloaded=spawnSync(python,["-c","import sys,zipfile,json; m=json.loads(zipfile.ZipFile(sys.argv[1]).read('manifest.json')); assert m['selection_revision']==int(sys.argv[2]); assert m['documents'][0]['revision']==int(sys.argv[3])",filename,String(expected+1),String(latest)],{windowsHide:true,encoding:"utf8"});
+  assert.equal(downloaded.status,0,downloaded.stderr);
+  // Known historical/current chapters can be linked. Future/unknown scope is
+  // readable but cannot be saved as a new reference through UI or backend.
+  await js("(async()=>{await api('catalog',{story_id:library.story,season:library.season,episodes:[{episode:91,chapters:[2,3]},{episode:92}]});for(const row of (await api('library')).filter(r=>r.story===library.story && r.season===library.season && r.number>=91)){await api('import',{episode:row.id,parent:null,kind:'external',filename:'Scope.txt',bytes:btoa('Saved synthetic narration')});}await reloadLibrary(library.story,library.season,(await api('library')).find(r=>r.story===library.story && r.season===library.season && r.number===91).id);})()");
+  await ready("library.rows.find(r=>r.id===library.episode).number===91");
+  await js("el('sourceScriptVersion').selectedIndex=1;el('sourceScriptVersion').dispatchEvent(new Event('change'))");
+  await ready("sourceScript!==null");
+  for(const [chapter,label] of [[1,"Lịch sử"],[2,"Hiện tại"]]) {
+    await js("el('sourceChapter').value="+chapter+";el('sourceChapter').dispatchEvent(new Event('change'))");
+    await ready("sourceRead?.chapter==="+chapter);
+    assert.equal(await js("el('sourceLinkScope').textContent.includes('"+label+"')"),true);
+    assert.equal(await js("el('sourceLinkSave').disabled"),false);
+    await js("el('sourceLinkSave').click()");
+    await ready("el('message').textContent.includes('Đã ghi tham chiếu thủ công')");
+  }
+  await js("api('source_preview',sourceData({layout:'keep',files:[{path:'chapter_4.txt',order:4,bytes:btoa('Future source')}]})).then(p=>api('source_apply',sourceData({layout:'keep',files:[{path:'chapter_4.txt',order:4,bytes:btoa('Future source')}],token:p.token}))).then(async()=>{sourceState=await api('source_state',sourceData());renderSourceNavigation();})");
+  await js("el('sourceChapter').value=4;el('sourceChapter').dispatchEvent(new Event('change'))");
+  await ready("sourceRead?.chapter===4");
+  assert.equal(await js("el('sourceLinkScope').textContent.includes('Tương lai') && el('sourceLinkSave').disabled"),true);
+  const rejected=await js("api('source_link',sourceData({revision:sourceRevision,script_version:sourceScript.version,section:'B1',passage:sourceRead.passages[0].id})).then(()=>'',err=>err.message)");
+  assert.ok(rejected.includes("tương lai"));
+  await js("el('episodes').value=library.rows.find(r=>r.story===library.story && r.season===library.season && r.number===92).id;el('episodes').dispatchEvent(new Event('change'))");
+  await ready("library.rows.find(r=>r.id===library.episode).number===92");
+  await js("el('sourceScriptVersion').selectedIndex=1;el('sourceScriptVersion').dispatchEvent(new Event('change'))");
+  await ready("sourceScript!==null");
+  await js("el('sourceChapter').value=1;el('sourceChapter').dispatchEvent(new Event('change'))");
+  await ready("sourceRead?.chapter===1");
+  assert.equal(await js("el('sourceLinkScope').textContent.includes('Chưa xác minh') && el('sourceLinkSave').disabled"),true);
+  assert.ok((await js("api('source_link',sourceData({revision:sourceRevision,script_version:sourceScript.version,section:'B1',passage:sourceRead.passages[0].id})).then(()=>'',err=>err.message)")).includes("chưa xác minh"));
+  await js("library.rows.find(r=>r.id===library.episode).chapters='unknown';renderSourceLinkScope()");
+  assert.equal(await js("el('sourceLinkScope').textContent.includes('Chưa xác minh') && el('sourceLinkSave').disabled"),true);
+  await js("library.rows.find(r=>r.id===library.episode).chapters=''");
+  console.log("Source review F1-F3 browser regressions passed");
 }

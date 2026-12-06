@@ -213,7 +213,7 @@ Workspace(Path(sys.argv[1])).execute('source_apply',json.loads(Path(sys.argv[2])
             with self.subTest(current=current,history=history),self.assertRaises(ValueError):
                 self.choose(current,history)
         self.choose(ids[1:3],[ids[0]])
-        result = self.call("source_export",episode=1,glossary=True,script_version=self.script)
+        result = self.call("source_export",episode=1,expected=1,glossary=True,script_version=self.script)
         archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result["bytes"])))
         manifest = json.loads(archive.read("manifest.json"))
         for name,record in manifest["files"].items():
@@ -229,7 +229,7 @@ Workspace(Path(sys.argv[1])).execute('source_apply',json.loads(Path(sys.argv[2])
         changed = self.request((2,))
         changed["files"][0]["bytes"] = encoded("Later source.".encode())
         self.apply(changed)
-        self.assertEqual(self.call("source_export",episode=1,glossary=True,script_version=self.script)["manifest"],manifest)
+        self.assertEqual(self.call("source_export",episode=1,expected=1,glossary=True,script_version=self.script)["manifest"],manifest)
         with self.assertRaisesRegex(ValueError,"cửa sổ khác"):
             self.call("source_select",episode=1,expected=0,selection=dict(collection=self.collection,current=ids[1:3]))
         self.workspace.execute("catalog",dict(story_id="book",season=1,episodes=[dict(episode=2)]))
@@ -237,3 +237,55 @@ Workspace(Path(sys.argv[1])).execute('source_apply',json.loads(Path(sys.argv[2])
             self.call("source_select",episode=3,expected=0,selection=dict(collection=self.collection,current=ids[1:3]))
         with self.assertRaises(ValueError):
             self.call("source_export",episode=3)
+
+    def test_export_requires_exact_displayed_selection_revision_across_windows(self):
+        _,ids = self.apply(self.request())
+        self.choose(ids[1:3])
+        first = self.call("source_export",episode=1,expected=1)
+        self.assertEqual(first["manifest"]["selection_revision"],1)
+        self.choose(ids[1:3],[ids[0]])
+        before = self.call("source_state",episode=1)
+        for expectation in ({},{"expected":1},{"expected":None},{"expected":True},{"expected":2.0},{"expected":"2"}):
+            with self.subTest(expectation=expectation),self.assertRaisesRegex(ValueError,"Tải lại thư viện nguồn"):
+                self.call("source_export",episode=1,**expectation)
+            self.assertEqual(self.call("source_state",episode=1),before)
+        result = self.call("source_export",episode=1,expected=2)
+        archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result["bytes"])))
+        self.assertEqual(result["manifest"]["selection_revision"],2)
+        self.assertIn("history.txt",archive.namelist())
+        self.assertEqual([d["revision"] for d in result["manifest"]["documents"]],ids[1:3]+ids[:1])
+        self.assertEqual(json.loads(self.workspace.execute("library",{})[0]["production"])["version"],self.script)
+
+    def test_reference_episode_scope_enforced_and_legacy_records_classified_without_rewrites(self):
+        _,ids = self.apply(self.request())
+        def link(revision,episode=1,version=None):
+            read = self.call("source_read",collection=self.collection,revision=revision)
+            return dict(episode=episode,collection=self.collection,revision=revision,
+                        script_version=version or self.script,section="B1",passage=read["passages"][0]["id"],notes="Manual")
+        for identity,scope in ((ids[0],"historical"),(ids[1],"current"),(ids[2],"current")):
+            with self.subTest(scope=scope):
+                self.assertEqual(self.call("source_link",**link(identity))["scope"],scope)
+        self.assertEqual([r["scope"] for r in self.call("source_links",episode=1)],["historical","current","current"])
+        with self.assertRaisesRegex(ValueError,"tương lai"):
+            self.call("source_link",**link(ids[3]))
+        self.workspace.execute("catalog",dict(story_id="book",season=1,episodes=[dict(episode=2)]))
+        unscoped = self.workspace.execute("import",dict(episode=3,parent=None,filename="Unknown.txt",kind="external",bytes=encoded(b"Unknown scope")))["version"]
+        with self.assertRaisesRegex(ValueError,"chưa xác minh"):
+            self.call("source_link",**link(ids[0],3,unscoped))
+        # Retain pre-fix future and unspecified-range records for review.
+        for request in (link(ids[3]),link(ids[0],3,unscoped)):
+            read = self.call("source_read",collection=self.collection,revision=request["revision"])
+            with closing(sqlite3.connect(self.path)) as db,db:
+                db.execute("""INSERT INTO source_links(episode,script_version,section,revision,passage,locator,notes)
+                    VALUES(?,?,?,?,?,?,?)""",(request["episode"],request["script_version"],"B1",request["revision"],
+                    request["passage"],sources.packed(read["passages"][0]["reference"]).decode(),"Legacy"))
+        with closing(sqlite3.connect(self.path)) as db:
+            before = db.execute("SELECT * FROM source_links ORDER BY id").fetchall()
+        self.assertEqual(self.call("source_links",episode=1)[-1]["scope"],"future")
+        self.assertEqual(self.call("source_links",episode=3)[0]["scope"],"unverified")
+        self.assertEqual(self.call("source_links",episode=1)[-1]["status"],"resolved")
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT * FROM source_links ORDER BY id").fetchall(),before)
+        for chapters in ("","unknown"):
+            self.assertEqual(sources.reference_scope({"chapters":chapters},2),"unverified")
+        self.assertEqual(sources.reference_scope({"chapters":"2–3"},None),"unverified")

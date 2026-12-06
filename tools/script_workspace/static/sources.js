@@ -1,6 +1,7 @@
 /* Sources are selected explicitly; reader navigation never changes an episode pin. */
 let sourceState={collections:[],revisions:[],selection:null,selection_revision:0};
 let sourceCollection=null,sourceChapter=null,sourceRevision=null,sourceRead=null,sourceScript=null,sourcePreviewRequest=null;
+let sourceDisplayedSelectionRevision=0;
 const sourceChoices=new Map();
 const sourceDrafts=["sourceCollectionForm","sourceContextForm","sourceLinkForm","sourceImport"];
 function sourceData(extra={}) {return {story:library.story,episode:library.episode,collection:sourceCollection,...extra};}
@@ -16,17 +17,23 @@ function sourceCollectionFields() {
 }
 function renderSources(state) {
   sourceState=state || {collections:[],revisions:[],selection:null,selection_revision:0};
-  sourceCollection=sourceState.selection?.collection || sourceState.collections[0]?.id || null;
-  sourceChapter=sourceRevision=sourceRead=sourceScript=sourcePreviewRequest=null;sourceChoices.clear();
   el("sourcePanel").hidden=!library.story;
+  commitSourceCollection(sourceState,sourceState.selection?.collection || sourceState.collections[0]?.id || null);
+}
+function commitSourceCollection(state,identity) {
+  sourceState=state;sourceCollection=identity;
+  sourceChapter=sourceRevision=sourceRead=sourceScript=sourcePreviewRequest=null;sourceChoices.clear();
   el("sourceCollection").replaceChildren(option("Chọn bộ nguồn",""),...sourceState.collections.map(c=>option(c.title+" · "+c.language+" · "+c.edition,c.id)));
   sourceCollectionFields();
   el("sourceScriptVersion").replaceChildren(option("Chọn kịch bản để đọc bên cạnh",""),...library.history.map(h=>option(titleOf(h),h.id)));
-  for(const id of ["sourceReader","sourceScript","sourcePreview","sourceLinks","sourceSearchResults","sourceUploadRows"]) el(id).replaceChildren();
+  for(const id of ["sourceReader","sourceScript","sourceLinks","sourceSearchResults","sourceUploadRows","sourceSection"]) el(id).replaceChildren();
   el("sourceFiles").value=el("sourceFolder").value=el("sourceManifest").value="";
-  el("sourceApply").disabled=true;
+  el("sourceQuery").value=el("sourceLinkNotes").value="";el("sourceLayout").value="keep";
+  el("sourceIncludeGlossary").checked=false;
+  invalidateSourcePreview();showSourceRead(null);
   renderSourceNavigation();renderSourceContext();
   el("sourceStats").textContent="Chọn chương và phiên bản để đọc. Chưa có nguồn? Nhập các tệp TXT ở trên.";
+  for(const id of sourceDrafts) clearSourceDraft(id);
 }
 function collectionRevisions() {return sourceState.revisions.filter(r=>r.collection===sourceCollection);}
 function renderSourceNavigation() {
@@ -40,8 +47,9 @@ function renderSourceNavigation() {
 }
 function renderSourceContext() {
   const ep=library.rows.find(r=>r.id===library.episode), saved=sourceState.selection;
+  sourceDisplayedSelectionRevision=sourceState.selection_revision;
   el("sourceContextStatus").textContent=ep ? "Tập "+ep.number+" · phạm vi "+(ep.chapters || "chưa khai báo")+
-    (saved ? " · Bộ đã ghim: "+(sourceState.collections.find(c=>c.id===saved.collection)?.title || saved.collection)+
+    (saved ? " · Lựa chọn #"+sourceDisplayedSelectionRevision+" · Bộ đã ghim: "+(sourceState.collections.find(c=>c.id===saved.collection)?.title || saved.collection)+
       " · "+[...saved.current,...saved.history].map(id=>"#"+id).join(", ") : " · Chưa chọn nguồn") : "Chọn tập để chuẩn bị ngữ cảnh.";
   const bounds=(ep?.chapters || "").split(/[–-]/).map(Number),start=bounds[0],end=bounds.at(-1);
   const orders=[...new Set(collectionRevisions().map(r=>r.chapter))];
@@ -69,10 +77,24 @@ function showSourceRead(read) {
   el("sourcePassage").replaceChildren(...(read?.passages || []).map(p=>option("["+p.label+"] "+p.text.slice(0,80),p.id)));
   el("sourceStats").textContent=read ? "Đang đọc nguồn #"+read.revision+" · "+read.document_id+" · "+read.original_characters+
     " ký tự gốc / "+read.prepared_characters+" ký tự chuẩn bị · "+read.passages.length+" đoạn · SHA256 "+read.prepared_sha256 : "Chọn chương và phiên bản để đọc.";
+  renderSourceLinkScope();
+}
+const sourceScopeLabels={historical:"Lịch sử · chương trước tập",current:"Hiện tại · chương thuộc tập",future:"Tương lai · vượt phạm vi tập",unverified:"Chưa xác minh phạm vi tập / tham chiếu"};
+function sourceReferenceScope() {
+  const ep=library.rows.find(r=>r.id===library.episode);
+  if(!ep?.chapters || !sourceRead) return "unverified";
+  const bounds=ep.chapters.split(/[–-]/).map(Number),n=sourceRead.chapter;
+  if(!/^[1-9]\d*(?:[–-][1-9]\d*)?$/.test(ep.chapters) || bounds.at(-1)<bounds[0]) return "unverified";
+  return n<bounds[0] ? "historical" : n>bounds.at(-1) ? "future" : "current";
+}
+function renderSourceLinkScope() {
+  const scope=sourceReferenceScope();
+  el("sourceLinkScope").textContent=sourceScopeLabels[scope]+". Tham chiếu thủ công chưa xác minh đúng nội dung.";
+  el("sourceLinkSave").disabled=!sourceScript || !sourceRead || ["future","unverified"].includes(scope);
 }
 function showSourceLinks(links) {
   el("sourceLinks").replaceChildren(...links.map(link=>sourceParagraph("Kịch bản #"+link.script_version+" · "+link.section+
-    " → nguồn #"+link.revision+" · "+(link.status==="unresolved" ? "Chưa giải quyết; cần kiểm tra" :
+    " → nguồn #"+link.revision+" · "+sourceScopeLabels[link.scope || "unverified"]+" · "+(link.status==="unresolved" ? "Chưa giải quyết; cần kiểm tra" :
       (link.revision===sourceRevision ? "Đúng phiên bản đang đọc" : "Khác phiên bản đang đọc; giữ tham chiếu gốc"))+
     " · "+(link.text || "")+" · "+link.notes)));
 }
@@ -93,25 +115,29 @@ bind("sourceCollection","change",async()=>{
   const next=el("sourceCollection").value;el("sourceCollection").value=sourceCollection || "";
   if(!leaveSource(sourceDrafts)) return;
   const nextState=await api("source_state",sourceData());
-  sourceState=nextState;sourceCollection=next || null;sourceChapter=sourceRevision=null;sourcePreviewRequest=null;sourceChoices.clear();
-  sourceCollectionFields();renderSourceNavigation();renderSourceContext();showSourceRead(null);
-  el("sourcePreview").replaceChildren();el("sourceApply").disabled=true;el("sourceLinks").replaceChildren();
-  for(const id of sourceDrafts) clearSourceDraft(id);
+  if(next && !nextState.collections.some(c=>c.id===next)) throw Error("Bộ nguồn không còn trong thư viện. Tải lại danh sách.");
+  commitSourceCollection(nextState,next || null);
 });
 bind("newSourceCollection","click",()=>{
   if(!leaveSource(sourceDrafts)) return;
-  sourceCollection=null;sourceCollectionFields();
-  for(const id of sourceDrafts) clearSourceDraft(id);
+  commitSourceCollection(sourceState,null);
 });
 bind("sourceCollectionForm","submit",async()=>{
   const previous=sourceCollection;
   const result=await api("source_collection",sourceData({title:el("sourceTitle").value,language:el("sourceLanguage").value,
     edition:el("sourceEdition").value,reference:el("sourceReference").value,notes:el("sourceNotes").value}));
-  const state=await api("source_state",sourceData());sourceState=state;sourceCollection=result.collection;
+  const state=await api("source_state",sourceData());
+  if(previous!==result.collection) {
+    commitSourceCollection(state,result.collection);
+    el("message").textContent="Đã tạo bộ nguồn. Chọn tệp mới và xem trước trước khi nhập.";
+    return;
+  }
+  sourceState=state;sourceCollection=result.collection;
   el("sourceCollection").replaceChildren(option("Chọn bộ nguồn",""),...state.collections.map(c=>option(c.title+" · "+c.language,c.id)));
   sourceCollectionFields();renderSourceNavigation();
   if(previous!==sourceCollection || !library.formDirty?.has("sourceContextForm")) renderSourceContext();
   clearSourceDraft("sourceCollectionForm");
+  invalidateSourcePreview();
   el("message").textContent="Đã lưu bộ nguồn.";
 });
 async function sourceFileBytes(file) {
@@ -135,7 +161,9 @@ for(const id of ["sourceFiles","sourceFolder"]) el(id).addEventListener("change"
   }));
 });
 el("sourceImport").addEventListener("input",invalidateSourcePreview);
+el("sourceCollectionForm").addEventListener("input",invalidateSourcePreview);
 bind("sourceImport","submit",async()=>{
+  invalidateSourcePreview();
   const files=uploadFiles(),manifest=el("sourceManifest").files[0];
   const request=sourceData({layout:el("sourceLayout").value,files:await Promise.all(files.map(async(file,i)=>{
     const input=document.querySelector('[data-upload="'+i+'"]');
@@ -152,7 +180,11 @@ bind("sourceImport","submit",async()=>{
   sourcePreviewRequest=preview.token ? {...request,token:preview.token} : null;el("sourceApply").disabled=!sourcePreviewRequest;
 });
 bind("sourceApply","click",async()=>{
-  if(!sourcePreviewRequest || !leaveSource(["sourceContextForm"])) return;
+  if(!sourcePreviewRequest) return;
+  if(sourcePreviewRequest.collection!==sourceCollection || sourcePreviewRequest.story!==library.story || sourcePreviewRequest.episode!==library.episode) {
+    invalidateSourcePreview();throw Error("Bản xem trước thuộc bộ nguồn khác. Chọn tệp và xem trước lại.");
+  }
+  if(!leaveSource(["sourceContextForm"])) return;
   const result=await api("source_apply",sourcePreviewRequest);
   const state=await api("source_state",sourceData());sourceState=state;
   invalidateSourcePreview();renderSourceNavigation();renderSourceContext();clearSourceDraft("sourceImport");clearSourceDraft("sourceContextForm");
@@ -165,7 +197,7 @@ bind("sourceScriptVersion","change",async()=>{
   sourceScript={...saved,version:next};el("sourceScriptVersion").value=next;
   el("sourceScript").replaceChildren(sourceParagraph("Bản #"+next+" · "+saved.words+" đơn vị lời dẫn theo bộ đếm pipeline"),
     ...saved.script.sections.map(s=>sourceParagraph(s.beat_id+" · "+s.text)));
-  el("sourceSection").replaceChildren(...saved.script.sections.map(s=>option(s.beat_id,s.beat_id)));clearSourceDraft("sourceLinkForm");
+  el("sourceSection").replaceChildren(...saved.script.sections.map(s=>option(s.beat_id,s.beat_id)));renderSourceLinkScope();clearSourceDraft("sourceLinkForm");
 });
 bind("sourceLinkForm","submit",async()=>{
   await api("source_link",sourceData({revision:sourceRevision,script_version:sourceScript?.version,
@@ -188,7 +220,7 @@ bind("sourceContextForm","submit",async()=>{
     if(!select.value) throw Error("Chọn phiên bản cho chương "+chapter+".");
     (chapter<start ? history : current).push(Number(select.value));
   }
-  await api("source_select",sourceData({expected:sourceState.selection_revision,selection:{collection:sourceCollection,current,history}}));
+  await api("source_select",sourceData({expected:sourceDisplayedSelectionRevision,selection:{collection:sourceCollection,current,history}}));
   sourceState=await api("source_state",sourceData());renderSourceContext();clearSourceDraft("sourceContextForm");
   el("message").textContent="Đã ghim bộ phiên bản nguồn. Bản nhập mới không thay lựa chọn này.";
 });
@@ -198,7 +230,7 @@ function downloadSource(result,type) {
 }
 bind("sourceOriginal","click",async()=>downloadSource(await api("source_original",sourceData({revision:sourceRevision})),"text/plain;charset=utf-8"));
 bind("sourceExport","click",async()=>{
-  const result=await api("source_export",sourceData({glossary:el("sourceIncludeGlossary").checked,script_version:sourceScript?.version}));
+  const result=await api("source_export",sourceData({expected:sourceDisplayedSelectionRevision,glossary:el("sourceIncludeGlossary").checked,script_version:sourceScript?.version}));
   downloadSource(result,"application/zip");el("message").textContent="Đã xuất đúng bộ nguồn đã ghim. Hash từng tệp có trong manifest.json; số ký tự nguồn và đơn vị lời dẫn là hai phép đếm khác nhau.";
 });
 for(const id of sourceDrafts) el(id).addEventListener("input",()=>sourceDirty(id));

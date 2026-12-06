@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 160 — test functions: 1623
+Suites: 14 — test files: 160 — test functions: 1625
 
 ## canonical_story
 
@@ -787,7 +787,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.server`,
 - `ServerTests.test_cover_upload_validation_and_download_integrity`
 - `ServerTests.test_paths_origins_and_invalid_requests`
 
-### test_sources (6)
+### test_sources (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.sources`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `SourceTests.test_immutable_revisions_original_unicode_preparation_and_identity`
@@ -796,6 +796,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.sources`
 - `SourceTests.test_manifest_import_explicit_identity_hashes_and_collection_isolation`
 - `SourceTests.test_manual_reference_exact_version_resolution_search_and_script_pin_preserved`
 - `SourceTests.test_context_exact_selection_hash_integrity_no_future_and_glossary_scope`
+- `SourceTests.test_export_requires_exact_displayed_selection_revision_across_windows`
+- `SourceTests.test_reference_episode_scope_enforced_and_legacy_records_classified_without_rewrites`
 
 ### test_workspace (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

@@ -1855,3 +1855,9 @@ the unchanged frozen M3 adapter and preparation helpers. Schema v4 migration req
 explicit consent and a consistent backup; verification uses synthetic libraries only.
 Independent review and owner acceptance are pending. No inference, retrieval change
 or production automation is introduced. [Vietnamese source guide](guides/script-workspace/README.md#nguồn-truyện).
+
+PR #67 review follow-up (2026-12-06) resets source collection UI state only after
+successful guarded navigation, binds exports to the displayed saved-selection
+revision, and enforces manual reference chapter scope. Historical/current references
+remain explicit manual records; new future or unverified-scope references are refused.
+Existing records are retained and classified without a schema change or migration.

@@ -219,20 +219,35 @@ def read_revision(db, data):
     return row, passages
 
 
+def reference_scope(episode, chapter):
+    if not episode["chapters"] or chapter is None:
+        return "unverified"
+    try:
+        start,end = parse_range(episode["chapters"].replace("–","-"))
+    except ValueError:
+        return "unverified"
+    return "historical" if chapter < start else "future" if chapter > end else "current"
+
+
 def source_links(db,data):
-    episode_row(db,data)
+    episode = episode_row(db,data)
     rows = db.execute("SELECT * FROM source_links WHERE episode=? ORDER BY id",(data["episode"],)).fetchall()
     found = []
     for link in rows:
-        item = dict(link)
+        item = dict(link,scope="unverified")
         try:
             source = db.execute("SELECT collection FROM source_documents WHERE id=(SELECT document FROM source_revisions WHERE id=?)",
                                 (link["revision"],)).fetchone()
             row, passages = read_revision(db,{**data,"collection":source[0],"revision":link["revision"]})
             target = next((p for p in passages if p["id"]==link["passage"]),None)
             need(target and target["reference"]==json.loads(link["locator"]),"Tham chiếu chưa giải quyết.")
+            script = db.execute("SELECT script FROM versions WHERE id=? AND episode=?",
+                                (link["script_version"],episode["id"])).fetchone()
+            need(script and link["section"] in {s["beat_id"] for s in json.loads(script[0])["sections"]},
+                 "Đoạn kịch bản chưa giải quyết.")
             item.update(status="resolved",chapter=row["chapter"],collection=row["collection"],
-                        document_version=row["prepared_sha256"],text=target["text"])
+                        document_version=row["prepared_sha256"],text=target["text"],
+                        scope=reference_scope(episode,row["chapter"]))
         except (ValueError,TypeError,KeyError,IndexError):
             item.update(status="unresolved")
         found.append(item)
@@ -261,6 +276,8 @@ def selection_rows(db,data,selection):
 def context_package(db, data):
     saved = db.execute("SELECT selection,revision FROM source_selections WHERE episode=?",(data["episode"],)).fetchone()
     need(saved is not None,"Lưu lựa chọn phiên bản nguồn trước khi xuất.")
+    need(type(data.get("expected")) is int and data["expected"]==saved[1],
+         "Lựa chọn nguồn đã đổi hoặc chưa được xác nhận ở cửa sổ này. Tải lại thư viện nguồn trước khi xuất.")
     selection = json.loads(saved[0])
     episode,current,rows,history = selection_rows(db,data,selection)
     contents, documents = {}, []
@@ -370,17 +387,20 @@ def execute(db, action, data):
     if action == "source_links":
         return source_links(db,data)
     if action == "source_link":
-        episode_row(db,data)
+        episode = episode_row(db,data)
         script = db.execute("SELECT script FROM versions WHERE id=? AND episode=?",(data["script_version"],data["episode"])).fetchone()
         need(script is not None and data["section"] in {s["beat_id"] for s in json.loads(script[0])["sections"]},"Đoạn không thuộc bản kịch bản đã chọn.")
-        _,passages = read_revision(db,data)
+        row,passages = read_revision(db,data)
+        scope = reference_scope(episode,row["chapter"])
+        need(scope != "unverified","Phạm vi chương của tập chưa xác minh. Chọn tập có phạm vi rõ ràng trước khi ghi tham chiếu.")
+        need(scope != "future","Không thể ghi tham chiếu chương tương lai vượt phạm vi tập.")
         passage = next((p for p in passages if p["id"]==data["passage"]),None)
         need(passage is not None,"Không tìm được đoạn nguồn; không tự ánh xạ lại.")
         db.execute("""INSERT INTO source_links(episode,script_version,section,revision,passage,locator,notes)
             VALUES(?,?,?,?,?,?,?) ON CONFLICT(script_version,section,revision,passage)
             DO UPDATE SET notes=excluded.notes""",(data["episode"],data["script_version"],required(data["section"]),data["revision"],
                 passage["id"],packed(passage["reference"]).decode(),text(data.get("notes",""))))
-        return dict(saved=True)
+        return dict(saved=True,scope=scope)
     if action == "source_select":
         selection = data["selection"]
         selection_rows(db,data,selection)
