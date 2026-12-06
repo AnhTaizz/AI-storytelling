@@ -15,6 +15,8 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript"),
           "/characters.js": ("characters.js", "text/javascript"), "/sources.js": ("sources.js", "text/javascript"),
           "/handoff.js": ("handoff.js", "text/javascript")}
+ASSETS["/studio.js"] = ("studio.js", "text/javascript")
+ASSETS["/studio.css"] = ("studio.css", "text/css")
 
 
 def server(workspace, port):
@@ -88,12 +90,19 @@ def server(workspace, port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Bàn biên tập kịch bản")
+    parser = argparse.ArgumentParser(description="AI Storytelling Studio · thư viện biên tập cục bộ")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
-    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v5")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v5")
+    mode.add_argument("--create", action="store_true", help="Tạo thư viện mới ở đường dẫn chưa tồn tại")
     args = parser.parse_args()
+    args.database = args.database.expanduser()
+    if args.create and args.database.exists():
+        parser.error("Thư viện đã tồn tại; bỏ --create để mở. Không ghi đè dữ liệu.")
+    if not args.create and not args.database.is_file():
+        parser.error("Không tìm thấy thư viện. Kiểm tra --database; chỉ dùng --create khi chủ động tạo thư viện mới.")
     try:
         workspace = Workspace(args.database.expanduser(), migrate=args.migrate)
     except (OSError, sqlite3.Error, ValueError) as exc:

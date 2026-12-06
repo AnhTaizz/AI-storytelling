@@ -1,6 +1,12 @@
 import base64
 import http.client
 import json
+import subprocess
+import sys
+import socket
+import time
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 import io
 import tempfile
 import threading
@@ -30,7 +36,7 @@ class ServerTests(unittest.TestCase):
         return response.status, response.read()
 
     def test_editor_workflow_exports_saved_versions(self):
-        for asset in ("/","/app.js","/app.css","/manage.js","/sources.js","/handoff.js"):
+        for asset in ("/","/app.js","/app.css","/manage.js","/sources.js","/handoff.js","/studio.js","/studio.css"):
             self.assertEqual(self.request(asset)[0], 200)
         self.assertEqual(self.request("/api/catalog", {"story_id":"mua","episodes":[{"episode":1}]})[0], 200)
         _, body = self.request("/api/library", {})
@@ -73,3 +79,64 @@ class ServerTests(unittest.TestCase):
         ]:
             with self.subTest(path=path,headers=headers):
                 self.assertEqual(self.request(path,data,**headers)[0], status)
+
+    def test_explicit_startup_and_windows_launcher_preserve_existing_v5_libraries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            existing=Path(temp)/"shared library.sqlite3";Workspace(existing)
+            missing=Path(temp)/"typo"/"missing.sqlite3"
+            cli=[sys.executable,"-u","-m","tools.script_workspace.server","--port","0"]
+            commands=[cli]
+            if sys.platform=="win32":
+                commands.append(["powershell","-NoProfile","-ExecutionPolicy","RemoteSigned","-File",str(Path(server.ROOT)/"Start-Studio.ps1"),"-Python",sys.executable])
+            before=existing.read_bytes()
+            for command in commands:
+                launcher=command is not cli
+                for path,flags in ((missing,[]),(existing,["-Create" if launcher else "--create"])):
+                    with self.subTest(command=command,path=path):
+                        result=subprocess.run([*command,"-Database" if launcher else "--database",str(path),*flags],capture_output=True,timeout=20)
+                        self.assertNotEqual(result.returncode,0)
+                        self.assertFalse(missing.parent.exists())
+            for path,flags in ((existing,[]),(missing,["--create"])):
+                process=subprocess.Popen([*cli,"--database",str(path),*flags],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+                try:self.assertIn(b"http://127.0.0.1:",process.stdout.readline())
+                finally:process.terminate();process.communicate(timeout=10)
+            self.assertTrue(missing.is_file())
+            self.assertEqual(existing.read_bytes(),before)
+            # Exercise the entrypoint in the measured process as well as the real CLI.
+            # Only the blocking serve loop is replaced; library validation and binding run.
+            for candidate,flags in ((Path(temp)/"direct.sqlite3",["--create"]),(existing,[])):
+                with self.subTest(entrypoint=candidate),patch.object(sys,"argv",["studio","--port","0","--database",str(candidate),*flags]), \
+                     patch.object(server.ThreadingHTTPServer,"serve_forever",return_value=None) as serve,redirect_stdout(io.StringIO()):
+                    server.main()
+                    serve.assert_called_once()
+            for candidate,flags in ((Path(temp)/"absent.sqlite3",[]),(existing,["--create"]),(Path(temp)/"absent.sqlite3",["--migrate"])):
+                with self.subTest(entrypoint=candidate,flags=flags),patch.object(sys,"argv",["studio","--database",str(candidate),*flags]), \
+                     redirect_stderr(io.StringIO()),self.assertRaises(SystemExit) as rejected:
+                    server.main()
+                self.assertEqual(rejected.exception.code,2)
+                self.assertEqual(existing.read_bytes(),before)
+                self.assertFalse((Path(temp)/"absent.sqlite3").exists())
+            if sys.platform=="win32":
+                with socket.socket() as probe:
+                    probe.bind(("127.0.0.1",0));port=probe.getsockname()[1]
+                process=subprocess.Popen([*commands[1],"-Database",str(existing),"-Port",str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                try:
+                    deadline=time.monotonic()+20
+                    while True:
+                        try:
+                            with socket.create_connection(("127.0.0.1",port),timeout=.2):break
+                        except OSError:
+                            if process.poll() is not None:self.fail("Windows launcher exited before serving the synthetic library")
+                            if time.monotonic()>deadline:self.fail("Windows launcher did not start the synthetic library")
+                            time.sleep(.1)
+                    client=http.client.HTTPConnection("127.0.0.1",port)
+                    try:
+                        client.request("POST","/api/studio_info","{}",{"Content-Type":"application/json"})
+                        self.assertEqual(json.loads(client.getresponse().read())["schema"],5)
+                    finally:client.close()
+                finally:
+                    stopped=subprocess.run(["taskkill","/PID",str(process.pid),"/T","/F"],capture_output=True)
+                    self.assertEqual(stopped.returncode,0,stopped.stderr.decode(errors="replace"))
+                    process.wait(timeout=10)
+                with self.assertRaises(OSError):socket.create_connection(("127.0.0.1",port),timeout=.2)
+                self.assertEqual(existing.read_bytes(),before)

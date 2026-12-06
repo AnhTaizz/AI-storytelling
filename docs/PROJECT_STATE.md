@@ -1889,3 +1889,44 @@ Scoped glossary packages also require valid per-character chapter cutoffs and
 known in-scope reference evidence. Rehashed adversarial ZIP regressions cover both
 checks while retaining valid v1 packages and equivalent same-identity spellings.
 No schema change, owner-library migration or Voice Studio change is involved.
+
+## AI Storytelling Studio Phase 6 (implementation, 2026-12-06)
+
+PR #68 was accepted at `17d66b2`, merged with normal merge `81b0d19`, and
+post-merge CI `47631388006` passed. The merge tree matches the accepted tree;
+the Phase 5 branch reference was restored after GitHub cleanup. Phase 6 starts
+in the isolated `feat/product-integration-phase6` worktree from that main.
+
+Owner scope: consolidate the existing five workspaces into AI Storytelling Studio
+with seven working navigation destinations, real-data overview, searchable library,
+wide editor/outline/source comparison, coherent source/character/production areas,
+persistent appearance and reading preferences, and explicit Windows library startup.
+Keep the existing framework-free frontend, Python/SQLite schema v5 and all domain
+logic, immutable histories, scope checks, pins, tokens and migration safeguards.
+Workspace switches must retain DOM draft state; identity changes remain guarded.
+
+Acceptance requires the complete synthetic library-to-handoff workflow, all earlier
+browser regressions, cancelled/failed navigation with drafts, existing v5 reopening,
+keyboard/focus/overflow checks at 1920×1080, 1366×768 and mobile, and representative
+30–60-minute narration. Deliver launcher, Vietnamese guide, actual before/after
+screenshots, test evidence, both repository gates and passing CI on one new PR.
+Owner databases must never be accessed or migrated during development. No inference,
+TTS/GPU, production automation, Voice Studio changes, new research, PFS-03, frozen
+contract or locked M9 changes; DEC-009 remains in force. Final manual MVP owner
+acceptance and independent PR review remain required. Do not merge Phase 6.
+
+Local verification: all 50 workspace Python tests, prior Phase 1–5 browser flows,
+Studio acceptance and four synthetic migration-browser modes passed. Both repository
+quality gates passed with 1,495 tests counted, zero failures and nine declared
+environment gates. Screenshots include actual before/after, desktop, mobile and
+dark-theme captures. Committed-HEAD CI and independent review are recorded in the PR;
+manual owner MVP acceptance is still pending.
+
+PR #69 focused follow-up refreshes overview after saved handoffs and production
+source summaries after saved source selections without reconstructing an episode.
+Unavailable summary reads show an explicit stale state and can be retried through
+the existing workspace navigation. Comparison views commit both saved reads,
+lineage, exact export URLs and restore identity atomically; failures retain the
+last committed pair and all cross-workspace drafts/previews. No new schema,
+dependencies, design expansion or owner-library access. The next milestone is
+manual owner acceptance, not another feature-development phase.

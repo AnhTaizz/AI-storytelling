@@ -9,6 +9,8 @@ import {setTimeout as pause} from "node:timers/promises";
 import {characterWorkflow} from "./character_workflow.mjs";
 import {sourceWorkflow} from "./source_workflow.mjs";
 import {handoffWorkflow} from "./handoff_workflow.mjs";
+import {studioWorkflow} from "./studio_workflow.mjs";
+import {studioConsistencyWorkflow} from "./studio_consistency_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
@@ -52,7 +54,7 @@ if (migrating) {
   assert.match(refused.stderr.toString(),/--migrate/);
 }
 const host = spawn(python, ["-u","-m","tools.script_workspace.server","--port","0",
-  "--database",path.join(tmp,"shared library.sqlite3"),...(migrating ? ["--migrate"] : [])], {windowsHide:true,stdio:["ignore","pipe","inherit"],
+  "--database",path.join(tmp,"shared library.sqlite3"),...(migrating ? ["--migrate"] : ["--create"])], {windowsHide:true,stdio:["ignore","pipe","inherit"],
     env:{...process.env,PYTHONIOENCODING:"utf-8"}});
 let edge, socket;
 async function until(task) {
@@ -84,7 +86,9 @@ try {
     if(res.exceptionDetails) throw Error(res.exceptionDetails.text);
     return res.result.value;
   }
-  const ready=expr=>until(()=>js("!document.querySelector('main').inert && ("+expr+")"));
+  const ready=expr=>until(()=>js("!document.querySelector('main').inert && ("+expr+")")).catch(async error=>{
+    throw Error(error.message+" · "+expr+" · "+await js("el('message')?.textContent"));
+  });
   async function choose(selector,filename,content) {
     const file=path.join(tmp,filename);
     await writeFile(file,content);
@@ -94,6 +98,14 @@ try {
   }
   async function screenshot(name) {
     if (!process.argv[2]) return;
+    await js(`if(typeof showWorkspace==='function')showWorkspace(${
+      JSON.stringify(name.startsWith('source-') ? 'sources' : name.startsWith('character') ? 'characters' :
+      name.startsWith('handoff') || name==='production' ? 'production' : name==='library' ? 'library' : 'script')},false)`);
+    const target=({'editor':'title','history':'history','library':'storyCards','production':'productionTracking',
+      'characters':'characterForm','character-import':'importProposals','character-check':'characterResults',
+      'character-pronunciation':'characterResults','source-import':'sourcePreview','source-reader':'sourceReadingArea',
+      'source-context':'sourceContextForm','handoff-preview':'handoffPreview','handoff-history':'handoffHistoryTitle'})[name];
+    if(target)await js(`{const n=el(${JSON.stringify(target)});for(let p=n?.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;n?.scrollIntoView({block:'start'});}`);
     await mkdir(process.argv[2],{recursive:true});
     const {data}=await send("Page.captureScreenshot",{format:"png"});
     await writeFile(path.join(process.argv[2],name+".png"),Buffer.from(data,"base64"));
@@ -155,6 +167,7 @@ try {
   await ready("document.querySelector('.pair strong')?.textContent.includes('#2') && document.querySelectorAll('#diff strong')[1]?.textContent.includes('#1')");
   await js("const select=document.querySelector('#episodes'); select.selectedIndex=1; select.dispatchEvent(new Event('change'))");
   await ready("document.querySelector('#desk').hidden");
+  assert.deepEqual(await js("[el('sections').children.length,el('save').disabled]"),[0,true]);
   await js("select.selectedIndex=0; select.dispatchEvent(new Event('change'))");
   await ready("document.querySelector('#speed').value === '220'");
   const units = script.sections.map(s => s.text).join(" ").split(/\s+/).length;
@@ -328,6 +341,15 @@ try {
   await characterWorkflow({js,ready,choose,screenshot,send,tmp});
   await sourceWorkflow({js,ready,choose,screenshot,send,tmp,python});
   await handoffWorkflow({js,ready,screenshot,send,tmp,python});
+  try {
+    await studioWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
+    await studioConsistencyWorkflow({js,ready,choose,waitFor:until});
+  }
+  catch(error) {
+    console.error('Studio state',await js("({page:studioPage,message:el('message').textContent,sourceHidden:el('sourceContent').hidden,sourcePreview:sourcePreviewRequest,invalid:[...document.querySelectorAll(':invalid')].map(n=>n.id)})"));
+    if(process.argv[2]) {const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(process.argv[2],'studio-failure.png'),Buffer.from(data,'base64'));}
+    throw error;
+  }
   }
 } finally {
   socket?.close(); edge?.kill(); host.kill();

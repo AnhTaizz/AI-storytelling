@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import initialize
 from .management import chapter_range, check_scope, manage
-from . import characters, sources, handoff
+from . import characters, sources, handoff, studio
 
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
@@ -60,7 +60,18 @@ class Workspace:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
-            db.execute("BEGIN" if action in {"library", "read", "history"} else "BEGIN IMMEDIATE")
+            db.execute("BEGIN" if action in {"library", "read", "history", "studio_summary", "studio_info", "studio_measure"} else "BEGIN IMMEDIATE")
+            if action == "studio_measure":
+                texts,rate = data["texts"],data.get("wpm",WPM)
+                require(isinstance(texts,list) and all(isinstance(t,str) for t in texts),"Danh sách lời dẫn không hợp lệ.")
+                require(sum(len(t.encode("utf-8")) for t in texts)<=LIMIT and type(rate) is int and rate>0,"Lời dẫn hoặc tốc độ không hợp lệ.")
+                words = count_words("\n\n".join(texts))
+                return dict(words=words,seconds=round(words*60/rate))
+            if action == "studio_summary":
+                return studio.overview(db)
+            if action == "studio_info":
+                return dict(application="AI Storytelling Studio",version=studio.APP_VERSION,
+                            database=str(self.path.resolve()),schema=db.execute("PRAGMA user_version").fetchone()[0])
             if action.startswith("handoff_"):
                 return handoff.execute(db,action,data)
             if action.startswith("source_"):

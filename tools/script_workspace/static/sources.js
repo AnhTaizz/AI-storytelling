@@ -221,7 +221,10 @@ bind("sourceContextForm","submit",async()=>{
     (chapter<start ? history : current).push(Number(select.value));
   }
   await api("source_select",sourceData({expected:sourceDisplayedSelectionRevision,selection:{collection:sourceCollection,current,history}}));
-  sourceState=await api("source_state",sourceData());renderSourceContext();clearSourceDraft("sourceContextForm");
+  try {
+    sourceState=await api("source_state",sourceData());renderSourceContext();clearSourceDraft("sourceContextForm");
+    renderStudioSourceSummary(sourceState);
+  } catch(error) {renderStudioSourceSummary(null,true);throw Error("Đã lưu lựa chọn nguồn; chưa tải được bản tóm tắt. "+error.message);}
   el("message").textContent="Đã ghim bộ phiên bản nguồn. Bản nhập mới không thay lựa chọn này.";
 });
 function downloadSource(result,type) {
