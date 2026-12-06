@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import initialize
 from .management import chapter_range, check_scope, manage
-from . import characters, sources
+from . import characters, sources, handoff
 
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
@@ -61,6 +61,8 @@ class Workspace:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN" if action in {"library", "read", "history"} else "BEGIN IMMEDIATE")
+            if action.startswith("handoff_"):
+                return handoff.execute(db,action,data)
             if action.startswith("source_"):
                 return sources.execute(db,action,data)
             if action in {"characters", "character_save", "character_archive", "character_preview", "character_apply",

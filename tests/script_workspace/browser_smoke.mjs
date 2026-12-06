@@ -8,11 +8,12 @@ import {once} from "node:events";
 import {setTimeout as pause} from "node:timers/promises";
 import {characterWorkflow} from "./character_workflow.mjs";
 import {sourceWorkflow} from "./source_workflow.mjs";
+import {handoffWorkflow} from "./handoff_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
 const migration = process.env.WORKSPACE_MIGRATION;
-const migrating = ["1","2","3"].includes(migration);
+const migrating = ["1","2","3","4"].includes(migration);
 if (migrating) {
   const seed = spawnSync(python, ["-c", [
     "import sqlite3,sys,json",
@@ -26,7 +27,7 @@ if (migrating) {
     "db.commit()", "db.close()"
   ].join("\n"),path.join(tmp,"shared library.sqlite3")], {windowsHide:true});
   assert.equal(seed.status,0,seed.stderr.toString());
-  if (migration === "2" || migration === "3") {
+  if (["2","3","4"].includes(migration)) {
     const upgrade = spawnSync(python,["-c",[
       "import sqlite3,sys,json",
       "from pathlib import Path",
@@ -34,8 +35,13 @@ if (migrating) {
       "w=Workspace(Path(sys.argv[1]),migrate=True)",
       "w.execute('production',dict(episode=77,version=88,review='done',notes='Retained production'))",
       "w.execute('character_save',dict(story='legacy',revision=0,character=dict(display='Retained character',first_chapter=1,known_through=1,pronunciation=dict(hint='Retained hint',confirmed=True))))",
+      "if sys.argv[2]=='4':",
+      "    col=w.execute('source_collection',dict(story='legacy',title='Retained source',language='en'))['collection']",
+      "    req=dict(story='legacy',collection=col,files=[dict(path='chapter_1.txt',order=1,bytes='TGVnYWN5IHNvdXJjZQ==')],layout='keep')",
+      "    preview=w.execute('source_preview',req)",
+      "    w.execute('source_apply',dict(**req,token=preview['token']))",
       "db=sqlite3.connect(sys.argv[1])",
-      "[db.execute('DROP TABLE '+name) for name in ('source_selections','source_links','source_revisions','source_documents','source_collections')]",
+      "[db.execute('DROP TABLE '+name) for name in (('handoffs',) if sys.argv[2]=='4' else ('handoffs','source_selections','source_links','source_revisions','source_documents','source_collections'))]",
       "db.execute('PRAGMA user_version='+sys.argv[2])", "db.commit()", "db.close()"
     ].join("\n"),path.join(tmp,"shared library.sqlite3"),migration],{windowsHide:true});
     assert.equal(upgrade.status,0,upgrade.stderr.toString());
@@ -100,12 +106,18 @@ try {
     assert.equal(await js("el('seasons').selectedOptions[0].text.startsWith('Di sản Phase 1')"),true);
     assert.equal(await js("document.querySelector('#sections textarea').value"),"Legacy narration");
     assert.equal(await js("fetch(el('txt').href).then(r=>r.text())"),"Legacy narration\n");
-    if (migration === "2" || migration === "3") {
+    if (["2","3","4"].includes(migration)) {
       assert.deepEqual(await js("[characterState.characters[0].display,characterState.characters[0].pronunciation.hint]"),["Retained character","Retained hint"]);
       assert.equal(await js("JSON.parse(library.rows[0].production).version"),88);
       assert.equal(await js("JSON.parse(library.rows[0].production).review"),"done");
       await js("el('characterCutoff').value=1;el('exportPronunciation').click()");
       await ready("!el('message').textContent.includes('schema')");
+      if(migration === "4") {
+        assert.equal(await js("sourceState.revisions.length"),1);
+        await js("el('handoffPanel').open=true;document.querySelector('#handoffForm button').click()");
+        await ready("handoffPreviewRequest?.script_version === 88");
+        assert.equal(await js("el('handoffPreview').textContent.includes('NGUỒN CHƯA XÁC MINH')"),true);
+      }
     }
     console.log("Browser migration acceptance passed (source phase "+migration+")");
   } else {
@@ -315,6 +327,7 @@ try {
   console.log("Browser workflow passed");
   await characterWorkflow({js,ready,choose,screenshot,send,tmp});
   await sourceWorkflow({js,ready,choose,screenshot,send,tmp,python});
+  await handoffWorkflow({js,ready,screenshot,send,tmp,python});
   }
 } finally {
   socket?.close(); edge?.kill(); host.kill();

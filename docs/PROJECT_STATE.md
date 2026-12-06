@@ -1861,3 +1861,31 @@ successful guarded navigation, binds exports to the displayed saved-selection
 revision, and enforces manual reference chapter scope. Historical/current references
 remain explicit manual records; new future or unverified-scope references are refused.
 Existing records are retained and classified without a schema change or migration.
+
+## Production Handoff Phase 5 (2026-12-06)
+
+The owner accepted PR #67 at exact HEAD `492e9cf` and authorized normal merge
+`f0b7947`. The merge tree matches the reviewed revision and post-merge CI run
+`47616038846` passed before Phase 5 implementation. GitHub cleanup removed the
+Phase 4 branch; it was restored at the exact reviewed reference.
+
+The offline handoff screen previews the saved production pin, source selection,
+manual review state and pronunciation revision. Explicitly confirmed snapshots
+retain exact narration/script text, safe optional naming/reference data and file
+checksums in immutable ZIP history. Schema v5 migration adds that history after
+explicit consent and consistent backup; all verification uses synthetic libraries.
+
+AI-Voice-Studio remote main is `734db825`, matching the supplied reference. Its
+UTF-8 TXT import and source/target dictionary entry contracts were inspected.
+Native handoff ZIP import is not implemented there; manual transfer, a proposed
+consumer contract and synthetic fixture are documented. Pronunciation Lab's manual
+JSON candidates are a separate contract. No Voice Studio code or owner databases
+were changed, no TTS/GPU/API inference was invoked, and DEC-009 remains in force.
+Independent review is pending. [Vietnamese handoff guide](guides/script-workspace/README.md#bàn-giao-sản-xuất-ngoại-tuyến).
+
+PR #68 final validator follow-up checks normalized pronunciation ownership and
+per-identity target consistency independently of the supplied conflicts list.
+Scoped glossary packages also require valid per-character chapter cutoffs and
+known in-scope reference evidence. Rehashed adversarial ZIP regressions cover both
+checks while retaining valid v1 packages and equivalent same-identity spellings.
+No schema change, owner-library migration or Voice Studio change is involved.

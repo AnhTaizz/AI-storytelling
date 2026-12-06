@@ -48,6 +48,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
   const story=context.story, season=context.season;
   const characterState = story ? await api("characters",{story}) : null;
   const sourceState = story ? await api("source_state",{story,episode:id}) : null;
+  const handoffHistory = row ? await api("handoff_history",{story,episode:id}) : [];
   Object.assign(library,{rows,episode:id,history,current,dirty:false,scriptDirty:false,formDirty:null,
     story,season,stories:context.stories,seasons:context.seasons,filters:context.filters});
   restoreFilters(library.filters);
@@ -60,6 +61,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
   renderManagement(row);
   renderCharacters(characterState,story,row);
   renderSources(sourceState);
+  renderHandoff(handoffHistory);
   el("context").textContent=story ? story+" / "+(el("seasons").selectedOptions[0]?.text || "Chưa có mùa") : "Thư viện cá nhân";
   el("title").textContent=current?.script.title_idea || (row ? "Tập chưa có kịch bản" : "Chọn hoặc tạo tập");
   el("empty").textContent="Tạo mùa, thêm tập rồi nhập kịch bản JSON hoặc TXT để bắt đầu.";

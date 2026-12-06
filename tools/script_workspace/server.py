@@ -13,7 +13,8 @@ from .workspace import LIMIT, ROOT, Workspace, encode
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/app.css": ("app.css", "text/css"), "/manage.js": ("manage.js", "text/javascript"),
-          "/characters.js": ("characters.js", "text/javascript"), "/sources.js": ("sources.js", "text/javascript")}
+          "/characters.js": ("characters.js", "text/javascript"), "/sources.js": ("sources.js", "text/javascript"),
+          "/handoff.js": ("handoff.js", "text/javascript")}
 
 
 def server(workspace, port):
@@ -91,7 +92,7 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
-    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v4")
+    parser.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v5")
     args = parser.parse_args()
     try:
         workspace = Workspace(args.database.expanduser(), migrate=args.migrate)
