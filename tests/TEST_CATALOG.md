@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 161 — test functions: 1635
+Suites: 14 — test files: 162 — test functions: 1638
 
 ## canonical_story
 
@@ -794,12 +794,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`,
 - `SchemaTests.test_rejects_unrelated_and_future_databases_without_changes`
 - `SchemaTests.test_phase4_upgrade_preserves_source_library_recovers_interruption_and_refuses_old_loader`
 
-### test_server (3)
+### test_server (4)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.server`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ServerTests.test_editor_workflow_exports_saved_versions`
 - `ServerTests.test_cover_upload_validation_and_download_integrity`
 - `ServerTests.test_paths_origins_and_invalid_requests`
+- `ServerTests.test_explicit_startup_and_windows_launcher_preserve_existing_v5_libraries`
 
 ### test_sources (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.sources`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -812,6 +813,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.sources`
 - `SourceTests.test_context_exact_selection_hash_integrity_no_future_and_glossary_scope`
 - `SourceTests.test_export_requires_exact_displayed_selection_revision_across_windows`
 - `SourceTests.test_reference_episode_scope_enforced_and_legacy_records_classified_without_rewrites`
+
+### test_studio (2)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.studio`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `StudioTests.test_overview_uses_saved_active_library_records_and_valid_production_pins`
+- `StudioTests.test_draft_measurement_reuses_narration_units_without_saving_text`
 
 ### test_workspace (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

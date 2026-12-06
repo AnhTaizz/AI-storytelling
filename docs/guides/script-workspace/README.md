@@ -1,13 +1,69 @@
-# Bàn biên tập kịch bản
+# AI Storytelling Studio
 
-Từ thư mục gốc của nhánh có tính năng này, dùng Python 3.13 trở lên. Nếu môi trường đã có `jsonschema` theo requirements của repo, có thể chạy ngay lệnh thứ hai.
+Ứng dụng biên tập tiếng Việt chạy cục bộ, gồm bảy không gian làm việc trên thanh bên. Dùng Python 3.13 trở lên và môi trường hiện có của repo. Không cần khóa API.
 
 ```sh
 python -m pip install -r requirements-canonical-story.txt -r requirements-media-ingest.txt
-python -m tools.script_workspace.server
 ```
 
-Mở **http://127.0.0.1:8766/** trên máy đang chạy ứng dụng. Dùng `--port 8767` nếu cổng đã có người dùng. Nhấn Ctrl+C ở terminal để dừng. Ứng dụng chạy cục bộ và không cần khóa API.
+Trong PowerShell, mở **đúng thư viện đã tồn tại** bằng đường dẫn tuyệt đối. Nên giữ thư viện ngoài các feature worktree dùng tạm:
+
+```powershell
+.\Start-Studio.ps1 -Database "D:\AI-Storytelling\library.sqlite3"
+```
+
+Launcher dùng `WORKSPACE_PYTHON`, `.venv` hoặc môi trường `.local/m7-qa-venv` của checkout nếu có, rồi Python trên PATH. Có thể chỉ định môi trường đã cài dependencies bằng `-Python "C:\MoiTruong\Scripts\python.exe"`. Launcher không tự cài thư viện, chuyển dữ liệu, nâng schema hoặc tạo thư viện khi gõ sai đường dẫn.
+
+Nếu PowerShell mặc định chặn mọi script cục bộ, có thể chạy script repo đã tin cậy trong **một tiến trình** cho phép script cục bộ. Lệnh này không thay chính sách thường trực và vẫn tôn trọng chính sách quản trị máy:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Start-Studio.ps1 -Database "D:\AI-Storytelling\library.sqlite3"
+```
+
+Chỉ khi **chủ động tạo thư viện trống mới**, dùng:
+
+```powershell
+.\Start-Studio.ps1 -Database "D:\AI-Storytelling\thu-vien-moi.sqlite3" -Create
+```
+
+`-Create` từ chối nếu tệp đã tồn tại. Không dùng lệnh này để mở lại thư viện cũ. Nếu thư viện đang nằm trong checkout trước, truyền chính đường dẫn đó; đổi đường dẫn không tự di chuyển dữ liệu.
+
+Mở **http://127.0.0.1:8766/** trên máy đang chạy ứng dụng. Dùng `-Port 8767` nếu cổng đã có người dùng. Nhấn Ctrl+C ở terminal để dừng. Trên các hệ điều hành khác hoặc khi dùng Python trực tiếp:
+
+```sh
+python -m tools.script_workspace.server --database "/duong-dan/library.sqlite3"
+# Chỉ tạo mới: thêm --create ở một đường dẫn chưa tồn tại.
+```
+
+Không có `--create`, máy chủ từ chối đường dẫn không tồn tại, kể cả đường dẫn mặc định `.local/script_workspace/library.sqlite3`. Thư viện schema v5 mở trực tiếp, không cần migration. Thư viện cũ cần phê duyệt riêng trước khi chạy `--migrate` như phần nâng cấp bên dưới. Trong triển khai, mọi dữ liệu dùng thử đều là dữ liệu tổng hợp; không mở thư viện thật của chủ sở hữu.
+
+## Làm việc trong Studio
+
+Thanh chọn trên cùng luôn cho biết tác phẩm, mùa và tập. Nhãn bên cạnh tên không gian cho biết nháp mới nhất và bản sản xuất đã ghim. Thanh bên thu gọn bằng nút cuối thanh; trên màn hình hẹp, bảy mục trở thành thanh điều hướng ngang có thể cuộn.
+
+| Không gian | Công việc |
+| --- | --- |
+| **Tổng quan** | Số tác phẩm đang hoạt động, số tập, tập có kịch bản, tập có bản ghim được duyệt thủ công và gói bàn giao. Số liệu chỉ tính tác phẩm chưa lưu trữ; công việc gần đây mở đúng tập để tiếp tục. Không suy ra phê duyệt M1/M9. |
+| **Tác phẩm** | Tìm theo tên/mã/thông tin, hiện tác phẩm lưu trữ, đổi lưới bìa/danh sách, thêm tác phẩm/mùa/tập và nhập season.json. Chọn **Mở tác phẩm** để xem thông tin, rồi **Mở kịch bản** ở một tập. |
+| **Kịch bản** | Nhập JSON/TXT, sửa lời dẫn, đi thẳng đến đoạn bằng mục lục, lưu bản mới, đối chiếu/khôi phục và xuất bản nháp chính xác. Nút lưu luôn ở thanh công cụ; Ctrl+S cũng lưu bản đang sửa. |
+| **Nguyên tác** | Chọn bộ nguồn, đọc chương/bản nguồn, tìm cục bộ, tải byte gốc. Mở riêng các phần thông tin bộ nguồn, nhập/xem trước, tham chiếu và bộ nguồn đã ghim của tập. |
+| **Nhân vật** | Danh sách/lọc bên trái và chi tiết bên phải trên màn hình rộng. Phần **Nhập dữ liệu, kiểm tra và xuất theo chương** chứa các luồng nhập, kiểm tra tên, xem trước cách đọc và xuất. |
+| **Sản xuất** | Tiến độ thủ công, bản ghim chính xác, phạm vi chương, nguồn đã chọn, xem trước bàn giao và lịch sử ZIP bất biến. Nháp mới không thay pin. |
+| **Cài đặt** | Giao diện sáng/tối, thu gọn thanh bên, tốc độ đọc; phiên bản ứng dụng, đường dẫn SQLite đang dùng và schema. Cài đặt trình duyệt được ghi nhớ cho địa chỉ Studio. |
+
+Chuyển không gian trong **cùng tập** giữ lời dẫn, metadata, biểu mẫu nguồn/nhân vật, tệp đã chọn và bản xem trước. Đổi tác phẩm/mùa/tập vẫn hỏi trước khi bỏ bản nháp. Nếu hủy hoặc tải lỗi, lựa chọn đã mở và mọi bản nháp vẫn ở đúng đích ghi. Những thao tác lưu hoặc thay dữ liệu có cảnh báo riêng tiếp tục dùng xác nhận cũ; chuyển trang không tự lưu.
+
+Trong Kịch bản, **Đọc cùng nguyên tác** mở cùng bộ đọc nguồn đang dùng, không tạo bản sao hoặc ghim nguồn mới. Hai vùng đọc/sửa cuộn độc lập. Đến Nguyên tác để chọn bộ nguồn hoặc nhập chương; quay về vẫn giữ lời dẫn. **Chế độ tập trung** ẩn điều hướng; Esc hoặc **Thoát tập trung** đưa thanh bên trở lại. Mục lục đưa con trỏ trực tiếp vào đoạn cần sửa. Thống kê bản nháp gọi lại bộ đếm xác định hiện có; chỉ là ước tính, không sửa hay lưu lời dẫn.
+
+![Tổng quan từ thư viện tổng hợp](studio-overview-1920.png)
+
+![Editor và nguyên tác ở màn hình laptop](studio-editor-1366.png)
+
+![Studio ở màn hình hẹp](studio-mobile-390.png)
+
+![Cài đặt giao diện tối và thông tin thư viện](studio-settings-dark.png)
+
+[Editor trước](studio-before-editor.png) / [sau](studio-editor-1366.png) và [thư viện trước](studio-before-library.png) / [sau](studio-library-1366.png) là ảnh chụp ứng dụng thật bằng dữ liệu tổng hợp. [Kết quả nghiệm thu Phase 6](STUDIO_PHASE6.md).
 
 1. Trong **Thêm truyện**, nhập mã nguồn cố định và tên hiển thị. Dùng `scope.story_id` từ manifest nếu đã có truyện trong pipeline. Chọn truyện rồi tạo mùa hoặc nhóm tập, sau đó thêm tập bằng số tập. Có thể mở `season.json` trong **Thêm truyện và tập** sau khi chọn đúng truyện và mùa đích. Nhập lại vào cùng mùa giữ nguyên mã tập và lịch sử.
 2. Trong **Nhập kịch bản**, chọn nguồn gốc rồi chọn tệp UTF-8, tối đa 2 MiB. Chọn **Pipeline tạo** cho `script_v1.json`, các bản Script JSON tiếp theo hoặc `script_final.txt` từ thư mục chạy. Chọn **Nhập từ bên ngoài** cho kịch bản tự mang vào. Tệp JSON cần đúng schema Script v0. Tệp TXT lấy tên tệp làm tiêu đề và tách đoạn theo dòng trắng.

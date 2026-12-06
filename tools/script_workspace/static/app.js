@@ -20,7 +20,7 @@ async function perform(task) {
   el("message").textContent = "";
   try { await task(); }
   catch (err) { el("message").textContent = err.message; }
-  finally { main.inert = false; }
+  finally { main.inert = false; if(typeof updateStudioIndicators==="function")updateStudioIndicators(); }
 }
 function bind(id, event, task) {
   el(id).addEventListener(event, e => { e.preventDefault(); perform(task); });
@@ -49,6 +49,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
   const characterState = story ? await api("characters",{story}) : null;
   const sourceState = story ? await api("source_state",{story,episode:id}) : null;
   const handoffHistory = row ? await api("handoff_history",{story,episode:id}) : [];
+  const [summary,info] = await Promise.all([api("studio_summary"),api("studio_info")]);
   Object.assign(library,{rows,episode:id,history,current,dirty:false,scriptDirty:false,formDirty:null,
     story,season,stories:context.stories,seasons:context.seasons,filters:context.filters});
   restoreFilters(library.filters);
@@ -62,7 +63,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
   renderCharacters(characterState,story,row);
   renderSources(sourceState);
   renderHandoff(handoffHistory);
-  el("context").textContent=story ? story+" / "+(el("seasons").selectedOptions[0]?.text || "Chưa có mùa") : "Thư viện cá nhân";
+  el("context").textContent=story ? (library.stories.find(s=>s.id===story)?.title || story)+" / "+(el("seasons").selectedOptions[0]?.text || "Chưa có mùa") : "Thư viện cá nhân";
   el("title").textContent=current?.script.title_idea || (row ? "Tập chưa có kịch bản" : "Chọn hoặc tạo tập");
   el("empty").textContent="Tạo mùa, thêm tập rồi nhập kịch bản JSON hoặc TXT để bắt đầu.";
   el("importPanel").hidden = !row;
@@ -73,7 +74,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
     el("title").textContent = current?.script.title_idea || "Tập chưa có kịch bản";
     el("empty").textContent = "Chọn tệp JSON hoặc TXT rồi nhấn Nhập vào tập.";
   }
-  if (!current) return;
+  if (!current) {el("sections").replaceChildren();el("save").disabled=true;renderStudio(summary,info);return;}
   const top = history[0];
   showEstimate();
   el("sections").replaceChildren(...current.script.sections.map((s,i) => {
@@ -96,11 +97,13 @@ async function openEpisode(row, rows=library.rows, context=library) {
   el("prior").value = history[1]?.id || top.id;
   el("against").replaceChildren(...history.map(h => option(titleOf(h), h.id)));
   tab(false);
+  renderStudio(summary,info);
 }
 async function compare() {
   const version = Number(el("prior").value), head = library.history[0], target = Number(el("against").value);
   const prior = library.history.find(h => h.id === version);
   const old = await api("read", {episode:library.episode,version});
+  for(const format of ["txt","json"])el("selected"+format).href="/export."+format+"?episode="+library.episode+"&version="+version;
   el("lineage").textContent = [prior.filename, prior.parent ? "Bản cha #" + prior.parent : "Bản đầu tiên",
     prior.restored && "Khôi phục từ #" + prior.restored].filter(Boolean).join(" · ");
   const texts = script => new Map(script.sections.map(s => [s.beat_id,s.text]));
@@ -162,6 +165,7 @@ bind("upload","submit",async () => {
   for (let i=0; i<bytes.length; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
   await save("import",{filename:file.name,kind:el("kind").value,bytes:btoa(binary)});
   el("file").value = "";
+  el("scriptImportBox").open=false;
 });
 bind("save","click",() => save("edit",{texts:[...el("sections").querySelectorAll("textarea")].map(e=>e.value)}));
 bind("versions","click",async () => { await compare(); tab(true); });
@@ -173,11 +177,11 @@ const speedKey = "script-workspace.narration-speed";
 let speed;
 try { speed = Number(localStorage.getItem(speedKey)); } catch { /* Storage may be disabled. */ }
 function showEstimate() {
-  const {words, wpm} = library.current;
+  const {words, wpm} = library.current || {words:0,wpm:220};
   const rate = Number.isSafeInteger(speed) && speed > 0 ? speed : wpm;
   el("speed").value = rate;
   const seconds = Math.round(words * 60 / rate);
-  el("meta").textContent = titleOf(library.history[0]) + " · " + words + " đơn vị lời dẫn · Ước tính " +
+  el("meta").textContent = (library.history[0] ? titleOf(library.history[0]) : "Chưa có kịch bản") + " · " + words + " đơn vị lời dẫn · Ước tính " +
     Math.floor(seconds / 60) + " phút " + (seconds % 60) + " giây";
 }
 bind("speed","change", () => {
@@ -190,4 +194,5 @@ bind("speed","change", () => {
   showEstimate();
   try { localStorage.setItem(speedKey, String(speed)); }
   catch { el("message").textContent = "Tốc độ đọc chỉ được lưu cho lần mở này."; }
+  if(library.scriptDirty) measureDraft();
 });
