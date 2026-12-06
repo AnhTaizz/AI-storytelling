@@ -50,7 +50,7 @@ class SchemaTests(unittest.TestCase):
             pronunciation=dict(hint="Cách đọc",confirmed=True))))
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE stories SET cover=?,cover_type='image/png'",(b"opaque-original-cover",))
-            for table in ("source_selections","source_links","source_revisions","source_documents","source_collections"):
+            for table in ("handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
                 db.execute(f"DROP TABLE {table}")
             db.execute("PRAGMA user_version=2")
 
@@ -138,7 +138,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(len(backups), 1)
         self.assertEqual(self.contents(backups[0]), before)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(db.execute("SELECT title FROM seasons").fetchall(), [("Di sản Phase 1",)] * 2)
         Workspace(self.path, migrate=True)
@@ -183,7 +183,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         workspace = Workspace(self.path,migrate=True)
         self.assertEqual(self.rows(self.path),before)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],4)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],5)
         package = self.path.parent/"old3"/"phase3"
         package.mkdir(parents=True)
         fixture_schema = self.path.parent/"schemas/story_pipeline/script_v0.schema.json"
@@ -233,7 +233,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(self.contents(self.path), before)
 
     def test_rejects_unrelated_and_future_databases_without_changes(self):
-        for version in (0, 5):
+        for version in (0, 6):
             with self.subTest(version=version):
                 with closing(sqlite3.connect(self.path)) as db:
                     db.execute("CREATE TABLE IF NOT EXISTS notes(text)")
@@ -242,3 +242,77 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
                 with self.assertRaises(sqlite3.DatabaseError):
                     Workspace(self.path, migrate=True)
                 self.assertEqual(self.path.read_bytes(), before)
+
+    def test_phase4_upgrade_preserves_source_library_recovers_interruption_and_refuses_old_loader(self):
+        self.phase2()
+        workspace=Workspace(self.path,migrate=True)
+        collection=workspace.execute("source_collection",dict(story="book",title="Legacy source",language="ja"))["collection"]
+        request=dict(story="book",collection=collection,layout="keep",files=[dict(path=f"chapter_{n}.txt",order=n,
+            bytes=base64.b64encode(("\ufeff第"+str(n)+"章\r\n\r\nSource 😀\r\n").encode()).decode()) for n in range(4)])
+        preview=workspace.execute("source_preview",request)
+        ids=workspace.execute("source_apply",dict(**request,token=preview["token"]))["revisions"]
+        workspace.execute("source_select",dict(story="book",episode=1,expected=0,
+            selection=dict(collection=collection,current=ids[1:],history=ids[:1])))
+        source=workspace.execute("source_read",dict(story="book",collection=collection,revision=ids[1]))
+        workspace.execute("source_link",dict(story="book",episode=1,collection=collection,revision=ids[1],
+            script_version=1,section="B1",passage=source["passages"][0]["id"]))
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DROP TABLE handoffs")
+            db.execute("PRAGMA user_version=4")
+        tables=("stories","seasons","episodes","versions","source_collections","source_documents","source_revisions","source_links","source_selections")
+        def rows(path):
+            with closing(sqlite3.connect(path)) as db:
+                return {table:db.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in tables}
+        before,original=rows(self.path),self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError,"--migrate"):
+            Workspace(self.path)
+        self.assertEqual(self.path.read_bytes(),original)
+        code="""
+import os,sys
+from pathlib import Path
+from tools.script_workspace import schema
+original=schema.sqlite3.connect
+def connect(*args,**kwargs):
+    db=original(*args,**kwargs)
+    db.set_trace_callback(lambda sql: os._exit(7) if sql.startswith('CREATE TRIGGER handoff_delete') else None)
+    return db
+schema.sqlite3.connect=connect
+schema.initialize(Path(sys.argv[1]),migrate=True)
+"""
+        result=subprocess.run([sys.executable,"-c",code,str(self.path)],capture_output=True)
+        self.assertEqual(result.returncode,7,result.stderr)
+        self.assertEqual(rows(self.path),before)
+        backup=next(self.path.parent.glob("*.schema4-*.bak"))
+        self.assertEqual(rows(backup),before)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],4)
+            self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'handoff%'").fetchall(),[])
+        workspace=Workspace(self.path,migrate=True)
+        self.assertEqual(rows(self.path),before)
+        package=self.path.parent/"old4"/"phase4";package.mkdir(parents=True)
+        fixture_schema=self.path.parent/"schemas/story_pipeline/script_v0.schema.json"
+        fixture_schema.parent.mkdir(parents=True,exist_ok=True)
+        fixture_schema.write_bytes(subprocess.check_output(["git","show","492e9cf:schemas/story_pipeline/script_v0.schema.json"]))
+        (package/"__init__.py").write_text("",encoding="utf8")
+        for module in ("schema","management","characters","sources","workspace"):
+            (package/f"{module}.py").write_bytes(subprocess.check_output(["git","show",f"492e9cf:tools/script_workspace/{module}.py"]))
+        original=self.path.read_bytes()
+        code="""
+import sys,sqlite3
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from phase4.workspace import Workspace
+try:
+    Workspace(Path(sys.argv[2]))
+except sqlite3.DatabaseError:
+    sys.exit(0)
+sys.exit(1)
+"""
+        result=subprocess.run([sys.executable,"-c",code,str(package.parent),str(self.path)],capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(self.path.read_bytes(),original)
+        self.assertEqual(rows(self.path),before)
+        self.assertEqual(workspace.execute("source_links",dict(story="book",episode=1))[0]["status"],"resolved")
+        preview=workspace.execute("handoff_preview",dict(story="book",episode=1,mode="selected_references"))
+        result=workspace.execute("handoff_create",dict(story="book",episode=1,mode="selected_references",token=preview["token"],confirm=True))
+        self.assertEqual(result["script_version"],1)

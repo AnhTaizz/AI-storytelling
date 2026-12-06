@@ -1,0 +1,19 @@
+{
+  "proposal_version": "STORYTELLING_VOICE_CONSUMER/v1",
+  "producer_format": "STORYTELLING_HANDOFF/v1",
+  "consumer_repository": "AnhTaizz/AI-Voice-Studio",
+  "reviewed_commit": "734db825436b24903233c5f32a2212642819097c",
+  "native_package_importer": false,
+  "manual_text_input": "narration.txt",
+  "text_encoding": "UTF-8",
+  "max_text_file_bytes": 4194304,
+  "max_script_characters": 1000000,
+  "dictionary_file": "pronunciation.json",
+  "dictionary_entry_fields": ["source", "target"],
+  "manual_scope_fields": ["scope", "scope_id"],
+  "automatic_dictionary_application": false,
+  "pronunciation_lab_candidates": "Separate schema v1 or Builder v2; this handoff is not that native candidate input",
+  "segmentation_owner": "AI-Voice-Studio",
+  "tts_invoked": false,
+  "fixture": "storytelling-handoff-v1.zip"
+}

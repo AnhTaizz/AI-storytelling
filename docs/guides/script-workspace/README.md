@@ -105,7 +105,7 @@ Danh sách `rules` chỉ chứa quy tắc thay thế không mơ hồ; `conflicts
 
 ![Gợi ý tên và đại từ cạnh từng đoạn](character-check.png)
 
-Nhân vật và chân dung được lưu theo mã trong metadata SQLite. Ranh giới tương thích schema tiếp tục bảo vệ dữ liệu khỏi workspace cũ. Mọi dữ liệu và bản ghim Phase 1–3 được giữ lại khi nâng lên v4.
+Nhân vật và chân dung được lưu theo mã trong metadata SQLite. Ranh giới tương thích schema tiếp tục bảo vệ dữ liệu khỏi workspace cũ. Mọi dữ liệu và bản ghim Phase 1–4 được giữ lại khi nâng lên v5.
 
 ## Nguồn truyện
 
@@ -160,17 +160,39 @@ Gói bị từ chối khi tập chưa khai báo phạm vi, thiếu chương, nhi
 
 Gói dùng ngoại tuyến để bạn tự mang vào ChatGPT Web hoặc tích hợp pipeline sau này. Workspace không gọi LLM, tạo plan, thay retrieval hoặc ghi vào bộ nhớ pipeline. Phạm vi hiện tại chỉ là nguồn TXT Light Novel / Web Novel cục bộ.
 
-## Nâng cấp thư viện lên schema v4
+## Bàn giao sản xuất ngoại tuyến
 
-Ứng dụng dùng `PRAGMA user_version=4`. Thư viện Phase 1, schema v2 hoặc v3 cần đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
+1. Trong **Theo dõi sản xuất thủ công**, chọn và lưu chính xác bản kịch bản dùng sản xuất. Bản nháp mới nhất không tự thay bản này. Nếu chưa có pin, màn hình bàn giao yêu cầu quay lại chọn bản.
+2. Mở **Bàn giao sản xuất · gói ngoại tuyến**. Chọn **Văn bản thủ công · nguồn chưa xác minh**, hoặc **Kèm định vị theo bộ nguồn đã ghim · chưa xác minh sự kiện**. Chế độ định vị cần nguồn đã ghim hợp lệ; chương lịch sử chỉ được kèm khi đã chọn trong bộ nguồn. Có thể chụp cách đọc và glossary theo phạm vi. Không biết phạm vi thì không kèm cách đọc theo chương/glossary.
+3. Chọn **Xem trước bản ghim và dữ liệu bàn giao**. Kiểm tra mã bản sản xuất, mã mùa/tập, revision lựa chọn nguồn, revision cách đọc, số đơn vị lời dẫn, thời lượng ước tính và trạng thái duyệt thủ công. Đọc lời dẫn nguyên văn theo từng beat ID. Danh sách đoạn thiếu tham chiếu và số tham chiếu bị loại luôn hiển thị; locator đúng không có nghĩa nội dung đúng sự kiện. Duyệt thủ công không thay M1/M9 Script Quality Gate.
+4. Chọn **Xác nhận tạo gói bàn giao** rồi xác nhận hộp thoại với đúng bản ghim và nguồn vừa xem. Nếu pin, tiến độ duyệt, nguồn, cách đọc hoặc tham chiếu đã đổi, thao tác bị từ chối và cần xem trước lại. Bản nháp mới chỉ làm lịch sử báo có bản nháp mới hơn; gói vẫn dùng pin. Lời dẫn/metadata đang sửa không bị lưu hay bỏ khi xem trước hoặc tạo gói.
+5. Trong **Lịch sử gói bất biến**, nhấn **Tải đúng gói đã lưu · ZIP**. Mỗi gói giữ nguyên ZIP và checksum trong SQLite. **Cập nhật lịch sử và so sánh dữ liệu hiện tại** báo khi pin, bản nháp, nguồn hoặc từ điển đã khác. Tải lại gói cũ vẫn đúng byte cũ; muốn bàn giao dữ liệu mới, xem trước và xác nhận tạo gói mới.
+
+![Xem trước chính xác bản sản xuất và cảnh báo bàn giao](handoff-preview.png)
+
+![Lịch sử gói và khác biệt so với dữ liệu mới](handoff-history.png)
+
+Gói `STORYTELLING_HANDOFF/v1` chứa `narration.txt`, `script.json`, manifest và các tệp tùy chọn đủ điều kiện. Lời dẫn giữ nguyên từng section, nối bằng hai LF; không trim hay áp dụng phiên âm. Không chia đoạn theo engine. Chỉ kèm tham chiếu đúng bản ghim, phân giải cơ học được, thuộc phạm vi và các revision nguồn đã ghim; chương trước nằm riêng trong nhóm historical. Gói không chứa nguyên tác, đoạn trích nguồn hay đường dẫn cục bộ từ metadata. Snapshot được giới hạn 8 MiB ZIP / 12 MiB nội dung; cần sao lưu SQLite cùng lịch sử.
+
+### Mang sang AI-Voice-Studio
+
+Đã kiểm tra main của AI-Voice-Studio tại `734db825`. Ứng dụng chưa có native importer cho gói ZIP này. Giải nén gói đã kiểm tra checksum; tại **Tạo giọng → Nhập tệp**, chọn `narration.txt` UTF-8, kiểm tra draft và đợi tự lưu. Đây chỉ là nhập văn bản; không nhấn **Tạo giọng đọc** như một phần nghiệm thu bàn giao.
+
+Nếu có `pronunciation.json`, `entries` cung cấp từng cặp `source` / `target`. Trong **Từ điển → Thêm cách đọc**, nhập **Từ trong kịch bản** và **Cách đọc**, chọn rõ **Áp dụng cho** và project/channel hiện có của Voice Studio. Không dùng mã tập của Script Workspace làm AVS project ID và không mặc định áp dụng toàn ứng dụng. Nếu chưa có AVS project, để việc gắn scope cho workflow AVS riêng sau này. Từ điển của hai ứng dụng không tự đồng bộ. Pronunciation Lab có schema JSON ứng viên riêng, cần mapping/voice/scope và Owner duyệt; không dán nguyên tệp handoff vào đó rồi coi là tương thích.
+
+Workspace chỉ chụp những hint đã được xác nhận tại đây; tính đúng phát âm cho giọng cụ thể vẫn do Owner kiểm tra trong Voice Studio. Voice Studio tiếp tục sở hữu segmentation, áp dụng cách đọc, voice direction, sinh/regenerate audio, nghe duyệt và WAV/SRT. PR này không thay repo đó hoặc thực hiện các thao tác ấy. [Định dạng, validator, bằng chứng contract và fixture tổng hợp](HANDOFF_V1.md).
+
+## Nâng cấp thư viện lên schema v5
+
+Ứng dụng dùng `PRAGMA user_version=5`. Thư viện Phase 1, schema v2/v3/v4 cần đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
 
 ```powershell
 python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3" --migrate
 ```
 
-Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1, hoặc `library.sqlite3.schema2-<id>.bak` / `library.sqlite3.schema3-<id>.bak` cho schema v2/v3. Nâng v2/v3 lên v4 thêm các bảng nguồn trong giao dịch, giữ nguyên mọi hàng dữ liệu cũ, metadata, nhân vật, cách đọc, chân dung và hồ sơ sản xuất. Các tập Phase 1 được đưa vào mùa **Di sản Phase 1** của từng truyện. Mã tập, mã phiên bản, byte nhập gốc, nội dung, bản cha và tham chiếu khôi phục được giữ nguyên. Nếu gián đoạn trước khi hoàn tất giao dịch, SQLite phục hồi về schema trước khi chuyển khi mở lại; bản sao vẫn dùng để phục hồi.
+Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1 hoặc `.schema2-<id>.bak`, `.schema3-<id>.bak`, `.schema4-<id>.bak` tương ứng. Nâng v4 lên v5 chỉ thêm bảng snapshot bàn giao và trigger bất biến; mọi hàng dữ liệu cũ, pin, nguồn gốc/chuẩn bị, locator, metadata và lịch sử được giữ. V2/v3 được thêm bảng nguồn như trước; Phase 1 vẫn vào mùa **Di sản Phase 1**. Mọi chuyển đổi chạy trong giao dịch sau backup. Nếu gián đoạn trước khi commit, SQLite phục hồi về schema trước khi chuyển; bản sao vẫn dùng để phục hồi. Không có xóa hay ghi đè gói cũ tự động.
 
-**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v4. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
+**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v5. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
 
 Trong công việc triển khai này, mọi kiểm tra chuyển đổi đều dùng dữ liệu giả lập trong thư mục tạm. Thư viện thật của chủ sở hữu cần phê duyệt riêng trước khi chuyển.
 
@@ -182,4 +204,4 @@ python -m tools.ci.run_tests --suite script_workspace
 
 Trên Windows, với Edge và Node.js 22 trở lên, `node tests/script_workspace/browser_smoke.mjs` chạy thử bằng dữ liệu minh họa trong thư mục tạm. Thêm đường dẫn thư mục ảnh làm đối số để lưu ảnh các luồng chính. Biến môi trường `WORKSPACE_PYTHON` có thể trỏ đến Python của môi trường dự án.
 
-Đặt `WORKSPACE_MIGRATION=1` cho Phase 1 giả lập, `2` cho v2 hoặc `3` cho v3 có nhân vật, cách đọc và bản ghim sản xuất. Bộ Python kiểm tra mọi hàng dữ liệu trước/sau chuyển, bản sao, lỗi schema tương lai, loader cũ từ commit `b4a74a8` và `6f8e890`, và tiến trình bị dừng trước khi giao dịch hoàn tất. Browser kiểm tra cả gói ZIP thực tải xuống và hash nội dung.
+Đặt `WORKSPACE_MIGRATION=1` cho Phase 1 giả lập, `2` cho v2, `3` cho v3 hoặc `4` cho v4 có nhân vật, cách đọc, nguồn và bản ghim sản xuất. Bộ Python kiểm tra mọi hàng dữ liệu trước/sau chuyển, backup, loader cũ tại `b4a74a8`, `6f8e890`, `492e9cf`, lỗi schema tương lai và tiến trình bị dừng trước khi giao dịch hoàn tất. Browser kiểm tra cả ZIP thực tải xuống, checksum độc lập, từ chối cửa sổ stale và tải lại đúng gói sau khi dữ liệu mới đã khác.

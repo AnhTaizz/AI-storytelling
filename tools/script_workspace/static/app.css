@@ -239,6 +239,9 @@ input[type="checkbox"]{
   background:#fff6e6;
 }
 .sourceReading{align-items:start;}
+#handoffPreview section,#handoffHistory section{padding:12px;border:1px solid var(--line);margin:12px 0;overflow-wrap:anywhere;}
+#handoffPreview section p{white-space:pre-wrap;}
+#handoffPreview,#handoffStatus{overflow-wrap:anywhere;}
 .sourceReading section{min-width:0;}
 #sourceReader section,#sourceScript p,#sourceLinks p{
   white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);margin:12px 0;

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/characters.js"></script><script defer src="/sources.js"></script><script defer src="/manage.js"></script>
+<title>Bàn biên tập kịch bản</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script><script defer src="/characters.js"></script><script defer src="/sources.js"></script><script defer src="/handoff.js"></script><script defer src="/manage.js"></script>
 <header><strong>Bàn biên tập</strong><span>Thư viện kịch bản</span></header>
 <main><aside><h2>Thư viện</h2>
 <label>Tìm truyện<input id="search" type="search"></label>
@@ -19,7 +19,17 @@
 <section id="importPanel" hidden><h2>Nhập kịch bản</h2>
 <form id="upload"><label>Nguồn<select id="kind"><option value="external">Nhập từ bên ngoài</option><option value="generated">Pipeline tạo</option></select></label>
 <label>Tệp JSON hoặc TXT<input type="file" id="file" accept=".json,.txt" required></label><button>Nhập vào tập</button></form></section></aside>
-<article><details id="sourcePanel" hidden><summary>Nguồn truyện · đọc và chuẩn bị ngữ cảnh</summary>
+<article><details id="handoffPanel" hidden><summary>Bàn giao sản xuất · gói ngoại tuyến</summary>
+<p>Dùng đúng bản sản xuất đã ghim. Gói không gọi TTS, không chia đoạn TTS và không xác nhận cổng chất lượng M1/M9.</p>
+<form id="handoffForm"><label>Chế độ bàn giao<select id="handoffMode"><option value="manual_unverified">Văn bản thủ công · nguồn chưa xác minh</option><option value="selected_references">Kèm định vị theo bộ nguồn đã ghim · chưa xác minh sự kiện</option></select></label>
+<label>Tốc độ tạm tính (đơn vị/phút)<input id="handoffWpm" type="number" min="1" max="10000" value="220" required></label>
+<label><input id="handoffPronunciation" type="checkbox" checked> Chụp quy tắc phát âm đã xác nhận, không mơ hồ</label>
+<label><input id="handoffGlossary" type="checkbox"> Kèm glossary theo chương cuối tập</label>
+<button>Xem trước bản ghim và dữ liệu bàn giao</button></form>
+<p id="handoffStatus" role="status"></p><div id="handoffPreview"></div><button id="handoffCreate" disabled>Xác nhận tạo gói bàn giao</button>
+<p>AI-Voice-Studio chưa có bộ nhập gói ZIP này. Giải nén, dùng <strong>Tạo giọng → Nhập tệp</strong> cho narration.txt. Từ điển nhập tay từng cặp source/target và chọn rõ phạm vi. Không nhấn tạo giọng như một phần thao tác bàn giao.</p>
+<h3 id="handoffHistoryTitle">Lịch sử gói bất biến</h3><p>Gói cũ tải lại đúng byte đã lưu, kể cả khi bản nháp, nguồn hoặc từ điển đã đổi.</p><button id="handoffRefresh">Cập nhật lịch sử và so sánh dữ liệu hiện tại</button><div id="handoffHistory"></div>
+</details><details id="sourcePanel" hidden><summary>Nguồn truyện · đọc và chuẩn bị ngữ cảnh</summary>
 <p>Nguồn văn bản cục bộ. Tham chiếu do người dùng ghi thủ công; chưa xác minh nội dung kịch bản.</p>
 <label>Bộ nguồn / ấn bản<select id="sourceCollection"></select></label><button id="newSourceCollection">Thêm bộ nguồn</button>
 <form id="sourceCollectionForm"><div class="pair"><label>Tên bộ nguồn<input id="sourceTitle" required maxlength="200"></label>
