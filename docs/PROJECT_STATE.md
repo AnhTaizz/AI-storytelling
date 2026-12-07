@@ -1930,3 +1930,27 @@ lineage, exact export URLs and restore identity atomically; failures retain the
 last committed pair and all cross-workspace drafts/previews. No new schema,
 dependencies, design expansion or owner-library access. The next milestone is
 manual owner acceptance, not another feature-development phase.
+
+## Studio product Phase 7 — Batch Operations & Story Bootstrap (2026-12-07)
+
+PR #69 merged normally as `f88f4af` from accepted HEAD `705a7b6`; reviewed tree
+integrity and post-merge CI `47662345330` passed. The owner postponed manual MVP
+acceptance due to exams and authorized Phase 7 development. Acceptance stays pending;
+the Phase 6 pinned checkout and acceptance library must remain untouched.
+
+Implement guided story initialization, resumable bounded chapter imports (327
+synthetic chapters), editable batch episode scopes, explicitly mapped/provenanced
+Script JSON/TXT imports and exact-version/context batch exports with checksums.
+Reuse existing domain integrity and SQLite v5. No inference, production automation,
+new research or locked M9 changes; DEC-009 is unchanged. One new PR, no auto-merge.
+[Recorded specification and acceptance criteria](engineering/STUDIO_PHASE7_BATCH_BOOTSTRAP.md).
+
+Local verification: 56 workspace Python tests passed, including the 327-chapter
+resume/duplicate fixture and transactional failures. All retained Phase 1–6 and
+new Phase 7 browser flows passed, including actual ZIP checksum checks, selected
+unimported editor files, unsaved narration/metadata and preview-token preservation.
+Four synthetic migration-browser modes passed. Both repository quality gates
+passed with 1,501 tests and nine declared environment gates; no workspace test
+was gated. Vietnamese instructions and synthetic application screenshots are
+included. Committed-HEAD coverage/CI is recorded in the PR. Independent review
+and manual owner acceptance remain pending; no automatic merge is authorized.

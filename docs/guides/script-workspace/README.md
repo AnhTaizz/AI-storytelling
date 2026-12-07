@@ -39,6 +39,74 @@ Không có `--create`, máy chủ từ chối đường dẫn không tồn tại
 
 ## Làm việc trong Studio
 
+### Khởi tạo và thao tác hàng loạt · Phase 7
+
+Trong **Tác phẩm**, mở **Khởi tạo truyện và thao tác hàng loạt** (hoặc nút ở Tổng quan).
+Trình khởi tạo hướng dẫn nhập mã nguồn cố định, tên hiển thị, ngôn ngữ, tham chiếu,
+mùa và bộ nguồn đầu tiên; xem lại rồi xác nhận tạo mới. Mã đã có bị từ chối, không ghi đè.
+Owner đã hoãn nghiệm thu MVP; các chức năng mới vẫn chờ review/nghiệm thu riêng.
+
+**Đích lô đã chọn rõ** độc lập với tập đang biên tập. Tải danh sách rồi chọn đúng
+truyện, mùa và bộ nguồn. Chuyển đích vô hiệu preview và ánh xạ cũ, giữ tệp đã chọn;
+cần ánh xạ lại trước khi lưu. Các thao tác lô không tải lại editor hoặc bỏ nháp,
+metadata, tệp/preview của các không gian khác. **Mở đích trong Studio** là điều hướng
+chủ động: vẫn hỏi trước khi bỏ bản nháp và giữ đích đang mở nếu tải lỗi.
+
+1. **Nhập nhiều chương:** chọn TXT UTF-8, tối đa 2.000 tệp / 64 MiB tổng, 2 MiB/tệp.
+   Số cuối tên tệp chỉ là đề xuất số chương; sửa bảng nếu cần. Không tự sửa chương
+   trùng. Preview toàn bộ rồi xác nhận từng lô tối đa 25 chương / 3 MiB phía giao diện.
+   Backend vẫn giới hạn 25 tệp / 6 MiB mỗi request. Màn hình phân biệt chương mới,
+   revision mới và bản giống hệt, kèm SHA-256. Các revision cũ và nguồn đã ghim được giữ.
+   Byte giống nhau ở số chương khác được cảnh báo để kiểm tra ánh xạ, không tự gộp
+   danh tính chương. Có thể là lặp có chủ đích; chỉ xác nhận sau khi đã đọc cảnh báo.
+   Nếu lỗi hoặc dừng, lô đã commit vẫn còn, lô chưa lưu không ghi dở. Sau khi đóng
+   trình duyệt, chọn lại cùng tệp/số chương/bố cục và xem trước; bản giống hệt đã lưu
+   được bỏ qua. Trình duyệt không tự lưu byte tệp hay quyền truy cập thư mục.
+2. **Lập danh mục nhiều tập:** nhập chương đầu/cuối, số chương mỗi tập và số tập
+   bắt đầu, nhấn đề xuất. Sửa từng dòng `số tập | chương hoặc đầu–cuối | tên tập`,
+   xem trước rồi xác nhận. Tối đa 100 tập mỗi lô. Đây là lập danh mục thủ công,
+   không gọi narrative Planner. Tập cùng mùa/số/phạm vi chuẩn hóa được giữ nguyên,
+   kể cả metadata; phạm vi khác bị từ chối, cần tập mới hoặc mùa thay thế.
+3. **Nhập nhiều kịch bản:** tối đa 25 JSON/TXT / 6 MiB. Chọn rõ một tập riêng và
+   nguồn **Nhập ngoài / Pipeline tạo** cho từng tệp; tên tệp không tự quyết định tập.
+   Preview kiểm tra schema/UTF-8, số đoạn, đơn vị narration, hash byte gốc và bản cha.
+   Xác nhận ghi cả lô trong một giao dịch. Lỗi một tệp không ghi một phần. Nhập lại
+   cùng tập + tên tệp + byte gốc + xuất xứ dùng lại version trước, không tạo bản trùng.
+   Bản nhập khác tạo con mới và không đổi pin sản xuất. Cửa sổ khác lưu trước sẽ làm
+   preview hết hiệu lực. Chọn nhiều bản của cùng tập thì nhập ở các lô tiếp nhau.
+4. **Xuất nhiều bản:** tải danh sách version mới, đánh dấu tập và chọn chính xác
+   version đã lưu hoặc pin sản xuất. Có thể kèm context từ lựa chọn nguồn đã lưu,
+   hiển thị rõ revision. Xem trước manifest/checksum rồi tải ZIP (≤25 mục / 12 MiB).
+   Gói có `episode-ID/version-ID/narration.txt`, `script.json`, tùy chọn `context.zip`,
+   cùng `manifest.json` ghi SHA-256 và số byte từng tệp. Checksum SHA-256 toàn ZIP được
+   hiển thị sau tải. Member dùng mã nội bộ an toàn, không dùng tên upload làm đường dẫn.
+   Nháp mới không đổi version đã chọn. Pin sản xuất hoặc lựa chọn context đổi thì
+   từ chối xuất bằng preview cũ. Context giữ nguyên các quy tắc cutoff/spoiler hiện có.
+
+Ví dụ kiểm tra gói batch đã tải bằng Python chuẩn (thay đường dẫn thật):
+
+```python
+import hashlib, json, zipfile
+with zipfile.ZipFile("studio-batch-export.zip") as archive:
+    manifest = json.loads(archive.read("manifest.json"))
+    for name, expected in manifest["files"].items():
+        raw = archive.read(name)
+        assert len(raw) == expected["bytes"]
+        assert hashlib.sha256(raw).hexdigest() == expected["sha256"]
+```
+
+Gói batch phục vụ xuất thư viện cục bộ; Handoff sản xuất giữ định dạng và validator
+riêng. Không coi batch ZIP là native importer của Voice Studio. Schema vẫn là v5,
+không cần migration. Môi trường nghiệm thu Phase 6 không bị dùng để thử Phase 7.
+[Đặc tả và tiêu chí kiểm tra](../../engineering/STUDIO_PHASE7_BATCH_BOOTSTRAP.md).
+
+![Khởi tạo truyện theo hướng dẫn, không bỏ editor đang sửa](phase7-bootstrap.png)
+
+![327 chương tổng hợp với các lô có thể tiếp tục](phase7-chapters.png)
+
+[Ánh xạ kịch bản theo tập](phase7-script-import.png) · [Xuất đúng version và ngữ cảnh đã lưu](phase7-batch-export.png).
+Ảnh chụp ứng dụng thật bằng dữ liệu tổng hợp; dòng đích lô phân biệt rõ với editor đang mở.
+
 Thanh chọn trên cùng luôn cho biết tác phẩm, mùa và tập. Nhãn bên cạnh tên không gian cho biết nháp mới nhất và bản sản xuất đã ghim. Thanh bên thu gọn bằng nút cuối thanh; trên màn hình hẹp, bảy mục trở thành thanh điều hướng ngang có thể cuộn.
 
 | Không gian | Công việc |

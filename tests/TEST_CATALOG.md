@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 162 — test functions: 1638
+Suites: 14 — test files: 163 — test functions: 1644
 
 ## canonical_story
 
@@ -746,6 +746,16 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestLengthSeverityAfterRepair.test_post_repair_reevaluation_of_dry_run`
 
 ## script_workspace
+
+### test_batch (6)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `BatchTests.test_bootstrap_scope_preview_and_atomic_failure`
+- `BatchTests.test_327_chapters_resume_after_lost_response_and_duplicate_identity`
+- `BatchTests.test_episode_planning_equivalence_isolation_and_stale_preview`
+- `BatchTests.test_script_mapping_original_bytes_lineage_pins_and_retry`
+- `BatchTests.test_script_batch_validation_and_transaction_rollback`
+- `BatchTests.test_exact_version_context_export_checksums_and_stale_inputs`
 
 ### test_characters (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
