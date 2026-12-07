@@ -1,7 +1,7 @@
 """Read-only product overview over the existing library; no parallel workflow state."""
 import json
 
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.9.0"
 
 
 def overview(db):

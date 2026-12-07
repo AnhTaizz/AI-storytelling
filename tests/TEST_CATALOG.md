@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 165 — test functions: 1664
+Suites: 14 — test files: 167 — test functions: 1675
 
 ## canonical_story
 
@@ -806,9 +806,28 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.manageme
 - `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
 
-### test_schema (8)
+### test_quality (8)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.quality`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `QualityTests.test_exact_input_history_stale_preview_immutable_reports_and_pins`
+- `QualityTests.test_exact_version_links_freshness_legacy_reports_and_immutable_evidence`
+- `QualityTests.test_critic_actual_export_inventory_near_limit_and_oversized_before_writes`
+- `QualityTests.test_character_cutoff_mechanical_references_and_exports`
+- `QualityTests.test_manual_resolution_concurrency_isolation_and_rule_changes`
+- `QualityTests.test_offline_critic_pins_findings_manual_notes_and_advisory_import`
+- `QualityTests.test_candidate_isolation_original_context_and_contract_reuse`
+- `QualityTests.test_ambiguous_duplicate_locations_never_share_resolution_and_failed_writes_rollback`
+
+### test_quality_rules_v1 (2)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.quality_rules_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `QualityRulesTests.test_inserted_defects_and_controlled_false_positives`
+- `QualityRulesTests.test_unicode_locations_reference_contracts_and_long_narration_bounds`
+
+### test_schema (9)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `SchemaTests.test_phase8_v6_backup_recovery_all_artifacts_and_old_loader_refusal`
 - `SchemaTests.test_phase7_v5_opt_in_backup_interruption_and_old_schema_refusal`
 - `SchemaTests.test_phase2_upgrade_preserves_all_rows_and_older_workspace_refuses_it`
 - `SchemaTests.test_phase2_upgrade_interruption_restores_version_and_data`

@@ -1192,3 +1192,24 @@ context policy, model, prompts, design and production quality criteria. Preserve
 manifests and their authorization semantics; new policy requires a new manifest and new
 hash-bound approval after merge. No live calls are authorized by this implementation task.
 Official benchmarks, protected history, locked M9 and sealed holdouts remain unchanged.
+
+## DEC-048 — Keep storytelling, voice and video applications independent
+
+STATUS: OWNER AUTHORIZED (2026-12-07).
+
+AI-storytelling transforms original story material into high-quality narration
+scripts. AI-Voice-Studio and future video-production applications remain independent,
+with separate ownership and persistence. Native Voice Studio integration, a shared
+database and video-production planning are deferred. A possible AI Content Studio
+orchestration layer is outside the current product scope.
+
+Retain `STORYTELLING_HANDOFF/v1` for explicit future interoperability; this decision
+does not remove or redefine that contract or authorize production automation.
+The revised product priority is Phase 9 Script Quality Center: deterministic
+inspection, manual semantic review, advisory offline critic preparation, immutable
+quality history and explicit report exports. It does not establish formal M1/M9
+acceptance. DEC-009, PFS-03 restrictions, research locks and frozen contracts remain
+unchanged. Manual owner MVP acceptance is still pending.
+
+Source: explicit owner direction in the Phase 8 closeout / revised Phase 9 task.
+See [revised product roadmap](ROADMAP.md#current-product-roadmap--owner-revision-2026-12-07).

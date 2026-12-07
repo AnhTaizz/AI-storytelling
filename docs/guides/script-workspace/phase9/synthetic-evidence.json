@@ -1,0 +1,12 @@
+{
+  "format": "STUDIO_QUALITY_SYNTHETIC_ACCEPTANCE/v1",
+  "rules_revision": "STUDIO_QUALITY_RULES/v1",
+  "inserted_defect_cases": 9,
+  "detected_expected_rule_cases": 9,
+  "clean_negative_controls": 2,
+  "clean_control_findings": 0,
+  "intentional_refrain_and_japanese_quote_control": 1,
+  "known_heuristic_false_positive_findings": 2,
+  "false_positives_classified_heuristic": true,
+  "limitation": "Small fixed synthetic UI/domain acceptance fixtures, not model evaluation or a quality score."
+}
