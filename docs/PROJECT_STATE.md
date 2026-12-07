@@ -2,6 +2,13 @@
 
 ## Current Milestone
 
+Product priority: **Phase 9 — Script Quality Center**, implementing the owner's
+independent-application decision [DEC-048](DECISIONS.md). Phases 1–8 are integrated;
+manual owner acceptance remains pending. The Quality Center is an editorial aid,
+not formal M1/M9 acceptance. See the [Phase 9 specification](engineering/STUDIO_PHASE9_QUALITY_CENTER_V1.md)
+and [versioned rules](engineering/STUDIO_QUALITY_RULES_V1.md). Product header updated
+2026-12-08; the research status below retains its existing gates and locks.
+
 Phase 7C experiments are CLOSED by owner decision. Full Repair C0 and current Source Check
 remain the defaults. C4 wrapper normalization is proposed as an opt-in with the blinded owner
 semantic review pending. Phase 7D's measured operations review and consolidated dashboard

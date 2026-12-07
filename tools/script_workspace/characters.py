@@ -308,9 +308,9 @@ def scan(script, records):
                          for other in records)
             findings.append({"section": result["unit_id"], "character": c["id"],
                              "kind": "ambiguous_name" if shared else ("confirmed_name" if c["confirmed"] else "proposed_name"),
-                             "message": result["explanation"]})
+                             "message": result["explanation"],"claim":result["claim"]})
     for result in glossary_v0.pronoun_check(units, glossary(records), vi.third_person_pronouns, vi.pronoun_exceptions):
-        findings.append({"section": result["unit_id"], "kind": "pronoun_warning", "message": result["explanation"]})
+        findings.append({"section": result["unit_id"], "kind": "pronoun_warning", "message": result["explanation"],"claim":result["claim"]})
     return findings
 
 

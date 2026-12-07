@@ -2,6 +2,28 @@
 
 Status: ACTIVE — milestone structure accepted in TASK 000E; execution semantics amended in TASK 001A.
 
+## Current product roadmap · owner revision 2026-12-07
+
+[DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent)
+keeps AI-storytelling focused on original material → high-quality narration scripts.
+AI-Voice-Studio and future video applications remain independent; no shared database
+or native cross-application importer is planned in the current scope.
+
+- Phases 1–8: local Script/Story/Character/Source libraries, explicit handoff exports,
+  unified Studio, batch operations and offline LLM Workbench. Technical integration
+  is complete; manual owner MVP acceptance remains pending.
+- Phase 9 (current): Script Quality Center for exact saved versions/candidates,
+  deterministic checks, explicit manual review, offline advisory critique and
+  immutable report history. No automatic rewriting or quality-score invention.
+- Deferred: native Voice Studio integration, audio/video processing and video
+  production planning. Existing `STORYTELLING_HANDOFF/v1` exports remain available.
+- Outside scope: a future AI Content Studio orchestration layer. No implementation
+  or integration is authorized by the present task.
+
+The research milestone structure below is retained as history and dependency gates,
+not a commitment to implement voice/video inside this application. DEC-009 and the
+formal M1/M9 acceptance criteria remain unchanged; product reports do not pass them.
+
 Each milestone is intentionally high-level. Detailed execution tasks are created just in time when reaching the relevant milestone, avoiding speculative task explosion.
 
 ## Execution Semantics

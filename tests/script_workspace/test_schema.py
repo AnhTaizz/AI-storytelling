@@ -14,6 +14,59 @@ from tools.script_workspace.workspace import Workspace
 
 
 class SchemaTests(unittest.TestCase):
+    def test_phase8_v6_backup_recovery_all_artifacts_and_old_loader_refusal(self):
+        import test_workbench as workbench_fixtures
+        fixture=workbench_fixtures.WorkbenchTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
+        run=fixture.prepare();candidate=fixture.output(run)
+        fixture.mark(candidate,notes="Retained manual candidate review")
+        request=dict(story="book",episode=1,mode="selected_references")
+        p=fixture.w.execute("handoff_preview",request)
+        fixture.w.execute("handoff_create",dict(**request,token=p["token"],confirm=True))
+        path=fixture.path
+        with closing(sqlite3.connect(path)) as db,db:
+            db.execute("DROP TABLE quality_reviews");db.execute("DROP TABLE quality_reports");db.execute("PRAGMA user_version=6")
+        def rows(candidate):
+            with closing(sqlite3.connect(candidate)) as db:
+                names=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith("quality_")]
+                return {name:db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in names}
+        before,original=rows(path),path.read_bytes()
+        with self.assertRaisesRegex(ValueError,"--migrate"):Workspace(path)
+        self.assertEqual(path.read_bytes(),original)
+        code="""
+import os,sys
+from pathlib import Path
+from tools.script_workspace import schema
+old=schema.sqlite3.connect
+def connect(*args,**kwargs):
+    db=old(*args,**kwargs);db.set_trace_callback(lambda sql:os._exit(7) if sql.startswith(sys.argv[2]) else None);return db
+schema.sqlite3.connect=connect
+schema.initialize(Path(sys.argv[1]),migrate=True)
+"""
+        for statement in ("CREATE TABLE quality_reviews","COMMIT"):
+            with self.subTest(statement=statement):
+                result=subprocess.run([sys.executable,"-c",code,str(path),statement],capture_output=True)
+                self.assertEqual(result.returncode,7,result.stderr)
+                self.assertEqual(rows(path),before)
+                with closing(sqlite3.connect(path)) as db:
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],6)
+                    self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'quality_%'").fetchall(),[])
+        for backup in path.parent.glob("*.schema6-*.bak"):self.assertEqual(rows(backup),before)
+        workspace=Workspace(path,migrate=True)
+        self.assertEqual(rows(path),before)
+        old=path.parent/"phase8_schema.py";old.write_bytes(subprocess.check_output(["git","show","56941e7:tools/script_workspace/schema.py"]))
+        upgraded=path.read_bytes()
+        code="""
+import importlib.util,sys,sqlite3
+from pathlib import Path
+s=importlib.util.spec_from_file_location('old',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+try:m.initialize(Path(sys.argv[2]),migrate=True)
+except sqlite3.DatabaseError:sys.exit(0)
+sys.exit(1)
+"""
+        result=subprocess.run([sys.executable,"-c",code,str(old),str(path)],capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr);self.assertEqual(path.read_bytes(),upgraded)
+        self.assertEqual(workspace.execute("workbench_read",dict(story="book",episode=1,id=candidate["id"]))["original_bytes"],candidate["original_bytes"])
+
     def test_phase7_v5_opt_in_backup_interruption_and_old_schema_refusal(self):
         fixture=handoff_fixtures.HandoffTests()
         fixture.setUp()
@@ -23,12 +76,14 @@ class SchemaTests(unittest.TestCase):
         fixture.workspace.execute("handoff_create",dict(**request,token=preview["token"],confirm=True))
         path=fixture.path
         with closing(sqlite3.connect(path)) as db,db:
+            db.execute("DROP TABLE quality_reviews")
+            db.execute("DROP TABLE quality_reports")
             db.execute("DROP TABLE workbench_reviews")
             db.execute("DROP TABLE workbench_artifacts")
             db.execute("PRAGMA user_version=5")
         def contents(candidate):
             with closing(sqlite3.connect(candidate)) as db:
-                tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith("workbench_")]
+                tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith(("workbench_","quality_"))]
                 return {name:db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in tables}
         original,before=path.read_bytes(),contents(path)
         with self.assertRaisesRegex(ValueError,"--migrate"):Workspace(path)
@@ -109,7 +164,7 @@ sys.exit(1)
             pronunciation=dict(hint="Cách đọc",confirmed=True))))
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE stories SET cover=?,cover_type='image/png'",(b"opaque-original-cover",))
-            for table in ("workbench_reviews","workbench_artifacts","handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
+            for table in ("quality_reviews","quality_reports","workbench_reviews","workbench_artifacts","handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
                 db.execute(f"DROP TABLE {table}")
             db.execute("PRAGMA user_version=2")
 
@@ -316,6 +371,8 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         workspace.execute("source_link",dict(story="book",episode=1,collection=collection,revision=ids[1],
             script_version=1,section="B1",passage=source["passages"][0]["id"]))
         with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DROP TABLE quality_reviews")
+            db.execute("DROP TABLE quality_reports")
             db.execute("DROP TABLE workbench_reviews")
             db.execute("DROP TABLE workbench_artifacts")
             db.execute("DROP TABLE handoffs")

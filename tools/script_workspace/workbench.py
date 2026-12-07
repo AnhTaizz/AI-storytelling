@@ -277,7 +277,7 @@ def import_output(db, data):
     sources.need(re.fullmatch(r"[^/\\:\x00-\x1f]{1,255}",filename),"Tên tệp không an toàn.")
     raw = sources.payload(request["bytes"])
     strategy = run["payload"]["strategy"]
-    kind = "plan" if strategy=="planner" else "assessment" if strategy=="review" else "candidate"
+    kind = "plan" if strategy=="planner" else "assessment" if strategy in {"review","quality_critic"} else "candidate"
     result = dict(run=run["id"],scope=run["payload"]["scope"],filename=filename,valid=False,error="",
                   external_provenance=text(data.get("provenance",""),4000),validation="Schema/encoding only; grounding requires manual review.")
     try:
@@ -291,6 +291,10 @@ def import_output(db, data):
             result.update(seconds_estimate=round(result["narration_units"]*60/p["wpm"]),
                           length_compliant=p["minimum"]<=result["narration_units"]<=p["maximum"] if "minimum" in p else None,
                           parent_candidate=run["payload"]["dependency"]["id"] if strategy=="compression" else None)
+        elif strategy=="quality_critic":
+            from .quality import critic_response
+            result["critique"] = critic_response(run["payload"],raw,filename)
+            result["advisory_only"] = True
         else:
             result["assessment"] = text(raw.decode("utf-8-sig"),LIMIT)
             sources.need(result["assessment"],"Nhận xét đang trống.")
@@ -353,7 +357,7 @@ def execute(db, action, data):
             "SELECT id FROM workbench_artifacts WHERE story=? AND (episode=? OR kind='template') ORDER BY rowid DESC LIMIT 200",(data["story"],target["episode"]))]
         for item in items:
             if item["kind"]!="template":
-                item["payload"] = {k:v for k,v in item["payload"].items() if k not in {"context","prompt","script","plan","assessment","observed_json","original_input_artifacts"}}
+                item["payload"] = {k:v for k,v in item["payload"].items() if k not in {"context","prompt","script","plan","assessment","observed_json","original_input_artifacts","quality_binding","critique"}}
         sources.need(len(packed(items))<=PACKAGE_LIMIT,"Danh mục vượt 8 MiB; đọc bản ghi theo ID.")
         return dict(scope=target,templates=builtins()+[i for i in items if i["kind"]=="template"],items=[i for i in items if i["kind"]!="template"])
     if action=="workbench_template":
