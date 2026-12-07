@@ -63,6 +63,24 @@ def plan(db, data):
     return result
 
 
+def plan_ranges(db, data, proposed):
+    rows = {r["number"]:dict(number=r["number"],chapters=r["chapters"]) for r in
+            db.execute("SELECT number,chapters FROM episodes WHERE season=?",(data["season"],))}
+    rows.update({r["number"]:r for r in proposed})
+    coverage = {}
+    for row in rows.values():
+        scope = chapter_range(row["chapters"])
+        if not scope:
+            continue
+        first,last = scope.split("–") if "–" in scope else (scope,scope)
+        sources.need(int(last)-int(first)<=10000,"Phạm vi tập quá rộng.")
+        for chapter in range(int(first),int(last)+1):
+            coverage.setdefault(chapter,[]).append(row["number"])
+    sources.need(not coverage or max(coverage)-min(coverage)<=10000,"Khoảng chương của mùa quá rộng.")
+    return dict(missing=[n for n in range(min(coverage),max(coverage)+1) if n not in coverage] if coverage else [],
+                overlaps=[dict(chapter=n,episodes=sorted(numbers)) for n,numbers in sorted(coverage.items()) if len(numbers)>1])
+
+
 def scripts(db, data):
     from .workspace import parse_import
     from tools.story_pipeline.checks import count_words, script_text
@@ -80,7 +98,10 @@ def scripts(db, data):
         old = db.execute("SELECT id FROM versions WHERE episode=? AND kind=? AND filename=? AND original=? ORDER BY id LIMIT 1",
                          (episode["id"],kind,name,raw)).fetchone()
         parent = db.execute("SELECT max(id) FROM versions WHERE episode=?",(episode["id"],)).fetchone()[0]
+        sources.need(parent is None or old is not None or item.get("sequential") is True,
+                     "Tập đã có kịch bản. Xác nhận nhập biên tập nối tiếp; candidate thử nghiệm độc lập cần tập hoặc mùa riêng.")
         result.append(dict(episode=episode["id"],number=episode["number"],filename=name,kind=kind,
+            chapters=chapter_range(episode["chapters"]),scope_label=chapter_range(episode["chapters"]) or "Chưa khai báo · nguồn chưa xác minh",
             sha256=hashlib.sha256(raw).hexdigest(),parent=parent,version=old[0] if old else None,
             sections=len(script["sections"]),narration_units=count_words(script_text(script)),
             status="identical" if old else "new"))
@@ -126,6 +147,9 @@ def exports(db, data):
 
 
 def execute(db, action, data):
+    if action.startswith("batch_sources_"):
+        from . import batch_sources
+        return batch_sources.execute(db,action,data)
     sources.need(action in {"batch_source_preview","batch_source_apply","batch_bootstrap_preview",
         "batch_bootstrap_apply","batch_plan_preview","batch_plan_apply","batch_script_preview",
         "batch_script_apply","batch_export_preview","batch_export"},"Thao tác lô không hợp lệ.")
@@ -151,9 +175,10 @@ def execute(db, action, data):
         report, files = exports(db,request)
     else:
         raise ValueError("Thao tác lô không hợp lệ.")
-    token = sources.digest([action.removesuffix("_preview").removesuffix("_apply"),request,report])
+    ranges = plan_ranges(db,request,report) if action.startswith("batch_plan_") else None
+    token = sources.digest([action.removesuffix("_preview").removesuffix("_apply"),request,report,ranges])
     if action.endswith("_preview"):
-        return dict(report=report,token=token)
+        return dict(report=report,token=token,**({"ranges":ranges} if ranges is not None else {}))
     sources.need(data.get("confirm") is True and data.get("token")==token,
                  "Dữ liệu hoặc đích đã đổi. Xem trước và xác nhận lại lô.")
     if action == "batch_bootstrap_apply":
@@ -164,6 +189,8 @@ def execute(db, action, data):
             title=report["collection"],language=report["language"],reference=report["reference"]))["collection"]
         return dict(story=report["id"],season=target,collection=collection)
     if action == "batch_plan_apply":
+        sources.need(not ranges["overlaps"] or data.get("allow_overlap") is True,
+                     "Có chương chồng lặp. Xem danh sách và xác nhận chồng lặp có chủ đích.")
         for row in report:
             if row["episode"] is None:
                 cursor=db.execute("INSERT INTO episodes(story,season,number,chapters,ordering) VALUES(?,?,?,?,?)",

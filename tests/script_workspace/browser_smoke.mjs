@@ -10,6 +10,7 @@ import {characterWorkflow} from "./character_workflow.mjs";
 import {sourceWorkflow} from "./source_workflow.mjs";
 import {handoffWorkflow} from "./handoff_workflow.mjs";
 import {studioWorkflow} from "./studio_workflow.mjs";
+import {batchReviewWorkflow} from "./batch_review_workflow.mjs";
 import {batchWorkflow} from "./batch_workflow.mjs";
 import {studioConsistencyWorkflow} from "./studio_consistency_workflow.mjs";
 
@@ -348,6 +349,7 @@ try {
     await studioWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
     await studioConsistencyWorkflow({js,ready,choose,waitFor:until});
     await batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor:until});
+    await batchReviewWorkflow({js,ready,send,tmp,screenshot});
   }
   catch(error) {
     console.error('Studio workflow failure',error);

@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 163 — test functions: 1644
+Suites: 14 — test files: 164 — test functions: 1653
 
 ## canonical_story
 
@@ -747,15 +747,28 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 
 ## script_workspace
 
-### test_batch (6)
+### test_batch (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `BatchTests.test_bootstrap_scope_preview_and_atomic_failure`
 - `BatchTests.test_327_chapters_resume_after_lost_response_and_duplicate_identity`
 - `BatchTests.test_episode_planning_equivalence_isolation_and_stale_preview`
 - `BatchTests.test_script_mapping_original_bytes_lineage_pins_and_retry`
+- `BatchTests.test_script_scope_binding_unknown_normalized_and_editorial_intent`
+- `BatchTests.test_episode_plan_missing_overlaps_require_explicit_intent`
 - `BatchTests.test_script_batch_validation_and_transaction_rollback`
 - `BatchTests.test_exact_version_context_export_checksums_and_stale_inputs`
+
+### test_batch_sources (7)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch_sources`, `tools.script_workspace.sources`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `BatchSourcePlanTests.test_327_manifest_cross_batch_duplicates_lost_reply_provenance_and_resume`
+- `BatchSourcePlanTests.test_final_batch_hash_mismatch_cannot_commit_any_source`
+- `BatchSourcePlanTests.test_global_validation_and_manifest_contract_fail_before_writes`
+- `BatchSourcePlanTests.test_reviewed_collection_metadata_external_changes_and_interrupted_apply`
+- `BatchSourcePlanTests.test_plan_bounds_expiry_database_scope_and_missing_layout_reports`
+- `BatchSourcePlanTests.test_existing_provenance_is_not_silently_replaced_by_equivalent_manifest`
+- `BatchSourcePlanTests.test_equivalent_external_commit_is_not_mistaken_for_own_lost_reply`
 
 ### test_characters (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`

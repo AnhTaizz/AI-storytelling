@@ -1954,3 +1954,26 @@ passed with 1,501 tests and nine declared environment gates; no workspace test
 was gated. Vietnamese instructions and synthetic application screenshots are
 included. Committed-HEAD coverage/CI is recorded in the PR. Independent review
 and manual owner acceptance remain pending; no automatic merge is authorized.
+
+PR #70 independent review follow-up (F1–F4): script confirmations bind the saved
+normalized episode scope and explicit sequential-editorial intent. Independent
+candidates use separate identities. Complete source plans validate every selected
+file/manifest and byte batch before first commit, bind collection provenance,
+preserve canonical IDs and exact original-manifest bytes, and distinguish own
+commits/lost replies from external changes. Reviewed cross-batch duplicate warnings
+stay stable. Process-local previews are bounded and expire on restart; SQLite v5
+revisions remain the only durable truth, with no schema migration. Episode previews
+show missing/overlapping chapters and require explicit intentional-overlap consent.
+Guide documents independent mappings, all-or-nothing exports and bounded limits.
+Synthetic backend/browser regressions cover the specific findings, including a
+327-chapter manifest with a bad final batch and zero source/script writes on
+invalid overall plans or changed episode scopes. Owner databases, Phase 6
+acceptance environment, research artifacts and DEC-009 remain untouched.
+
+Follow-up verification: 15 focused batch tests and all 65 workspace tests passed.
+Both repository gates passed with 1,510 tests and nine declared environment gates
+(none in the workspace suite). Retained Phase 1–7 browser workflows, the F1–F4
+acceptance flows and all four synthetic migration-browser modes passed. Updated
+screenshots show reviewed manifest metadata and pre-confirmation range warnings.
+Committed-HEAD coverage and exact-revision GitHub CI are recorded in PR #70;
+independent re-review and owner acceptance remain pending.

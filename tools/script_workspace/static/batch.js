@@ -15,13 +15,18 @@ batchPanel.innerHTML+=`<p>Đích của lô được chọn riêng bên dưới. 
 <details id="batchChapterPanel"><summary>Nhập nhiều chương · có thể tiếp tục</summary>
 <p>Tối đa 2.000 tệp / 64 MiB được chọn, 2 MiB/tệp. Xem trước toàn bộ, lưu từng lô ≤25 chương / 3 MiB. Đóng trang rồi chọn lại cùng tệp và số chương để tiếp tục; bản giống hệt đã lưu được bỏ qua. Không ghi đè revision hoặc thay bộ nguồn đã ghim.</p>
 <label>Chọn TXT<input id="batchChapterFiles" type="file" multiple accept=".txt"></label>
+<label>Hoặc chọn thư mục nguồn (lấy toàn bộ TXT)<input id="batchChapterFolder" type="file" webkitdirectory multiple></label>
+<label>Manifest LIGHT_NOVEL_INGESTION/v0 (JSON/YAML, tùy chọn)<input id="batchChapterManifest" type="file" accept=".json,.yaml,.yml"></label>
+<label>Tiền tố thư mục cần bỏ (để trống nếu đường dẫn đã khớp manifest)<input id="batchPathPrefix" placeholder="Ví dụ: wn_jp/"></label>
+<p>Manifest phải khớp chính xác mọi đường dẫn tương đối và hash. Phải xác minh đủ tất cả lô trước khi ghi lô đầu. Máy chủ khởi động lại / preview hết hạn: chọn lại tệp và xem trước; lô đã lưu được phục hồi an toàn.</p>
 <label>Chuẩn bị đoạn<select id="batchLayout"><option value="keep">Giữ nguyên đoạn</option><option value="auto">Tự kiểm tra bố cục</option><option value="lines">Tách từng dòng</option></select></label>
 <div class="batch-scroll"><table><thead><tr><th>Tệp</th><th>Số chương · sửa trước preview</th><th>Kết quả</th></tr></thead><tbody id="batchChapterRows"></tbody></table></div>
-<button id="batchChapterPreview">Xem trước tất cả chương</button><button id="batchChapterApply" disabled>Xác nhận lưu lô tiếp theo</button><p id="batchChapterStatus" role="status"></p></details>
+<button id="batchChapterPreview">Xem trước tất cả chương</button><button id="batchChapterApply" disabled>Xác nhận lưu lô tiếp theo</button><p id="batchChapterStatus" role="status"></p><pre id="batchSourcePlanReport"></pre></details>
 <details id="batchPlanPanel"><summary>Lập danh mục nhiều tập · không gọi AI</summary><p>Đề xuất nhóm chương rồi sửa trực tiếp từng dòng: số tập | chương | tên. Chỉ thêm tập mới; tập đã có cùng phạm vi được giữ nguyên.</p>
 <div class="toolbar"><label>Từ chương<input id="planFirst" type="number" min="1" value="1"></label><label>Đến chương<input id="planLast" type="number" min="1" value="10"></label><label>Chương mỗi tập<input id="planSize" type="number" min="1" value="3"></label><label>Tập bắt đầu<input id="planNumber" type="number" min="1" value="1"></label></div>
-<button id="batchSuggest">Đề xuất phạm vi</button><label>Danh mục có thể sửa<textarea id="batchPlanText" rows="6"></textarea></label><button id="batchPlanPreview">Xem trước danh mục</button><button id="batchPlanApply" disabled>Xác nhận thêm tập</button><pre id="batchPlanReport"></pre></details>
+<button id="batchSuggest">Đề xuất phạm vi</button><label>Danh mục có thể sửa<textarea id="batchPlanText" rows="6"></textarea></label><label><input id="batchAllowOverlap" type="checkbox"> Chồng lặp chương có chủ đích (xem cảnh báo rồi xem trước lại để xác nhận)</label><button id="batchPlanPreview">Xem trước danh mục</button><button id="batchPlanApply" disabled>Xác nhận thêm tập</button><pre id="batchPlanReport"></pre></details>
 <details id="batchScriptPanel"><summary>Nhập nhiều kịch bản JSON/TXT</summary><p>≤25 tệp / 6 MiB mỗi lô. Chọn rõ tập và nguồn cho từng tệp; không suy ra ánh xạ từ tên tệp. Bản nhập giống hệt được dùng lại, các bản khác tạo version con mới. Bản ghim sản xuất không đổi.</p>
+<p>Candidate thử nghiệm độc lập cần tập hoặc nhóm/mùa riêng. Chỉ coi là version con khi thực sự biên tập nối tiếp cùng tập và cùng phạm vi đã xem.</p><label><input id="batchSequential" type="checkbox"> Tôi đang nhập bản biên tập nối tiếp; không gộp candidate thử nghiệm độc lập</label>
 <label>Tệp kịch bản<input id="batchScriptFiles" type="file" multiple accept=".json,.txt"></label><div class="batch-scroll"><table><thead><tr><th>Tệp</th><th>Tập đích</th><th>Xuất xứ</th></tr></thead><tbody id="batchScriptRows"></tbody></table></div>
 <button id="batchScriptPreview">Kiểm tra và xem trước</button><button id="batchScriptApply" disabled>Xác nhận nhập lô</button><pre id="batchScriptReport"></pre></details>
 <details id="batchExportPanel"><summary>Xuất nhiều bản chính xác và ngữ cảnh</summary><p>Tải danh sách version, chọn từng bản đã lưu hoặc pin sản xuất. Ngữ cảnh dùng đúng revision lựa chọn nguồn đã hiển thị; nếu đổi ở cửa sổ khác phải xem trước lại. ≤25 tập / 12 MiB nội dung gói.</p>
@@ -36,12 +41,12 @@ const batchTarget=()=>({story:el("batchStory").value,season:Number(el("batchSeas
 function batchInvalidate(kind) {
   const keys=kind ? [kind] : ["boot","plan","script","export","chapter"];
   for(const key of keys){delete batchState.previews[key];el(({boot:"bootApply",plan:"batchPlanApply",script:"batchScriptApply",export:"batchExportApply",chapter:"batchChapterApply"})[key]).disabled=true;}
-  if(!kind || kind==="chapter"){batchState.chunks=[];batchState.next=0;el("batchChapterStatus").textContent="Chọn đích và xem trước để tiếp tục từ dữ liệu đã lưu.";}
+  if(!kind || kind==="chapter"){batchState.chunks=[];batchState.next=0;el("batchChapterStatus").textContent="Chọn đích và xem trước để tiếp tục từ dữ liệu đã lưu.";el("batchSourcePlanReport").textContent="Chưa có kế hoạch đã xác minh.";}
 }
 batchPanel.addEventListener("input",e=>{
   const id=e.target.id;
   if(id.startsWith("boot"))batchInvalidate("boot");
-  else if(id.startsWith("plan") || id==="batchPlanText")batchInvalidate("plan");
+  else if(id.startsWith("plan") || id==="batchPlanText" || id==="batchAllowOverlap")batchInvalidate("plan");
   else if(e.target.closest("#batchScriptPanel"))batchInvalidate("script");
   else if(e.target.closest("#batchExportPanel"))batchInvalidate("export");
   else if(e.target.closest("#batchChapterPanel"))batchInvalidate("chapter");
@@ -50,10 +55,11 @@ function batchReport(id,report){el(id).textContent=JSON.stringify(report,null,2)
 function batchCheck(ok,message){if(!ok)throw Error(message);}
 async function batchBytes(file){
   batchCheck(file.size>0 && file.size<=2097152,"Mỗi tệp phải từ 1 byte đến 2 MiB.");
-  const raw=new Uint8Array(await file.arrayBuffer());let binary="";
+  const raw=new Uint8Array(await batchFileBuffer(file));let binary="";
   for(let n=0;n<raw.length;n+=8192)binary+=String.fromCharCode(...raw.subarray(n,n+8192));
   return btoa(binary);
 }
+async function batchFileBuffer(file){try{return await file.arrayBuffer();}catch{throw Error("Không đọc được tệp "+file.name+". Tệp có thể đã đổi hoặc quyền đọc đã hết; chọn lại tệp/thư mục rồi xem trước.");}}
 function batchTargets(){
   const t=batchTarget();batchCheck(t.story && t.season,"Tải danh sách và chọn rõ truyện/mùa đích.");return t;
 }
@@ -92,42 +98,47 @@ bind("bootApply","click",async()=>{
   batchInvalidate("boot");el("bootPreview").textContent="Đã tạo truyện. Bước tiếp: nhập chương → lập tập → ánh xạ kịch bản → xuất.";
   await loadBatchTargets(created);await refreshStudioOverview();
 });
-bind("batchChapterFiles","change",()=>{
+for(const inputId of ["batchChapterFiles","batchChapterFolder"])bind(inputId,"change",()=>{
   batchInvalidate("chapter");
   batchState.chapters=[];el("batchChapterRows").replaceChildren();
-  const files=[...el("batchChapterFiles").files];batchCheck(files.length<=2000 && files.reduce((s,f)=>s+f.size,0)<=67108864,"Chọn tối đa 2.000 tệp / 64 MiB.");
+  el(inputId==="batchChapterFiles" ? "batchChapterFolder" : "batchChapterFiles").value="";
+  const selected=[...el(inputId).files];batchCheck(inputId==="batchChapterFolder" || selected.every(f=>f.name.toLowerCase().endsWith(".txt")),"Chỉ chọn tệp TXT nguồn; manifest chọn ở ô riêng.");
+  const files=selected.filter(f=>f.name.toLowerCase().endsWith(".txt"));batchCheck(files.length<=2000 && files.reduce((s,f)=>s+f.size,0)<=67108864,"Chọn tối đa 2.000 tệp / 64 MiB.");
   batchState.chapters=files.map(file=>{
-    const row=node("tr"),name=node("td",file.name),cell=node("td"),order=node("input"),status=node("td","Chưa xem trước");
-    order.type="number";order.min=1;order.value=file.name.match(/(\d+)(?=\D*$)/)?.[1] || "";order.setAttribute("aria-label","Chương của "+file.name);cell.append(order);row.append(name,cell,status);
+    const row=node("tr"),name=node("td",file.webkitRelativePath || file.name),cell=node("td"),order=node("input"),status=node("td","Chưa xem trước");
+    order.type="number";order.min=0;order.disabled=Boolean(el("batchChapterManifest").files.length);order.value=file.name.match(/(\d+)(?=\D*$)/)?.[1] || "";order.setAttribute("aria-label","Chương của "+file.name);cell.append(order);row.append(name,cell,status);
     return {file,row,order,status};
   });el("batchChapterRows").replaceChildren(...batchState.chapters.map(r=>r.row));
 });
+el("batchChapterManifest").addEventListener("change",()=>{batchInvalidate("chapter");batchState.chapters.forEach(row=>row.order.disabled=Boolean(el("batchChapterManifest").files.length));});
+function batchUploadPath(file){const path=file.webkitRelativePath || file.name,prefix=el("batchPathPrefix").value;batchCheck(!prefix || path.startsWith(prefix),"Tiền tố không khớp đường dẫn tệp.");return prefix ? path.slice(prefix.length) : path;}
 bind("batchChapterPreview","click",async()=>{
   batchInvalidate("chapter");const story=el("batchStory").value,collection=el("batchCollection").value,layout=el("batchLayout").value;
   batchCheck(story && collection && batchState.chapters.length,"Chọn truyện, bộ nguồn và các tệp TXT.");
-  const orders=new Set(),paths=new Set();
-  for(const row of batchState.chapters){const n=Number(row.order.value),path=row.file.name.toLocaleLowerCase();batchCheck(Number.isInteger(n)&&n>0&&!orders.has(n)&&!paths.has(path),"Số chương/tên tệp trùng hoặc thiếu. Sửa bảng trước khi xem.");orders.add(n);paths.add(path);}
-  const chunks=[];let group=[],bytes=0;
-  for(const row of batchState.chapters){if(group.length===25 || bytes+row.file.size>3145728){chunks.push(group);group=[];bytes=0;}group.push(row);bytes+=row.file.size;}if(group.length)chunks.push(group);
+  const manifestFile=el("batchChapterManifest").files[0];
+  const files=[];
+  for(const row of batchState.chapters){const raw=await batchFileBuffer(row.file);files.push({path:batchUploadPath(row.file),order:Number(row.order.value),size:row.file.size,sha256:[...new Uint8Array(await crypto.subtle.digest("SHA-256",raw))].map(n=>n.toString(16).padStart(2,"0")).join("")});}
+  const plan=await api("batch_sources_begin",{story,collection,layout,files,...(manifestFile ? {manifest:{bytes:await batchBytes(manifestFile)}} : {})});
+  const byPath=new Map(batchState.chapters.map(row=>[batchUploadPath(row.file),row]));
   const prepared=[];
-  for(const rows of chunks){
-    const request={story,collection,layout,files:await Promise.all(rows.map(async row=>({path:row.file.name,order:Number(row.order.value),bytes:await batchBytes(row.file)})))};
-    const report=await api("batch_source_preview",request);batchCheck(!report.errors.length,report.errors.join(" · "));
-    rows.forEach(row=>{const d=report.documents.find(d=>d.chapter===Number(row.order.value));row.status.textContent=({identical:"Đã có · bỏ qua",new:"Chương mới",revision:"Revision mới"})[d.status]+" · SHA256 "+d.original_sha256;});
-    prepared.push({request,report,rows});el("batchChapterStatus").textContent="Đã xem "+prepared.length+"/"+chunks.length+" lô.";
+  for(const [index,paths] of plan.batches.entries()){
+    const rows=paths.map(path=>byPath.get(path));
+    const request={plan:plan.id,index,files:await Promise.all(rows.map(async row=>({path:batchUploadPath(row.file),bytes:await batchBytes(row.file)})))};
+    const report=await api("batch_sources_verify",request);
+    rows.forEach(row=>{const d=report.documents.find(d=>d.path===batchUploadPath(row.file));row.order.value=d.chapter;row.status.textContent=({identical:"Đã có · bỏ qua",new:"Chương mới",revision:"Revision mới"})[d.status]+" · SHA256 "+d.original_sha256+(d.warning ? " · Bố cục: "+d.warning : "");});
+    prepared.push({request,report,rows});el("batchChapterStatus").textContent="Đã xác minh "+prepared.length+"/"+plan.batches.length+" lô. Chưa ghi dữ liệu.";
   }
   const matching=new Map();
   for(const chunk of prepared)for(const d of chunk.report.documents){const orders=matching.get(d.original_sha256)||new Set();orders.add(d.chapter);d.duplicate_chapters.forEach(n=>orders.add(n));matching.set(d.original_sha256,orders);}
   for(const chunk of prepared)for(const row of chunk.rows){const d=chunk.report.documents.find(d=>d.chapter===Number(row.order.value)),others=[...matching.get(d.original_sha256)].filter(n=>n!==d.chapter);if(others.length)row.status.textContent+=" · Cảnh báo: cùng byte với chương "+others.join(", ")+". Kiểm tra ánh xạ; không tự gộp danh tính.";}
   batchState.chunks=prepared;batchState.next=0;el("batchChapterApply").disabled=false;
-  el("batchChapterStatus").textContent="Đã xem "+batchState.chapters.length+" chương / "+prepared.length+" lô. Xác nhận lưu từng lô; đóng trang không mất lô đã lưu.";
+  batchState.sourcePlan=plan;
+  batchReport("batchSourcePlanReport",{collection_reviewed:plan.collection,approved_stream:plan.stream,manifest_sha256:plan.manifest_sha256,files:plan.documents.length,missing:plan.missing});
+  el("batchChapterStatus").textContent="Đã xác minh đủ "+batchState.chapters.length+" chương / "+prepared.length+" lô · "+plan.collection.title+" · "+plan.collection.language+" · stream "+plan.stream+" · Thiếu chương: "+(plan.missing.join(", ")||"không")+". "+(plan.manifest_sha256 ? "Manifest SHA256 "+plan.manifest_sha256 : "Nhập TXT không có manifest.")+" Xác nhận lưu từng lô; dữ liệu đã lưu được giữ.";
 });
-const sourceBatchSignature=report=>JSON.stringify(report.documents.map(d=>[d.chapter,d.fingerprint,d.status,d.revision,d.duplicate_chapters]));
 bind("batchChapterApply","click",async()=>{
   const chunk=batchState.chunks[batchState.next];batchCheck(chunk,"Xem trước chương trước khi lưu.");
-  const fresh=await api("batch_source_preview",chunk.request);
-  batchCheck(sourceBatchSignature(fresh)===sourceBatchSignature(chunk.report),"Nguồn đã đổi sau preview. Xem trước toàn bộ lại; lô đã lưu vẫn được giữ.");
-  if(!fresh.documents.every(d=>d.status==="identical"))await api("batch_source_apply",{...chunk.request,token:fresh.token});
+  await api("batch_sources_apply",{...chunk.request,confirm:true});
   chunk.rows.forEach(row=>row.status.textContent="Đã lưu / giống hệt · giữ nguyên byte nguồn");batchState.next++;
   el("batchChapterStatus").textContent="Hoàn tất "+batchState.next+"/"+batchState.chunks.length+" lô. Có thể dừng và tiếp tục bằng cách chọn lại cùng tệp.";
   el("batchChapterApply").disabled=batchState.next===batchState.chunks.length;
@@ -139,8 +150,8 @@ bind("batchSuggest","click",()=>{
   el("batchPlanText").value=lines.join("\n");batchInvalidate("plan");
 });
 bind("batchPlanPreview","click",async()=>{
-  batchInvalidate("plan");const request={...batchTargets(),episodes:el("batchPlanText").value.split(/\n/).filter(s=>s.trim()).map(line=>{const [number,chapters,...title]=line.split("|");return {number:Number(number),chapters:chapters?.trim(),title:title.join("|").trim()};})};
-  const p=await api("batch_plan_preview",request);batchState.previews.plan={request,...p};batchReport("batchPlanReport",p.report);el("batchPlanApply").disabled=false;
+  batchInvalidate("plan");const request={...batchTargets(),allow_overlap:el("batchAllowOverlap").checked,episodes:el("batchPlanText").value.split(/\n/).filter(s=>s.trim()).map(line=>{const [number,chapters,...title]=line.split("|");return {number:Number(number),chapters:chapters?.trim(),title:title.join("|").trim()};})};
+  const p=await api("batch_plan_preview",request);batchState.previews.plan={request,...p};el("batchPlanReport").textContent="Chương thiếu: "+(p.ranges.missing.join(", ")||"không")+"\nChồng lặp: "+JSON.stringify(p.ranges.overlaps)+"\n"+JSON.stringify(p.report,null,2);el("batchPlanApply").disabled=false;
 });
 bind("batchPlanApply","click",async()=>{
   const p=batchState.previews.plan;batchCheck(p,"Xem trước danh mục.");const result=await api("batch_plan_apply",{...p.request,token:p.token,confirm:true});
@@ -153,14 +164,16 @@ bind("batchScriptFiles","change",async()=>{
 });
 function renderBatchScriptRows(files,rows,target){
   batchState.scripts=files.map(file=>{
-    const row=node("tr"),choice=node("select"),kind=node("select");choice.append(option("Chọn rõ tập…",""),...rows.filter(r=>r.story===target.story&&r.season===target.season).map(r=>option("Tập "+r.number+" · "+r.chapters+" (#"+r.id+")",r.id)));
+    const row=node("tr"),choice=node("select"),kind=node("select");choice.append(option("Chọn rõ tập…",""),...rows.filter(r=>r.story===target.story&&r.season===target.season).map(r=>option("Tập "+r.number+" · "+(r.chapters || "Chưa khai báo · nguồn chưa xác minh")+" (#"+r.id+")",r.id)));
     kind.append(option("Nhập ngoài","external"),option("Pipeline tạo","generated"));choice.setAttribute("aria-label","Tập cho "+file.name);kind.setAttribute("aria-label","Xuất xứ "+file.name);
     const mapping=node("td"),origin=node("td");mapping.append(choice);origin.append(kind);row.append(node("td",file.name),mapping,origin);return {file,row,choice,kind};
   });el("batchScriptRows").replaceChildren(...batchState.scripts.map(r=>r.row));
 }
 bind("batchScriptPreview","click",async()=>{
-  batchInvalidate("script");const request={...batchTargets(),files:await Promise.all(batchState.scripts.map(async r=>({episode:Number(r.choice.value),filename:r.file.name,kind:r.kind.value,bytes:await batchBytes(r.file)})))};
-  const p=await api("batch_script_preview",request);batchState.previews.script={request,...p};batchReport("batchScriptReport",p.report);el("batchScriptApply").disabled=false;
+  batchInvalidate("script");const request={...batchTargets(),files:await Promise.all(batchState.scripts.map(async r=>({episode:Number(r.choice.value),filename:r.file.name,kind:r.kind.value,sequential:el("batchSequential").checked,bytes:await batchBytes(r.file)})))};
+  const p=await api("batch_script_preview",request);batchState.previews.script={request,...p};
+  for(const report of p.report){const row=batchState.scripts.find(r=>Number(r.choice.value)===report.episode);row.choice.selectedOptions[0].textContent="Tập "+report.number+" · "+report.scope_label+" (#"+report.episode+")";}
+  batchReport("batchScriptReport",p.report);el("batchScriptApply").disabled=false;
 });
 bind("batchScriptApply","click",async()=>{
   const p=batchState.previews.script;batchCheck(p,"Xem trước kịch bản.");const result=await api("batch_script_apply",{...p.request,token:p.token,confirm:true});

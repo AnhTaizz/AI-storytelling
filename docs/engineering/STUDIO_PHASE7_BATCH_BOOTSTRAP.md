@@ -69,3 +69,50 @@ independent hash checks. Cross-workspace narration, metadata and preview tokens
 remain unchanged. Pointer clicks exercise visible wizard/batch controls; no document
 overflow at 1366 and 390 pixels. All four synthetic legacy migration-browser modes
 passed. Full repository gates and committed-HEAD CI evidence are recorded in the PR.
+
+## PR #70 independent review follow-up (F1–F4)
+
+Reviewed initial HEAD: `1bc4a503b02f0764ea8241b91e20112325554319`.
+
+Script preview/confirmation binds the normalized saved episode scope and labels
+unknown scopes. Changing an empty episode's range invalidates its import even
+without a parent change. The mapping label displays the actual previewed range.
+New imports into nonempty histories require explicit sequential-editorial intent;
+independent experimental candidates use separate episode/group identities.
+
+The source batch coordinator retains at most eight bounded, process-local preview
+plans, bound to a database, collection identity/language/stream and all collection
+provenance metadata. It validates the complete global path/order/extent/hash map
+and verifies every bounded byte batch before permitting the first write. The v0
+manifest contract is validated with the existing adapter. Exact selected relative
+paths and the full manifest's document IDs/orders/stream remain authoritative.
+Missing, extra, conflicting or mismatched files cannot partially import a plan.
+
+Verified receipts contain no uploaded source bytes. SQLite revisions remain the
+only durable source truth; process restart/plan eviction requires re-preview.
+Immutable new-row provenance carries an opaque plan marker, distinguishing own
+commits/lost replies from external writes, including equivalent external writes
+after a rollback. Reviewed cross-batch duplicate warnings remain stable. Collection
+metadata changes are rejected before generating the domain's fresh apply token.
+No new schema, infrastructure or migration is introduced.
+
+The exact full original manifest is stored once in a newly committed revision;
+subsequent revisions reference that immutable anchor/hash and retain their subset
+manifest. Existing provenance is never replaced. Fully identical pre-existing
+revisions without the same stored original manifest require a separate collection.
+Bounds: 2,000 files/64 MiB, 2 MiB per file/manifest, 25 chapters/3 MiB per planned
+batch, inherited maximum chapter extent 10,000. Source plans commit per bounded
+batch; already committed prefixes survive later failures. All-or-nothing applies
+to full validation before first commit and to batch ZIP export, not to rolling
+back previously confirmed source batches.
+
+Episode preview includes internal missing chapters and overlapping scopes across
+the target season. Intentional overlap requires explicit reviewed confirmation;
+existing scripted scopes/histories/pins remain unchanged. Batch ZIP export never
+returns a partial archive when any selected item fails validation.
+
+Verification uses synthetic 327-chapter manifests (including last-batch byte
+tampering), original-manifest byte retention, cross-batch duplicates, metadata
+staleness, lost responses, interruption/rollback, scope-change zero-write rejection,
+independent groups, sequential imports and overlap confirmation. Retain all prior
+regressions; report final gates, committed coverage and CI in the existing PR.

@@ -32,12 +32,12 @@ export async function batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor
     const chapterFiles=[];
     for(let n=1;n<=327;n++){const f=path.join(sourceDir,`chapter_${String(n).padStart(3,'0')}.txt`);await writeFile(f,`第${n}章\r\n\r\nNguyên tác tổng hợp chương ${n}. 😀\r\n`);chapterFiles.push(f);}
     await js("el('batchChapterPanel').open=true");await selectFiles('#batchChapterFiles',chapterFiles);await ready("batchState.chapters.length===327");
-    await js("batchState.chapters[1].order.value=1;el('batchChapterPreview').click()");await ready("el('message').textContent.includes('trùng')");
+    await js("batchState.chapters[1].order.value=1;el('batchChapterPreview').click()");await ready("el('message').textContent.toLowerCase().includes('trùng')");
     assert.equal(await js("batchState.chunks.length"),0);
     await js("batchState.chapters[1].order.value=2;el('batchChapterPreview').click()");await ready("batchState.chunks.length===14");
     assert.equal(await js("batchState.chunks.every(c=>c.request.files.length<=25)"),true);
     await js("el('batchChapterApply').click()");await ready("batchState.next===1");
-    await js("batchFail='batch_source_apply';el('batchChapterApply').click()");await ready("el('message').textContent==='Lỗi thử lô'");
+    await js("batchFail='batch_sources_apply';el('batchChapterApply').click()");await ready("el('message').textContent==='Lỗi thử lô'");
     assert.equal(await js("batchState.next"),1);
     await js("batchFail=null");
     for(let n=2;n<=14;n++){await click('batchChapterApply');await ready("batchState.next==="+n);}

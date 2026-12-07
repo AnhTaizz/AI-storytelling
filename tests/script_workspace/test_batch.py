@@ -48,7 +48,7 @@ class BatchTests(unittest.TestCase):
                 ("stories","seasons","episodes","versions","source_revisions","handoffs")]
 
     def script_request(self):
-        return dict(**self.scope(),files=[dict(episode=row["id"],kind="external",filename=f"Đêm-{i}.txt",
+        return dict(**self.scope(),files=[dict(episode=row["id"],kind="external",sequential=True,filename=f"Đêm-{i}.txt",
                     bytes=encoded(f"Lời dẫn {i} 😀.\r\n\r\nĐoạn khác.")) for i,row in enumerate(self.rows)])
 
     def source_request(self,orders):
@@ -140,6 +140,51 @@ class BatchTests(unittest.TestCase):
         self.w.execute("edit",dict(episode=self.rows[0]["id"],parent=second[0],texts=["Manual draft"]))
         with self.assertRaises(ValueError): self.w.execute("batch_script_apply",dict(**newer,token=stale["token"],confirm=True))
 
+    def test_script_scope_binding_unknown_normalized_and_editorial_intent(self):
+        self.w.execute("catalog",dict(story_id="book",season=self.target["season"],episodes=[dict(episode=3)]))
+        episode=self.w.execute("library",{})[-1]["id"]
+        request=dict(**self.scope(),files=[dict(episode=episode,kind="external",filename="candidate.txt",bytes=encoded("Ứng viên độc lập."))])
+        p=self.w.execute("batch_script_preview",request)
+        self.assertEqual(p["report"][0]["chapters"],"")
+        self.assertIn("Chưa khai báo",p["report"][0]["scope_label"])
+        before=self.counts()
+        self.w.execute("episode",dict(episode=episode,chapters="5 - 6",ordering=3))
+        with self.assertRaises(ValueError):self.w.execute("batch_script_apply",dict(**request,token=p["token"],confirm=True))
+        self.assertEqual(self.counts(),before)
+        p=self.w.execute("batch_script_preview",request)
+        self.assertEqual(p["report"][0]["chapters"],"5–6")
+        self.w.execute("episode",dict(episode=episode,chapters="5–6",ordering=3))
+        first=self.w.execute("batch_script_apply",dict(**request,token=p["token"],confirm=True))["versions"][0]
+        self.w.execute("production",dict(episode=episode,version=first,review="done"))
+        revised=copy.deepcopy(request);revised["files"][0]["bytes"]=encoded("Bản biên tập nối tiếp.")
+        with self.assertRaises(ValueError):self.w.execute("batch_script_preview",revised)
+        alternative=self.w.execute("season",dict(story="book",title="Candidate độc lập"))["season"]
+        self.w.execute("catalog",dict(story_id="book",season=alternative,episodes=[dict(episode=3,chapters=[5,6])]))
+        independent=next(r for r in self.w.execute("library",{}) if r["season"]==alternative)
+        separate=self.apply("script",dict(story="book",season=alternative,files=[dict(revised["files"][0],episode=independent["id"])]))["versions"][0]
+        self.assertIsNone(self.w.execute("history",dict(episode=independent["id"]))[0]["parent"])
+        revised["files"][0]["sequential"]=True
+        second=self.apply("script",revised)["versions"][0]
+        self.assertEqual(self.w.execute("history",dict(episode=episode))[0]["parent"],first)
+        row=next(r for r in self.w.execute("library",{}) if r["id"]==episode)
+        self.assertEqual(json.loads(row["production"])["version"],first)
+        self.assertNotEqual(first,second)
+        self.assertNotIn(separate,[r["id"] for r in self.w.execute("history",dict(episode=episode))])
+
+    def test_episode_plan_missing_overlaps_require_explicit_intent(self):
+        version=self.apply("script",self.script_request())["versions"][0]
+        request=dict(**self.scope(),episodes=[dict(number=3,chapters="5–6"),dict(number=4,chapters="2–3")])
+        p=self.w.execute("batch_plan_preview",request)
+        self.assertEqual(p["ranges"]["missing"],[4])
+        self.assertEqual(p["ranges"]["overlaps"],[dict(chapter=2,episodes=[1,4]),dict(chapter=3,episodes=[2,4])])
+        before=self.counts()
+        with self.assertRaises(ValueError):self.w.execute("batch_plan_apply",dict(**request,token=p["token"],confirm=True))
+        self.assertEqual(self.counts(),before)
+        self.apply("plan",dict(request,allow_overlap=True))
+        rows=self.w.execute("library",{})
+        self.assertEqual([(r["id"],r["chapters"]) for r in rows[:2]],[(r["id"],r["chapters"]) for r in self.rows])
+        self.assertEqual(self.w.execute("history",dict(episode=self.rows[0]["id"]))[0]["id"],version)
+
     def test_script_batch_validation_and_transaction_rollback(self):
         req=self.script_request();before=self.counts()
         p=self.w.execute("batch_script_preview",req)
@@ -190,5 +235,9 @@ class BatchTests(unittest.TestCase):
             with self.subTest(item=item),self.assertRaises(ValueError): self.w.execute("batch_export_preview",dict(**self.scope(),items=[item]))
         duplicate=dict(**self.scope(),items=[request["items"][1]]*2)
         with self.assertRaises(ValueError): self.w.execute("batch_export_preview",duplicate)
+        mixed=dict(**self.scope(),items=[request["items"][1],dict(episode=episode,version=versions[1])])
+        before=self.counts()
+        with self.assertRaises(ValueError):self.w.execute("batch_export_preview",mixed)
+        self.assertEqual(self.counts(),before)  # No partial package/history is written.
         with patch.object(batch,"MAX_EXPORT",1):
             with self.assertRaises(ValueError): self.w.execute("batch_export_preview",dict(**self.scope(),items=[request["items"][1]]))
