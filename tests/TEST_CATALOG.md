@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 164 — test functions: 1653
+Suites: 14 — test files: 165 — test functions: 1664
 
 ## canonical_story
 
@@ -806,9 +806,10 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.manageme
 - `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
 
-### test_schema (7)
+### test_schema (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `SchemaTests.test_phase7_v5_opt_in_backup_interruption_and_old_schema_refusal`
 - `SchemaTests.test_phase2_upgrade_preserves_all_rows_and_older_workspace_refuses_it`
 - `SchemaTests.test_phase2_upgrade_interruption_restores_version_and_data`
 - `SchemaTests.test_opt_in_backup_and_full_preservation`
@@ -842,6 +843,20 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.studio`,
 
 - `StudioTests.test_overview_uses_saved_active_library_records_and_valid_production_pins`
 - `StudioTests.test_draft_measurement_reuses_narration_units_without_saving_text`
+
+### test_workbench (10)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `WorkbenchTests.test_review_run_binding_and_optimistic_metadata_reject_zero_writes`
+- `WorkbenchTests.test_review_historical_provenance_originals_exports_and_promotion`
+- `WorkbenchTests.test_review_writer_contract_beats_format_and_unverifiable_txt`
+- `WorkbenchTests.test_pinned_unicode_context_package_hashes_and_independent_runs`
+- `WorkbenchTests.test_template_revision_snapshots_restart_and_source_selection_staleness`
+- `WorkbenchTests.test_planner_review_dependency_compression_and_manual_assessment`
+- `WorkbenchTests.test_invalid_outputs_quarantine_originals_without_silent_repair`
+- `WorkbenchTests.test_isolation_future_context_limits_and_changed_output_rejected`
+- `WorkbenchTests.test_sibling_comparison_manual_notes_and_metadata_validation`
+- `WorkbenchTests.test_promotion_stale_targets_exact_provenance_and_rollback_preserve_pins_handoffs`
 
 ### test_workspace (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

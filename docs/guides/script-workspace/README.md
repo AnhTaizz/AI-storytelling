@@ -1,6 +1,6 @@
 # AI Storytelling Studio
 
-Ứng dụng biên tập tiếng Việt chạy cục bộ, gồm bảy không gian làm việc trên thanh bên. Dùng Python 3.13 trở lên và môi trường hiện có của repo. Không cần khóa API.
+Ứng dụng biên tập tiếng Việt chạy cục bộ, gồm tám không gian làm việc trên thanh bên, bao gồm [AI Workbench · hướng dẫn đầy đủ](WORKBENCH.md). Dùng Python 3.13 trở lên và môi trường hiện có của repo. Không cần khóa API.
 
 ```sh
 python -m pip install -r requirements-canonical-story.txt -r requirements-media-ingest.txt
@@ -35,7 +35,7 @@ python -m tools.script_workspace.server --database "/duong-dan/library.sqlite3"
 # Chỉ tạo mới: thêm --create ở một đường dẫn chưa tồn tại.
 ```
 
-Không có `--create`, máy chủ từ chối đường dẫn không tồn tại, kể cả đường dẫn mặc định `.local/script_workspace/library.sqlite3`. Thư viện schema v5 mở trực tiếp, không cần migration. Thư viện cũ cần phê duyệt riêng trước khi chạy `--migrate` như phần nâng cấp bên dưới. Trong triển khai, mọi dữ liệu dùng thử đều là dữ liệu tổng hợp; không mở thư viện thật của chủ sở hữu.
+Không có `--create`, máy chủ từ chối đường dẫn không tồn tại, kể cả đường dẫn mặc định `.local/script_workspace/library.sqlite3`. Thư viện schema v6 mở trực tiếp, không cần migration. Thư viện v5 trở xuống cần phê duyệt riêng trước khi chạy `--migrate` như phần nâng cấp bên dưới. Trong triển khai, mọi dữ liệu dùng thử đều là dữ liệu tổng hợp; không mở thư viện thật hoặc thư viện nghiệm thu Phase 6 của chủ sở hữu.
 
 ## Làm việc trong Studio
 
@@ -134,8 +134,9 @@ with zipfile.ZipFile("studio-batch-export.zip") as archive:
 ```
 
 Gói batch phục vụ xuất thư viện cục bộ; Handoff sản xuất giữ định dạng và validator
-riêng. Không coi batch ZIP là native importer của Voice Studio. Schema vẫn là v5,
-không cần migration. Môi trường nghiệm thu Phase 6 không bị dùng để thử Phase 7.
+riêng. Không coi batch ZIP là native importer của Voice Studio. Phase 7 dùng v5;
+Phase 8 nâng ranh giới tương thích lên v6 cho Workbench như hướng dẫn bên dưới.
+Môi trường nghiệm thu Phase 6 không bị dùng để thử Phase 7 hoặc Phase 8.
 [Đặc tả và tiêu chí kiểm tra](../../engineering/STUDIO_PHASE7_BATCH_BOOTSTRAP.md).
 
 ![Khởi tạo truyện theo hướng dẫn, không bỏ editor đang sửa](phase7-bootstrap.png)
@@ -350,17 +351,17 @@ Nếu có `pronunciation.json`, `entries` cung cấp từng cặp `source` / `ta
 
 Workspace chỉ chụp những hint đã được xác nhận tại đây; tính đúng phát âm cho giọng cụ thể vẫn do Owner kiểm tra trong Voice Studio. Voice Studio tiếp tục sở hữu segmentation, áp dụng cách đọc, voice direction, sinh/regenerate audio, nghe duyệt và WAV/SRT. PR này không thay repo đó hoặc thực hiện các thao tác ấy. [Định dạng, validator, bằng chứng contract và fixture tổng hợp](HANDOFF_V1.md).
 
-## Nâng cấp thư viện lên schema v5
+## Nâng cấp thư viện lên schema v6
 
-Ứng dụng dùng `PRAGMA user_version=5`. Thư viện Phase 1, schema v2/v3/v4 cần đồng ý chuyển đổi trước khi khởi động. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
+Ứng dụng dùng `PRAGMA user_version=6`. Thư viện Phase 1, schema v2/v3/v4/v5 cần đồng ý chuyển đổi trước khi khởi động. V6 thêm artifact Workbench bất biến và trạng thái/ghi chú có khóa revision, không thay các bảng Phase 1–7. Sau khi chủ sở hữu phê duyệt đúng tệp cần chuyển, **dừng tất cả workspace cũ đang dùng tệp trước khi nâng cấp** rồi chạy:
 
 ```powershell
 python -m tools.script_workspace.server --database "D:\KichBan\library.sqlite3" --migrate
 ```
 
-Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1 hoặc `.schema2-<id>.bak`, `.schema3-<id>.bak`, `.schema4-<id>.bak` tương ứng. Nâng v4 lên v5 chỉ thêm bảng snapshot bàn giao và trigger bất biến; mọi hàng dữ liệu cũ, pin, nguồn gốc/chuẩn bị, locator, metadata và lịch sử được giữ. V2/v3 được thêm bảng nguồn như trước; Phase 1 vẫn vào mùa **Di sản Phase 1**. Mọi chuyển đổi chạy trong giao dịch sau backup. Nếu gián đoạn trước khi commit, SQLite phục hồi về schema trước khi chuyển; bản sao vẫn dùng để phục hồi. Không có xóa hay ghi đè gói cũ tự động.
+Lệnh tạo bản sao SQLite nhất quán cạnh tệp gốc trước khi chuyển: `library.sqlite3.phase1-<id>.bak` cho Phase 1 hoặc `.schema2-<id>.bak` đến `.schema5-<id>.bak` tương ứng. V5 chỉ được thêm hai bảng Workbench và trigger bất biến; mọi hàng dữ liệu cũ, pin, nguồn gốc/chuẩn bị, locator, metadata và lịch sử được giữ. V4 được thêm bảng handoff, v2/v3 được thêm bảng nguồn như trước; Phase 1 vẫn vào mùa **Di sản Phase 1**. Mọi chuyển đổi chạy trong giao dịch sau backup. Nếu gián đoạn trước khi commit, SQLite phục hồi về schema trước khi chuyển; bản sao vẫn dùng để phục hồi. Không có xóa hay ghi đè gói cũ tự động.
 
-**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v5. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn.
+**Không mở lại thư viện đã nâng cấp bằng workspace cũ**, kể cả từ worktree khác. Tiến trình cũ đã mở thư viện trước khi nâng cấp không có cơ hội kiểm tra lại phiên bản schema; vì vậy phải dừng trước. Để kiểm tra hoặc quay lại bản cũ, dừng ứng dụng rồi dùng bản sao `.bak` phù hợp với checkout cũ, giữ riêng thư viện v6. Bản cũ không có các thay đổi được lưu sau nâng cấp. Ứng dụng từ chối tệp không phải thư viện tương thích hoặc schema mới hơn. Loader Phase 7 tại `ace01b8` được kiểm tra từ chối v6 mà không sửa byte thư viện.
 
 Trong công việc triển khai này, mọi kiểm tra chuyển đổi đều dùng dữ liệu giả lập trong thư mục tạm. Thư viện thật của chủ sở hữu cần phê duyệt riêng trước khi chuyển.
 

@@ -1160,3 +1160,10 @@ pre {
 #batchPanel>details {margin:16px 0}
 #batchPanel details {scroll-margin-top:120px}
 .batch-target {padding:8px;background:var(--soft);border-left:3px solid var(--green);overflow-wrap:anywhere}
+/* Workbench keeps long input/provenance inside its own reading panels. */
+.wb-comparison {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.wb-comparison .card {min-width:0;max-height:75vh;overflow:auto}
+.wb-narration {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+#page-workbench pre {max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#page-workbench textarea {width:100%;min-width:0;max-width:100%}
+#wbCandidates .card {margin:12px 0;overflow-wrap:anywhere}

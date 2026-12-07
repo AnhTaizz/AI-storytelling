@@ -1977,3 +1977,64 @@ acceptance flows and all four synthetic migration-browser modes passed. Updated
 screenshots show reviewed manifest metadata and pre-confirmation range warnings.
 Committed-HEAD coverage and exact-revision GitHub CI are recorded in PR #70;
 independent re-review and owner acceptance remain pending.
+
+## Studio product Phase 8 — Offline LLM Workbench (2026-12-07)
+
+The owner accepted Phase 7 F1–F4 at `ace01b8` and explicitly authorized normal merge
+and continued development. PR #70 merged as `2f4ef073678912287c6deeb35ba364519f3ebd4e`
+with parents `f88f4af` and `ace01b8`; its tree exactly matches the reviewed head.
+Pre-merge CI `47776328465` and post-merge CI `47787748231` passed. GitHub removed the
+feature branch; the exact accepted reference was restored. Existing worktrees,
+research history, owner libraries and pinned Phase 6 acceptance environment remain
+untouched. Manual MVP owner acceptance remains pending, postponed for exams.
+
+[Complete versioned Phase 8 specification](engineering/STUDIO_PHASE8_OFFLINE_WORKBENCH_V1.md)
+records the authorized scope. A separate feature worktree adds Vietnamese AI Workbench:
+immutable editorial template revisions, pinned source/glossary/input packages,
+manual run metadata, independent Script candidates, reviewed Planner → Writer,
+derived compression, side-by-side manual assessment and explicit stale-safe promotion
+through the existing script writer. No provider execution or credentials. Workbench
+review is not formal M1/M9 approval; no default research/pipeline behavior changes.
+
+SQLite v6 adds immutable typed artifacts and optimistic-revision manual notes/states.
+Migration is explicit and backed up under the existing transaction lock. Synthetic
+v5 libraries verify original payload/history/pins/handoffs, interrupted DDL/commit
+recovery and refusal by the accepted Phase 7 loader. No owner database was opened
+or migrated. DEC-009, frozen contracts, locked M9 and Voice Studio remain unchanged.
+
+[Vietnamese Workbench guide](guides/script-workspace/WORKBENCH.md) explains manual
+external use, quarantine of invalid outputs, exact provenance, scope restrictions,
+independent candidates and bounded limitations. Regression evidence and committed-
+HEAD CI are recorded in the Phase 8 PR. Independent review is pending; no automatic
+Phase 8 merge or owner-acceptance attestation is authorized.
+
+Local verification includes all 73 workspace Python tests, seven focused Workbench
+cases and synthetic v5 migration interruption/compatibility evidence. All retained
+Phase 1–7 and new Phase 8 browser workflows passed, including independent candidates,
+reviewed Planner → Writer, derived compression, invalid-output quarantine, exact input
+packages, stale promotion, real page reopening, keyboard/mobile/long-script use and
+preserved cross-workspace drafts/files/pins. Migration-browser modes 1–5 passed.
+The repository gate passed 1,518 tests with nine declared environment gates and no
+workspace skip/gate. The PR records the full coverage gate and committed-HEAD CI.
+
+PR #71 review follow-up F1–F4 binds response confirmation to the committed run,
+guards metadata/response transitions and clears incompatible previews only after
+success. Clean refreshes synchronize complete editable values and revision; dirty
+run/candidate forms preserve their original snapshot and reject stale writes.
+Input provenance distinguishes Studio preparation, historical responses with unknown
+inputs, and user-attested exact input artifacts. Unknown historical inputs never
+reuse reconstructed context; original bytes/hashes and unknown metadata stay intact.
+Comparison, export and promotion expose these distinctions. Writer JSON promotion
+checks requested format and exact pinned-plan beat IDs/order; unverifiable TXT
+alignment requires explicit manual review, without bypassing format mismatches.
+Existing v1 artifacts are checked without rewriting; SQL schema remains v6.
+Focused backend/browser evidence covers all four findings, retained Phase 1–8 flows
+and five synthetic migration modes. No owner library, acceptance environment,
+frozen contract, provider or production behavior changes. Re-review remains pending;
+no Phase 9 work or automatic merge is authorized.
+
+Follow-up verification: ten focused Workbench tests and all 76 workspace tests
+passed. Retained Phase 1–8 browser workflows, focused F1–F4 acceptance and all five
+migration modes passed. Both repository gates passed 1,521 tests, zero failures,
+with nine declared environment gates (none in workspace). The PR records the
+new committed revision, changed-line coverage and exact-head GitHub CI.

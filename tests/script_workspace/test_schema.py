@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import test_handoff as handoff_fixtures
 from contextlib import closing
 from pathlib import Path
 
@@ -13,6 +14,64 @@ from tools.script_workspace.workspace import Workspace
 
 
 class SchemaTests(unittest.TestCase):
+    def test_phase7_v5_opt_in_backup_interruption_and_old_schema_refusal(self):
+        fixture=handoff_fixtures.HandoffTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        request=dict(story="book",episode=1,mode="selected_references")
+        preview=fixture.workspace.execute("handoff_preview",request)
+        fixture.workspace.execute("handoff_create",dict(**request,token=preview["token"],confirm=True))
+        path=fixture.path
+        with closing(sqlite3.connect(path)) as db,db:
+            db.execute("DROP TABLE workbench_reviews")
+            db.execute("DROP TABLE workbench_artifacts")
+            db.execute("PRAGMA user_version=5")
+        def contents(candidate):
+            with closing(sqlite3.connect(candidate)) as db:
+                tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith("workbench_")]
+                return {name:db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in tables}
+        original,before=path.read_bytes(),contents(path)
+        with self.assertRaisesRegex(ValueError,"--migrate"):Workspace(path)
+        self.assertEqual(path.read_bytes(),original)
+        code="""
+import os,sys
+from pathlib import Path
+from tools.script_workspace import schema
+original=schema.sqlite3.connect
+def connect(*args,**kwargs):
+    db=original(*args,**kwargs)
+    db.set_trace_callback(lambda sql: os._exit(7) if sql.startswith(sys.argv[2]) else None)
+    return db
+schema.sqlite3.connect=connect
+schema.initialize(Path(sys.argv[1]),migrate=True)
+"""
+        for interruption in ("CREATE TABLE workbench_reviews","COMMIT"):
+            with self.subTest(interruption=interruption):
+                result=subprocess.run([sys.executable,"-c",code,str(path),interruption],capture_output=True)
+                self.assertEqual(result.returncode,7,result.stderr)
+                self.assertEqual(contents(path),before)
+                with closing(sqlite3.connect(path)) as db:
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],5)
+                    self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'workbench_%'").fetchall(),[])
+        for backup in path.parent.glob("*.schema5-*.bak"):self.assertEqual(contents(backup),before)
+        Workspace(path,migrate=True)
+        self.assertEqual(contents(path),before)
+        old=path.parent/"phase7_schema.py"
+        old.write_bytes(subprocess.check_output(["git","show","ace01b8:tools/script_workspace/schema.py"]))
+        upgraded=path.read_bytes()
+        code="""
+import importlib.util,sqlite3,sys
+from pathlib import Path
+spec=importlib.util.spec_from_file_location('phase7_schema',sys.argv[1]);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+try:module.initialize(Path(sys.argv[2]),migrate=True)
+except sqlite3.DatabaseError:sys.exit(0)
+sys.exit(1)
+"""
+        result=subprocess.run([sys.executable,"-c",code,str(old),str(path)],capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(path.read_bytes(),upgraded)
+        self.assertEqual(contents(path),before)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -50,7 +109,7 @@ class SchemaTests(unittest.TestCase):
             pronunciation=dict(hint="Cách đọc",confirmed=True))))
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE stories SET cover=?,cover_type='image/png'",(b"opaque-original-cover",))
-            for table in ("handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
+            for table in ("workbench_reviews","workbench_artifacts","handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
                 db.execute(f"DROP TABLE {table}")
             db.execute("PRAGMA user_version=2")
 
@@ -138,7 +197,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(len(backups), 1)
         self.assertEqual(self.contents(backups[0]), before)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], schema.VERSION)
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(db.execute("SELECT title FROM seasons").fetchall(), [("Di sản Phase 1",)] * 2)
         Workspace(self.path, migrate=True)
@@ -183,7 +242,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         workspace = Workspace(self.path,migrate=True)
         self.assertEqual(self.rows(self.path),before)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],5)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],schema.VERSION)
         package = self.path.parent/"old3"/"phase3"
         package.mkdir(parents=True)
         fixture_schema = self.path.parent/"schemas/story_pipeline/script_v0.schema.json"
@@ -233,7 +292,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         self.assertEqual(self.contents(self.path), before)
 
     def test_rejects_unrelated_and_future_databases_without_changes(self):
-        for version in (0, 6):
+        for version in (0, schema.VERSION+1):
             with self.subTest(version=version):
                 with closing(sqlite3.connect(self.path)) as db:
                     db.execute("CREATE TABLE IF NOT EXISTS notes(text)")
@@ -257,6 +316,8 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         workspace.execute("source_link",dict(story="book",episode=1,collection=collection,revision=ids[1],
             script_version=1,section="B1",passage=source["passages"][0]["id"]))
         with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DROP TABLE workbench_reviews")
+            db.execute("DROP TABLE workbench_artifacts")
             db.execute("DROP TABLE handoffs")
             db.execute("PRAGMA user_version=4")
         tables=("stories","seasons","episodes","versions","source_collections","source_documents","source_revisions","source_links","source_selections")
