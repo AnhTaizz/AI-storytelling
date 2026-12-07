@@ -17,6 +17,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/handoff.js": ("handoff.js", "text/javascript")}
 ASSETS["/studio.js"] = ("studio.js", "text/javascript")
 ASSETS["/studio.css"] = ("studio.css", "text/css")
+ASSETS["/batch.js"] = ("batch.js", "text/javascript")
 
 
 def server(workspace, port):
@@ -71,7 +72,7 @@ def server(workspace, port):
                 return self.send_error(404)
             try:
                 length = int(self.headers.get("Content-Length", 0))
-                maximum = 8 * LIMIT if self.path.startswith("/api/source_") else 4 * LIMIT
+                maximum = 8 * LIMIT if self.path.startswith(("/api/source_","/api/batch_")) else 4 * LIMIT
                 if not 0 < length <= maximum:
                     raise ValueError("Dữ liệu quá lớn hoặc trống.")
                 data = json.loads(self.rfile.read(length).decode())

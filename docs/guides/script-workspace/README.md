@@ -39,6 +39,114 @@ Không có `--create`, máy chủ từ chối đường dẫn không tồn tại
 
 ## Làm việc trong Studio
 
+### Khởi tạo và thao tác hàng loạt · Phase 7
+
+Trong **Tác phẩm**, mở **Khởi tạo truyện và thao tác hàng loạt** (hoặc nút ở Tổng quan).
+Trình khởi tạo hướng dẫn nhập mã nguồn cố định, tên hiển thị, ngôn ngữ, tham chiếu,
+mùa và bộ nguồn đầu tiên; xem lại rồi xác nhận tạo mới. Mã đã có bị từ chối, không ghi đè.
+Owner đã hoãn nghiệm thu MVP; các chức năng mới vẫn chờ review/nghiệm thu riêng.
+
+**Đích lô đã chọn rõ** độc lập với tập đang biên tập. Tải danh sách rồi chọn đúng
+truyện, mùa và bộ nguồn. Chuyển đích vô hiệu preview và ánh xạ cũ, giữ tệp đã chọn;
+cần ánh xạ lại trước khi lưu. Các thao tác lô không tải lại editor hoặc bỏ nháp,
+metadata, tệp/preview của các không gian khác. **Mở đích trong Studio** là điều hướng
+chủ động: vẫn hỏi trước khi bỏ bản nháp và giữ đích đang mở nếu tải lỗi.
+
+1. **Nhập nhiều chương:** chọn TXT UTF-8, tối đa 2.000 tệp / 64 MiB tổng, 2 MiB/tệp.
+   Không có manifest, số cuối tên tệp chỉ là đề xuất số chương; sửa bảng nếu cần.
+   Có manifest `LIGHT_NOVEL_INGESTION/v0`, chọn JSON/YAML (≤2 MiB) và đủ TXT khớp
+   chính xác đường dẫn tương đối, hash, ngôn ngữ, stream và ID tài liệu. Chương/ID
+   lấy từ manifest; không tự đổi thành nhập TXT thuần khi manifest lỗi. Có thể chọn
+   thư mục (lấy toàn bộ TXT); ô tiền tố chỉ bỏ thư mục gốc do bạn chỉ định. Ví dụ
+   đường dẫn được chọn `wn_jp/raw/chapter_001.txt`, manifest ghi `raw/chapter_001.txt`
+   thì nhập tiền tố `wn_jp/`. Xem kỹ đường dẫn và chương sau xác minh.
+   Hệ thống kiểm tra toàn bộ lựa chọn và xác minh byte của **mọi lô trước khi cho
+   ghi lô đầu**. Tệp thiếu/thừa, hash sai ở lô cuối, ID xung đột, chương trùng hoặc
+   khoảng chương vượt 10.000 bị chặn trước khi nhập. Preview hiện chương thiếu,
+   cảnh báo bố cục và đầy đủ metadata bộ nguồn đã xem (kể cả tham chiếu/ghi chú).
+   Sau đó xác nhận từng lô tối đa 25 chương / 3 MiB phía giao diện.
+   Backend vẫn giới hạn 25 tệp / 6 MiB mỗi request. Màn hình phân biệt chương mới,
+   revision mới và bản giống hệt, kèm SHA-256. Các revision cũ và nguồn đã ghim được giữ.
+   Byte giống nhau ở số chương khác được cảnh báo để kiểm tra ánh xạ, không tự gộp
+   danh tính chương. Có thể là lặp có chủ đích; chỉ xác nhận sau khi đã đọc cảnh báo.
+   Cảnh báo trùng byte giữa các lô được giữ theo kế hoạch đã xem. Lô đã lưu trong
+   chính kế hoạch không làm các lô sau hết hiệu lực; thay đổi từ cửa sổ khác hoặc
+   sửa metadata bộ nguồn thì bắt buộc xem trước lại. Không tự xin token mới để
+   chấp thuận metadata khác. Nếu mất phản hồi sau commit, nhấn lại lô đó để nhận
+   đúng các revision đã lưu, không tạo trùng.
+   Nếu lỗi hoặc dừng, lô đã commit vẫn còn, lô chưa lưu không ghi dở. Sau khi đóng
+   trình duyệt, chọn lại cùng tệp/số chương/bố cục và xem trước; bản giống hệt đã lưu
+   được bỏ qua. Trình duyệt không tự lưu byte tệp hay quyền truy cập thư mục.
+   Máy chủ giữ tối đa 8 kế hoạch preview gần nhất trong bộ nhớ của tiến trình;
+   khởi động lại hoặc bị thay thế thì cần chọn lại tệp và xem trước toàn bộ. SQLite
+   là nguồn dữ liệu bền vững duy nhất. Manifest gốc được lưu đúng byte một lần
+   trong provenance của revision mới; các revision tiếp theo tham chiếu revision
+   đó cùng SHA-256, và giữ subset manifest thực dùng cho từng lô. Không thay xuất xứ
+   revision cũ. Nếu mọi revision đã tồn tại nhưng không lưu đúng manifest này,
+   chọn bộ nguồn riêng để nhập, thay vì gắn manifest mới âm thầm vào dữ liệu cũ.
+2. **Lập danh mục nhiều tập:** nhập chương đầu/cuối, số chương mỗi tập và số tập
+   bắt đầu, nhấn đề xuất. Sửa từng dòng `số tập | chương hoặc đầu–cuối | tên tập`,
+   xem trước rồi xác nhận. Tối đa 100 tập mỗi lô. Đây là lập danh mục thủ công,
+   không gọi narrative Planner. Tập cùng mùa/số/phạm vi chuẩn hóa được giữ nguyên,
+   kể cả metadata; phạm vi khác bị từ chối, cần tập mới hoặc mùa thay thế.
+   Preview liệt kê chương thiếu và chương chồng lặp, tính cả phạm vi đã khai báo
+   trong mùa. Chương thiếu được tính giữa chương nhỏ nhất và lớn nhất đã khai báo,
+   không phải cam kết mọi chương nguyên tác đã được lập tập. Chồng lặp cần đánh dấu
+   **Chồng lặp chương có chủ đích**, xem trước lại rồi xác nhận; không thay phạm vi
+   tập đã có script. Mùa/nhóm thay thế thích hợp cho các cách chia tập độc lập.
+3. **Nhập nhiều kịch bản:** tối đa 25 JSON/TXT / 6 MiB. Chọn rõ một tập riêng và
+   nguồn **Nhập ngoài / Pipeline tạo** cho từng tệp; tên tệp không tự quyết định tập.
+   Preview kiểm tra schema/UTF-8, số đoạn, đơn vị narration, hash byte gốc, bản cha
+   và **phạm vi chương chuẩn hóa đang lưu**. Nhãn tập cập nhật theo đúng scope vừa
+   preview; scope chưa có ghi rõ **Chưa khai báo · nguồn chưa xác minh**. Nếu phạm
+   vi đổi sau preview, kể cả tập vẫn chưa có script/bản cha, thao tác lưu bị từ chối.
+   Xác nhận ghi cả lô trong một giao dịch. Lỗi một tệp không ghi một phần. Nhập lại
+   cùng tập + tên tệp + byte gốc + xuất xứ dùng lại version trước, không tạo bản trùng.
+   Chỉ bản **biên tập nối tiếp** cùng tập mới được tạo con mới: đánh dấu xác nhận
+   ý định trước khi preview. Pin sản xuất không đổi. **Candidate thử nghiệm độc lập**
+   (ví dụ A0/A1, B0/B1) phải ánh xạ tới tập hoặc mùa/nhóm riêng, có thể cùng số tập
+   và cùng phạm vi chương; không nhập các candidate độc lập như revision kế tiếp.
+   Không đánh dấu biên tập nối tiếp chỉ để bỏ qua cảnh báo. Cửa sổ khác lưu trước
+   sẽ làm preview hết hiệu lực. Các lô tiếp nhau chỉ dành cho sửa biên tập thực sự.
+4. **Xuất nhiều bản:** tải danh sách version mới, đánh dấu tập và chọn chính xác
+   version đã lưu hoặc pin sản xuất. Có thể kèm context từ lựa chọn nguồn đã lưu,
+   hiển thị rõ revision. Xem trước manifest/checksum rồi tải ZIP (≤25 mục / 12 MiB).
+   Gói có `episode-ID/version-ID/narration.txt`, `script.json`, tùy chọn `context.zip`,
+   cùng `manifest.json` ghi SHA-256 và số byte từng tệp. Checksum SHA-256 toàn ZIP được
+   hiển thị sau tải. Member dùng mã nội bộ an toàn, không dùng tên upload làm đường dẫn.
+   Nháp mới không đổi version đã chọn. Pin sản xuất hoặc lựa chọn context đổi thì
+   từ chối xuất bằng preview cũ. Context giữ nguyên các quy tắc cutoff/spoiler hiện có.
+   Xuất lô là **tất cả hoặc không có gói**: một mục sai version, scope context,
+   revision nguồn hoặc vượt giới hạn sẽ làm cả yêu cầu thất bại, không tải ZIP một
+   phần. Bỏ/chỉnh mục lỗi rồi xem trước toàn bộ lại. Không tạo lịch sử Handoff bằng
+   thao tác xuất thư viện này.
+
+Ví dụ kiểm tra gói batch đã tải bằng Python chuẩn (thay đường dẫn thật):
+
+```python
+import hashlib, json, zipfile
+with zipfile.ZipFile("studio-batch-export.zip") as archive:
+    manifest = json.loads(archive.read("manifest.json"))
+    for name, expected in manifest["files"].items():
+        raw = archive.read(name)
+        assert len(raw) == expected["bytes"]
+        assert hashlib.sha256(raw).hexdigest() == expected["sha256"]
+```
+
+Gói batch phục vụ xuất thư viện cục bộ; Handoff sản xuất giữ định dạng và validator
+riêng. Không coi batch ZIP là native importer của Voice Studio. Schema vẫn là v5,
+không cần migration. Môi trường nghiệm thu Phase 6 không bị dùng để thử Phase 7.
+[Đặc tả và tiêu chí kiểm tra](../../engineering/STUDIO_PHASE7_BATCH_BOOTSTRAP.md).
+
+![Khởi tạo truyện theo hướng dẫn, không bỏ editor đang sửa](phase7-bootstrap.png)
+
+![327 chương tổng hợp với các lô có thể tiếp tục](phase7-chapters.png)
+
+[Ánh xạ kịch bản theo tập](phase7-script-import.png) · [Xuất đúng version và ngữ cảnh đã lưu](phase7-batch-export.png).
+
+[Manifest lớn đã xác minh](phase7-manifest-review.png) · [Cảnh báo phạm vi tập](phase7-scope-review.png).
+Ảnh chụp ứng dụng thật bằng dữ liệu tổng hợp; dòng đích lô phân biệt rõ với editor đang mở.
+
 Thanh chọn trên cùng luôn cho biết tác phẩm, mùa và tập. Nhãn bên cạnh tên không gian cho biết nháp mới nhất và bản sản xuất đã ghim. Thanh bên thu gọn bằng nút cuối thanh; trên màn hình hẹp, bảy mục trở thành thanh điều hướng ngang có thể cuộn.
 
 | Không gian | Công việc |

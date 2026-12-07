@@ -317,7 +317,7 @@ def context_package(db, data):
     return dict(filename=f"context-episode-{episode['id']}.zip",bytes=base64.b64encode(archive.getvalue()).decode(),manifest=manifest)
 
 
-def execute(db, action, data):
+def execute(db, action, data, *, original_manifest=None, batch_plan=None):
     need(db.execute("SELECT 1 FROM stories WHERE id=?",(data["story"],)).fetchone(),"Chưa chọn truyện.")
     if data.get("episode") is not None:
         episode_row(db,data)
@@ -347,6 +347,19 @@ def execute(db, action, data):
         _,originals,prepared,manifest_raw = result
         collection(db,data)
         db.execute("UPDATE source_collections SET stream=? WHERE id=?",(report["stream"],data["collection"]))
+        manifest_anchor = None
+        manifest_sha = adapter.sha256_hex(original_manifest) if original_manifest is not None else None
+        if original_manifest is not None:
+            # Only the fully verified batch-plan coordinator supplies this argument.
+            # Store the exact original once; later immutable revisions reference it.
+            for saved in db.execute("""SELECT r.id,r.provenance FROM source_revisions r JOIN source_documents d
+                ON d.id=r.document WHERE d.collection=? ORDER BY r.id""",(data["collection"],)):
+                old_provenance = json.loads(saved["provenance"])
+                if old_provenance.get("manifest_sha256")==manifest_sha and old_provenance.get("manifest_bytes"):
+                    need(base64.b64decode(old_provenance["manifest_bytes"],validate=True)==original_manifest,
+                         "Manifest gốc đã lưu không khớp hash.")
+                    manifest_anchor = saved["id"]
+                    break
         ids = []
         for row in report["documents"]:
             if row["revision"] is not None:
@@ -359,11 +372,19 @@ def execute(db, action, data):
                 k:collection(db,data)[k] for k in ("title","language","edition","reference","notes")},
                 manifest_bytes=base64.b64encode(manifest_raw).decode() if manifest_raw else None,
                 adapter=adapter.ADAPTER_VERSION,segmentation=adapter.SEGMENTATION_VERSION)
+            if original_manifest is not None:
+                provenance.update(batch_manifest_bytes=provenance["manifest_bytes"],manifest_sha256=manifest_sha,
+                    manifest_bytes=base64.b64encode(original_manifest).decode() if manifest_anchor is None else None,
+                    manifest_revision=manifest_anchor)
+            if batch_plan is not None:
+                provenance["batch_plan_id"] = batch_plan
             cursor = db.execute("""INSERT INTO source_revisions(document,fingerprint,original,prepared,original_sha256,
                 prepared_sha256,settings,provenance,passages) VALUES(?,?,?,?,?,?,?,?,?)""",
                 (document,row["fingerprint"],originals[row["path"]],prepared[row["path"]],row["original_sha256"],
                  row["prepared_sha256"],packed(row["settings"]).decode(),packed(provenance).decode(),packed(row["passages"]).decode()))
             ids.append(cursor.lastrowid)
+            if original_manifest is not None and manifest_anchor is None:
+                manifest_anchor = cursor.lastrowid
         return dict(revisions=ids)
     if action == "source_read":
         row,passages = read_revision(db,data)

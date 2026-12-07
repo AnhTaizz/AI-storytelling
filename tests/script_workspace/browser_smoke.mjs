@@ -10,6 +10,8 @@ import {characterWorkflow} from "./character_workflow.mjs";
 import {sourceWorkflow} from "./source_workflow.mjs";
 import {handoffWorkflow} from "./handoff_workflow.mjs";
 import {studioWorkflow} from "./studio_workflow.mjs";
+import {batchReviewWorkflow} from "./batch_review_workflow.mjs";
+import {batchWorkflow} from "./batch_workflow.mjs";
 import {studioConsistencyWorkflow} from "./studio_consistency_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
@@ -58,7 +60,7 @@ const host = spawn(python, ["-u","-m","tools.script_workspace.server","--port","
     env:{...process.env,PYTHONIOENCODING:"utf-8"}});
 let edge, socket;
 async function until(task) {
-  for (let n=0;n<150;n++) { try { const value=await task(); if (value) return value; } catch {} await pause(100); }
+  for (let n=0;n<150;n++) { try { const value=await task(); if (value) return value; } catch(error) {if(error.message.startsWith("CDP timeout:"))throw error;} await pause(100); }
   throw Error("Browser wait timed out");
 }
 try {
@@ -73,19 +75,21 @@ try {
   await once(socket,"open");
   let seq=0;
   const pending=new Map();
-  socket.onmessage=e=>{const m=JSON.parse(e.data); if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+  socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==="Runtime.exceptionThrown")console.error('Browser exception',m.params.exceptionDetails);if(m.method==="Page.javascriptDialogOpening")console.error('Browser dialog',m.params); if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
   async function send(method,params={}) {
     const id=++seq, done=new Promise(resolve=>pending.set(id,resolve));
     socket.send(JSON.stringify({id,method,params}));
-    const msg=await done;
+    let timeout;
+    const msg=await Promise.race([done,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("CDP timeout: "+method+" · "+JSON.stringify(params).slice(0,400))),20000);})]).finally(()=>clearTimeout(timeout));
     if(msg.error) throw Error(msg.error.message);
     return msg.result;
   }
   async function js(expression) {
     const res=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
-    if(res.exceptionDetails) throw Error(res.exceptionDetails.text);
+    if(res.exceptionDetails) throw Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
     return res.result.value;
   }
+  await send('Runtime.enable');
   const ready=expr=>until(()=>js("!document.querySelector('main').inert && ("+expr+")")).catch(async error=>{
     throw Error(error.message+" · "+expr+" · "+await js("el('message')?.textContent"));
   });
@@ -100,7 +104,7 @@ try {
     if (!process.argv[2]) return;
     await js(`if(typeof showWorkspace==='function')showWorkspace(${
       JSON.stringify(name.startsWith('source-') ? 'sources' : name.startsWith('character') ? 'characters' :
-      name.startsWith('handoff') || name==='production' ? 'production' : name==='library' ? 'library' : 'script')},false)`);
+      name.startsWith('handoff') || name==='production' ? 'production' : name==='library' || name.startsWith('phase7-') ? 'library' : 'script')},false)`);
     const target=({'editor':'title','history':'history','library':'storyCards','production':'productionTracking',
       'characters':'characterForm','character-import':'importProposals','character-check':'characterResults',
       'character-pronunciation':'characterResults','source-import':'sourcePreview','source-reader':'sourceReadingArea',
@@ -344,8 +348,11 @@ try {
   try {
     await studioWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
     await studioConsistencyWorkflow({js,ready,choose,waitFor:until});
+    await batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor:until});
+    await batchReviewWorkflow({js,ready,send,tmp,screenshot});
   }
   catch(error) {
+    console.error('Studio workflow failure',error);
     console.error('Studio state',await js("({page:studioPage,message:el('message').textContent,sourceHidden:el('sourceContent').hidden,sourcePreview:sourcePreviewRequest,invalid:[...document.querySelectorAll(':invalid')].map(n=>n.id)})"));
     if(process.argv[2]) {const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(process.argv[2],'studio-failure.png'),Buffer.from(data,'base64'));}
     throw error;

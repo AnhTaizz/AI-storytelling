@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import initialize
 from .management import chapter_range, check_scope, manage
-from . import characters, sources, handoff, studio
+from . import characters, sources, handoff, studio, batch
 
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
@@ -61,6 +61,8 @@ class Workspace:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN" if action in {"library", "read", "history", "studio_summary", "studio_info", "studio_measure"} else "BEGIN IMMEDIATE")
+            if action.startswith("batch_"):
+                return batch.execute(db, action, data)
             if action == "studio_measure":
                 texts,rate = data["texts"],data.get("wpm",WPM)
                 require(isinstance(texts,list) and all(isinstance(t,str) for t in texts),"Danh sách lời dẫn không hợp lệ.")
@@ -132,37 +134,48 @@ class Workspace:
             if action == "history":
                 return [dict(row) for row in db.execute("""SELECT id,parent,restored,kind,filename,created
                     FROM versions WHERE episode=? ORDER BY id DESC""", (episode,))]
-            head = db.execute("SELECT max(id) FROM versions WHERE episode=?", (episode,)).fetchone()[0]
-            require(head == data["parent"], "Tập đã có bản mới. Hãy tải lại trước khi lưu.")
-            original = filename = restored = None
-            if action == "import":
-                kind, filename = data["kind"], data["filename"]
-                require(kind in {"generated", "external"}, "Nguồn không hợp lệ.")
-                require(isinstance(filename, str) and re.fullmatch(r"[^/\\:\x00-\x1f]{1,255}", filename),
-                        "Tên tệp không hợp lệ.")
-                original = base64.b64decode(data["bytes"], validate=True)
-                require(len(original) <= LIMIT, "Tệp vượt quá 2 MiB.")
-                content = original.decode("utf-8-sig")
-                if filename.lower().endswith(".txt"):
-                    script = {"title_idea": Path(filename).stem, "sections": [
-                        {"beat_id": f"B{i}", "text": unit["text"]}
-                        for i, unit in enumerate(split_units(content), 1)]}
-                else:
-                    require(filename.lower().endswith(".json"), "Chọn tệp .json hoặc .txt.")
-                    script = json.loads(content)
-            elif action == "edit":
-                kind = "manual"
-                script = snapshot(db, episode, head)
-                texts = data["texts"]
-                require(isinstance(texts, list) and len(texts) == len(script["sections"]), "Sai số đoạn.")
-                for section, value in zip(script["sections"], texts):
-                    section["text"] = value
-            elif action == "restore":
-                kind, restored = "restore", data["version"]
-                script = snapshot(db, episode, restored)
-            else:
-                raise ValueError("Thao tác không hợp lệ.")
-            validate(script)
-            cursor = db.execute("""INSERT INTO versions(episode,parent,restored,kind,filename,original,script)
-                VALUES(?,?,?,?,?,?,?)""", (episode, head, restored, kind, filename, original, encode(script).decode()))
-            return {"version": cursor.lastrowid}
+            return write_version(db, action, data)
+
+
+def parse_import(data):
+    kind, filename = data["kind"], data["filename"]
+    require(kind in {"generated", "external"}, "Nguồn không hợp lệ.")
+    require(isinstance(filename, str) and re.fullmatch(r"[^/\\:\x00-\x1f]{1,255}", filename),
+            "Tên tệp không hợp lệ.")
+    original = base64.b64decode(data["bytes"], validate=True)
+    require(len(original) <= LIMIT, "Tệp vượt quá 2 MiB.")
+    content = original.decode("utf-8-sig")
+    if filename.lower().endswith(".txt"):
+        script = {"title_idea": Path(filename).stem, "sections": [
+            {"beat_id": f"B{i}", "text": unit["text"]}
+            for i, unit in enumerate(split_units(content), 1)]}
+    else:
+        require(filename.lower().endswith(".json"), "Chọn tệp .json hoặc .txt.")
+        script = json.loads(content)
+    validate(script)
+    return kind, filename, original, script
+
+
+def write_version(db, action, data):
+    episode = data["episode"]
+    head = db.execute("SELECT max(id) FROM versions WHERE episode=?", (episode,)).fetchone()[0]
+    require(head == data["parent"], "Tập đã có bản mới. Hãy tải lại trước khi lưu.")
+    original = filename = restored = None
+    if action == "import":
+        kind, filename, original, script = parse_import(data)
+    elif action == "edit":
+        kind = "manual"
+        script = snapshot(db, episode, head)
+        texts = data["texts"]
+        require(isinstance(texts, list) and len(texts) == len(script["sections"]), "Sai số đoạn.")
+        for section, value in zip(script["sections"], texts):
+            section["text"] = value
+    elif action == "restore":
+        kind, restored = "restore", data["version"]
+        script = snapshot(db, episode, restored)
+    else:
+        raise ValueError("Thao tác không hợp lệ.")
+    validate(script)
+    cursor = db.execute("""INSERT INTO versions(episode,parent,restored,kind,filename,original,script)
+        VALUES(?,?,?,?,?,?,?)""", (episode, head, restored, kind, filename, original, encode(script).decode()))
+    return {"version": cursor.lastrowid}

@@ -1149,3 +1149,14 @@ pre {
     max-height:none
   }
 }
+
+/* Bounded batch tables keep long paths/checksums inside their workspace. */
+.batch-scroll {max-height:360px;overflow:auto;max-width:100%;margin:12px 0}
+.batch-scroll table {width:100%;border-collapse:collapse;table-layout:fixed}
+.batch-scroll td,.batch-scroll th {padding:8px;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.batch-scroll input,.batch-scroll select {max-width:100%;min-width:0;width:100%}
+.batch-scroll input[type=checkbox] {width:auto}
+#batchPanel pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+#batchPanel>details {margin:16px 0}
+#batchPanel details {scroll-margin-top:120px}
+.batch-target {padding:8px;background:var(--soft);border-left:3px solid var(--green);overflow-wrap:anywhere}
