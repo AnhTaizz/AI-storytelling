@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 167 — test functions: 1675
+Suites: 14 — test files: 170 — test functions: 1684
 
 ## canonical_story
 
@@ -796,6 +796,27 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `HandoffTests.test_glossary_character_cutoffs_reject_rehashed_future_unknown_and_inconsistent_information`
 - `HandoffTests.test_interrupted_creation_rolls_back_and_cli_validates_without_library`
 - `HandoffTests.test_synthetic_interoperability_fixture_and_verified_consumer_field_mapping`
+
+### test_intelligence (4)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intelligence`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `IntelligenceTests.test_paged_exact_item_review_filters_and_catalog_boundaries`
+- `IntelligenceTests.test_explicit_import_original_bytes_revisions_bindings_and_validation`
+- `IntelligenceTests.test_unverified_quarantine_and_raw_versus_prepared_hash_semantics`
+- `IntelligenceTests.test_identity_mapping_history_annotations_and_temporal_notes`
+
+### test_intelligence_context (4)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intelligence_context`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `ContextTests.test_baseline_cutoff_before_indexing_rank_budget_and_advisory_signals`
+- `ContextTests.test_exact_package_checksums_snapshots_staleness_and_optional_workbench_task`
+- `ContextTests.test_future_notes_and_characters_do_not_change_earlier_context_and_oversize_rolls_back`
+- `ContextTests.test_327_chapter_selection_has_no_future_terms_idf_alias_relation_or_event_leak`
+
+### test_intelligence_migration (1)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `MigrationTests.test_v7_consent_backup_interruption_all_records_and_old_loader`
 
 ### test_management (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.management`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

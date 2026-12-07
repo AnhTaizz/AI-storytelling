@@ -363,7 +363,7 @@ def execute(db, action, data):
             "SELECT id FROM workbench_artifacts WHERE story=? AND (episode=? OR kind='template') ORDER BY rowid DESC LIMIT 200",(data["story"],target["episode"]))]
         for item in items:
             if item["kind"]!="template":
-                item["payload"] = {k:v for k,v in item["payload"].items() if k not in {"context","prompt","script","plan","assessment","observed_json","original_input_artifacts","quality_binding","critique"}}
+                item["payload"] = {k:v for k,v in item["payload"].items() if k not in {"context","prompt","script","plan","assessment","observed_json","original_input_artifacts","quality_binding","critique","memory_evidence_binding"}}
         sources.need(len(packed(items))<=PACKAGE_LIMIT,"Danh mục vượt 8 MiB; đọc bản ghi theo ID.")
         return dict(scope=target,templates=builtins()+[i for i in items if i["kind"]=="template"],items=[i for i in items if i["kind"]!="template"])
     if action=="workbench_template":

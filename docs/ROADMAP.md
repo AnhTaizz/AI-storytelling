@@ -12,9 +12,15 @@ or native cross-application importer is planned in the current scope.
 - Phases 1–8: local Script/Story/Character/Source libraries, explicit handoff exports,
   unified Studio, batch operations and offline LLM Workbench. Technical integration
   is complete; manual owner MVP acceptance remains pending.
-- Phase 9 (current): Script Quality Center for exact saved versions/candidates,
+- Phase 9 (integrated): Script Quality Center for exact saved versions/candidates,
   deterministic checks, explicit manual review, offline advisory critique and
   immutable report history. No automatic rewriting or quality-score invention.
+- Phase 10 (current): [Story Intelligence Center](engineering/STUDIO_PHASE10_INTELLIGENCE_V1.md),
+  offline import of pinned Brief/memory artifacts, chapter-scoped timeline and
+  relationship observations, explicit identity mapping, existing lexical retrieval,
+  immutable evidence packages and optional new offline task attachment. No new RAG
+  engine, canonical model or default narrative behavior. M4/M5/M6/M9 research status
+  and DEC-009 remain unchanged; owner UX acceptance remains pending.
 - Deferred: native Voice Studio integration, audio/video processing and video
   production planning. Existing `STORYTELLING_HANDOFF/v1` exports remain available.
 - Outside scope: a future AI Content Studio orchestration layer. No implementation

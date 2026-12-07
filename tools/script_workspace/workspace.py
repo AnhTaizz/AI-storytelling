@@ -65,6 +65,9 @@ class Workspace:
                 return workbench.execute(db,action,data)
             if action.startswith("quality_"):
                 return quality.execute(db,action,data)
+            if action.startswith("intelligence_"):
+                from . import intelligence
+                return intelligence.execute(db,action,data)
             if action.startswith("batch_"):
                 return batch.execute(db, action, data)
             if action == "studio_measure":
