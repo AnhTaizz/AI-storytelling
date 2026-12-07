@@ -1,8 +1,11 @@
 import base64
 import copy
 import json
+import hashlib
+import io
 import sqlite3
 import unittest
+import zipfile
 from contextlib import closing
 from unittest.mock import patch
 
@@ -49,6 +52,87 @@ class QualityTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             for sql in ("UPDATE quality_reports SET payload='{}'","DELETE FROM quality_reports"):
                 with self.subTest(sql=sql),self.assertRaises(sqlite3.IntegrityError):db.execute(sql)
+
+    def test_exact_version_links_freshness_legacy_reports_and_immutable_evidence(self):
+        head=self.w.execute("edit",dict(episode=1,parent=self.pin,texts=["A newer saved draft.","Other narration."]))["version"]
+        old=self.create(self.request(target=dict(kind="editorial",id=head)));new=self.create()
+        def read(report):return self.w.execute("quality_read",dict(**self.data,report=report["id"]))
+        def raw(report):
+            with closing(sqlite3.connect(self.path)) as db:return db.execute("SELECT payload,sha256 FROM quality_reports WHERE id=?",(report["id"],)).fetchone()
+        original=raw(old);initial_state=old["payload"]["observed"]
+        self.assertEqual(old["payload"]["metrics"]["linked_sections"],0)
+        source=self.w.execute("source_read",dict(**self.data,collection=self.collection,revision=self.revisions[2]))
+        link=dict(**self.data,collection=self.collection,revision=self.revisions[2],script_version=head,section="B2",passage=source["passages"][1]["id"])
+        for notes in ("Added link", "Changed notes 😀"):
+            with self.subTest(notes=notes):
+                clean=self.create(self.request(target=dict(kind="editorial",id=head)));preview=self.w.execute("quality_critic_preview",dict(**self.data,report=clean["id"],template="builtin-review-v1"))
+                self.w.execute("source_link",dict(**link,notes=notes))
+                stale=read(clean)
+                self.assertTrue(stale["stale"]["source_links_fingerprint"])
+                self.assertFalse(any(v for k,v in stale["stale"].items() if k!="source_links_fingerprint"))
+                self.assertFalse(read(new)["stale"]["source_links_fingerprint"])
+                with self.assertRaises(ValueError):self.w.execute("quality_critic_create",dict(**self.data,report=clean["id"],template="builtin-review-v1",token=preview["token"],confirm=True))
+                self.assertEqual(raw(old),original)
+        fresh=self.create(self.request(target=dict(kind="editorial",id=head)))
+        self.assertNotEqual(fresh["payload"]["observed"]["source_links_fingerprint"],initial_state["source_links_fingerprint"])
+        self.assertEqual(fresh["payload"]["metrics"]["linked_sections"],1)
+        self.assertIn("Changed notes 😀",json.dumps(fresh["payload"],ensure_ascii=False))
+        with closing(sqlite3.connect(self.path)) as db,db:
+            row=db.execute("SELECT id,locator FROM source_links WHERE script_version=? ORDER BY id LIMIT 1",(head,)).fetchone()
+            db.execute("UPDATE source_links SET locator='{}' WHERE id=?",(row[0],))
+        self.assertTrue(read(fresh)["stale"]["source_links_fingerprint"])
+        broken=self.create(self.request(target=dict(kind="editorial",id=head)))
+        self.assertTrue(any(f["rule"]=="source_reference" for f in broken["payload"]["findings"]))
+        with closing(sqlite3.connect(self.path)) as db,db:db.execute("UPDATE source_links SET locator=? WHERE id=?",(row[1],row[0]))
+        self.assertFalse(read(fresh)["stale"]["source_links_fingerprint"])
+        # Simulate an immutable report from the reviewed version by inserting a new
+        # legacy fixture; never update or delete an existing report to backfill it.
+        payload=copy.deepcopy(fresh["payload"]);payload["observed"].pop("source_links_fingerprint")
+        legacy=workbench.packed(payload)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("INSERT INTO quality_reports(id,story,episode,target_kind,target_id,payload,sha256) VALUES('legacy',?,?,?,?,?,?)",("book",1,"editorial",str(head),legacy.decode(),workbench.sha(legacy)))
+        older=read(dict(id="legacy"))
+        self.assertTrue(older["stale"]["source_links_fingerprint"])
+        self.assertEqual(workbench.packed(older["payload"]),legacy)
+        with self.assertRaises(ValueError):self.w.execute("quality_critic_preview",dict(**self.data,report="legacy",template="builtin-review-v1"))
+
+    def test_critic_actual_export_inventory_near_limit_and_oversized_before_writes(self):
+        for extent,valid in ((1380000,True),(1420000,False)):
+            with self.subTest(extent=extent):
+                col=self.w.execute("source_collection",dict(story="book",title=f"Large synthetic {extent}",language="vi"))["collection"]
+                req=dict(story="book",collection=col,layout="keep",files=[dict(path=f"chapter_{n}.txt",order=n,bytes=encoded((str(n)+"A"*extent).encode())) for n in (2,3)])
+                preview=self.w.execute("source_preview",req);ids=self.w.execute("source_apply",dict(**req,token=preview["token"]))["revisions"]
+                state=self.w.execute("source_state",self.data)
+                self.w.execute("source_select",dict(**self.data,expected=state["selection_revision"],selection=dict(collection=col,current=ids,history=[])))
+                state=self.w.execute("source_state",self.data)
+                report=self.create(self.request(expected=state["selection_revision"]))
+                data=dict(**self.data,report=report["id"],template="builtin-review-v1")
+                before=len(self.w.execute("workbench_list",self.data)["items"])
+                if valid:
+                    p=self.w.execute("quality_critic_preview",data)
+                    run=self.w.execute("quality_critic_create",dict(**data,token=p["token"],confirm=True))
+                    exported=self.w.execute("workbench_export",dict(**self.data,id=run["id"]))
+                    raw=base64.b64decode(exported["bytes"])
+                    self.assertEqual(hashlib.sha256(raw).hexdigest(),exported["sha256"])
+                    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                        inventory={n:z.read(n) for n in z.namelist()};manifest=json.loads(inventory["manifest.json"])
+                        total=sum(map(len,inventory.values()))
+                        self.assertLessEqual(total,workbench.PACKAGE_LIMIT);self.assertGreater(total,workbench.PACKAGE_LIMIT*.98)
+                        self.assertEqual(set(inventory),{"input.json","prompt.txt","manifest.json"})
+                        self.assertEqual(inventory["input.json"],workbench.packed(run["payload"]))
+                        self.assertEqual(inventory["prompt.txt"],run["payload"]["prompt"].encode())
+                        for name,entry in manifest["files"].items():
+                            self.assertEqual(entry,dict(bytes=len(inventory[name]),sha256=hashlib.sha256(inventory[name]).hexdigest()))
+                else:
+                    # Prove the reviewed approximation admitted this actual oversize.
+                    with patch.object(workbench,"run_package_files"):
+                        snapshot=quality.critic_task(report,workbench.builtins()[-1])
+                    previous=len(snapshot["prompt"].encode())+len(workbench.packed(snapshot["quality_binding"]))+len(workbench.packed(snapshot["context"]))+4096
+                    self.assertLessEqual(previous,workbench.PACKAGE_LIMIT)
+                    for action,extra in (("quality_critic_preview",{}),("quality_critic_create",dict(token="stale",confirm=True))):
+                        with self.subTest(action=action),self.assertRaisesRegex(ValueError,"Giảm nguồn"):
+                            self.w.execute(action,dict(**data,**extra))
+                    self.assertEqual(len(self.w.execute("workbench_list",self.data)["items"]),before)
 
     def test_character_cutoff_mechanical_references_and_exports(self):
         # Legacy future links must be diagnosed without exporting future narration/source text.

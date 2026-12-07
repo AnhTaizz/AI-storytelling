@@ -28,6 +28,16 @@ The immutable `STUDIO_QUALITY_REPORT/v1` snapshot pins configuration, exact targ
 chapter scope, eligible glossary, available source evidence, rule revision/fingerprint
 and observed editorial head/source-selection/character revisions.
 
+Editorial reports also pin `observed.source_links_fingerprint`: a canonical SHA-256
+of the exact inspected version's ordered source-link rows, including notes, locator,
+resolved/unresolved state, scope and resolved passage content/hash. Additions or note/
+locator/resolution changes make that report stale without changing the head or saved
+source-selection revision. Links for another editorial version do not affect it.
+Candidate reports do not observe editorial links. An older editorial report lacking
+this fingerprint is explicitly unverified/stale for source links and must be inspected
+again before preparing a new critic run. Existing payloads/hashes/evidence are never
+backfilled or rewritten. Reading/exporting historical reports remains available.
+
 Each finding records rule, revision, severity, confidence, zero-based section,
 Unicode code-point offsets, exact excerpt, full-section SHA-256 and detection evidence.
 Its stable identity includes target, rules and location. Cross-report matching requires
@@ -108,6 +118,17 @@ plausible source assertions. No imported comment resolves an issue or edits a sc
 The report view/export includes up to 25 associated critiques (latest 200 assessments
 searched); exceeding the bound explicitly refuses export, never silently truncates.
 
+Critic preview **and** confirmation use Workbench's shared export-inventory builder
+before inserting a run. The exact 8 MiB limit counts the UTF-8 bytes of the complete
+serialized `input.json` snapshot (including its embedded prompt and full template),
+the separately exported `prompt.txt`, and the actual `manifest.json` with member
+checksums/provenance. It is an uncompressed member-inventory limit, not a compressed
+ZIP-size estimate. A prospective UUID has the same fixed 32-character width as the
+saved run, so manifest-size validation matches the actual export. No content is
+truncated. Oversize requests instruct the owner in Vietnamese to reduce context,
+notes or instruction length and preview again; no unusable run is persisted.
+Schema remains v7. Existing Workbench package format and member bytes are unchanged.
+
 ## Migration and failure recovery
 
 Schema **v7** adds only `quality_reports` and `quality_reviews`, an index and immutable
@@ -137,3 +158,15 @@ Unicode offsets, Japanese known names, alias/pronoun checks, 13,200 narration un
 (60 minutes at 220), caps, unknown scope, exact candidate/plan provenance and old/new
 reports are covered. Browser acceptance verifies actual downloads, source navigation,
 failed/cancelled transitions, concurrent review edits and drafts/files/preview retention.
+
+PR #72 review follow-up (2026-12-08): the expanded focused backend set passed all
+10 tests; the complete retained Phase 1–9 browser flow and six migration modes passed.
+Both repository gates passed (1,532 entries, including the existing nine declared
+optional-ML/private-fixture gates; 87 workspace tests passed). F1 tests retain exact
+stored report bytes and exercise added links, note updates, locator/resolution changes,
+unrelated-version isolation and legacy reports. F2 tests download real critic ZIPs,
+independently verify every member hash/length, accept an inventory above 98% of 8 MiB
+and reject an oversize inventory previously admitted by the old estimate with zero
+run writes. The first coverage attempt exceeded Windows MAX_PATH in the test-cache
+prefix; the complete gate passed after rerunning with a shorter cache path and
+unchanged assertions. The PR records committed-HEAD coverage and CI for the fix.

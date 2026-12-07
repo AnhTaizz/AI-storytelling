@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 
 export async function qualityWorkflow({js,ready,send,choose,tmp,output}) {
   const q=JSON.stringify;
@@ -112,4 +114,66 @@ export async function qualityWorkflow({js,ready,send,choose,tmp,output}) {
   await js("el('qcLoad').focus()");await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await ready('qc.catalog');
   await send('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
   console.log('Phase 9 quality browser acceptance passed: exact immutable inputs, Unicode jumps, nine manual dimensions, optimistic conflicts, cancelled/failed report reads, stale previews/head history, isolated candidates, critic contract/quarantine, JSON/TXT downloads, pin/handoff integrity and unsaved narration/metadata/Workbench files/previews.');
+}
+
+export async function qualityReviewWorkflow({js,ready,send,tmp,python}) {
+  const q=JSON.stringify;
+  async function click(id,condition){await js(`el(${q(id)}).click()`);await ready(condition);}
+  await js(`(async()=>{window.confirm=()=>true;await api('catalog',{story_id:'quality-review',episodes:[{episode:1,chapters:[2,3]}]});await reloadLibrary('quality-review');const v=await api('import',{episode:library.episode,parent:null,filename:'review.txt',kind:'external',bytes:btoa('Original exact narration.')});window.reviewOlder=v.version;const h=await api('edit',{episode:library.episode,parent:v.version,texts:['Latest exact narration for review.']});window.reviewHead=h.version;await reloadLibrary();const col=(await api('source_collection',{story:library.story,title:'Review source',language:'vi'})).collection;const req={story:library.story,collection:col,layout:'keep',files:[2,3].map(n=>({path:'chapter_'+n+'.txt',order:n,bytes:btoa('Original source '+n)}))};const p=await api('source_preview',req),ids=(await api('source_apply',{...req,token:p.token})).revisions;await api('source_select',qcData({expected:0,selection:{collection:col,current:ids,history:[]}}));const source=await api('source_read',{story:library.story,collection:col,revision:ids[0]});window.reviewLink=qcData({collection:col,revision:ids[0],passage:source.passages[0].id,section:'B1'});})()`);
+  await js("showWorkspace('quality');el('qcMinimum').value=el('qcMaximum').value='';el('qcSavedContext').checked=true");
+  await click('qcLoad','qc.catalog.versions.length===2');await click('qcInspect','qc.preview');await click('qcCreate','qc.report');
+  const first=await js('qc.report.id'),payload=await js('JSON.stringify(qc.report.payload)'),hash=await js('qc.report.sha256');
+  const selection=await js('api("source_state",qcData()).then(r=>r.selection_revision)');
+  assert.equal(await js('qc.report.payload.metrics.linked_sections'),0);
+  await js("api('source_link',{...reviewLink,script_version:reviewOlder,notes:'Unrelated older version'})");
+  await click('qcLoad',"!qc.report.stale.source_links_fingerprint");
+  await click('qcCriticPreview','qc.critic');
+  await js("api('source_link',{...reviewLink,script_version:reviewHead,notes:'Added exact-version link'})");
+  await click('qcCriticCreate',"el('message').textContent.includes('Báo cáo đã cũ')");
+  await js("{const n=document.querySelector('#sections textarea');n.value='Draft preserved during link refresh';n.dispatchEvent(new Event('input',{bubbles:true}));el('episodeNotes').value='Metadata preserved';el('episodeNotes').dispatchEvent(new Event('input',{bubbles:true}));}");
+  await click('qcLoad',"qc.report.stale.source_links_fingerprint");
+  assert.equal(await js("el('qcStale').textContent.includes('Liên kết nguồn của đúng version đã đổi')"),true);
+  assert.equal(await js('JSON.stringify(qc.report.payload)'),payload);assert.equal(await js('qc.report.sha256'),hash);
+  assert.equal(await js('qc.report.payload.metrics.linked_sections'),0);
+  assert.equal(await js('Object.entries(qc.report.stale).filter(([k,v])=>v&&k!=="source_links_fingerprint").length'),0);
+  await click('qcInspect','qc.preview');await click('qcCreate',`qc.report.id!==${q(first)}`);
+  assert.equal(await js('qc.report.payload.metrics.linked_sections'),1);
+  const second=await js('qc.report.id');
+  await js("api('source_link',{...reviewLink,script_version:reviewHead,notes:'Updated notes without selection revision'})");
+  await click('qcLoad',"qc.report.stale.source_links_fingerprint");
+  assert.equal(await js('api("source_state",qcData()).then(r=>r.selection_revision)'),selection);
+  assert.equal(await js("qc.report.payload.references.links[0].notes"),'Added exact-version link');
+  await click('qcCriticPreview',"el('message').textContent.includes('Báo cáo đã cũ')");
+  await click('qcInspect','qc.preview');await click('qcCreate',`qc.report.id!==${q(second)}`);
+  assert.equal(await js("qc.report.payload.references.links[0].notes"),'Updated notes without selection revision');
+  assert.equal(await js('qcFreshness({stale:{source_links_fingerprint:true},payload:{observed:{}}}).includes("báo cáo cũ")'),true);
+  assert.deepEqual(await js("[document.querySelector('#sections textarea').value,el('episodeNotes').value]"),['Draft preserved during link refresh','Metadata preserved']);
+  // Real export from the exact critic run shown in Workbench, with independent ZIP checks.
+  await click('qcCriticPreview','qc.critic');await click('qcCriticCreate','qc.criticRun');
+  const run=await js('qc.criticRun');await click('qcCriticOpen',`wb.run.id===${q(run)}`);
+  const directory=path.join(tmp,'quality-review-packages');await mkdir(directory);
+  await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:directory});
+  await click('wbPackage',"el('wbPackageStatus').textContent.includes('SHA256')");
+  async function downloaded(id){for(let i=0;i<100;i++){try{return await readFile(path.join(directory,'workbench-'+id+'.zip'));}catch{await new Promise(r=>setTimeout(r,100));}}throw Error('Critic ZIP download timed out');}
+  function verify(raw,id,nearLimit=false){const filename=path.join(directory,'workbench-'+id+'.zip');const result=spawnSync(python,['-c',[
+    'import sys,zipfile,json,hashlib',
+    'z=zipfile.ZipFile(sys.argv[1]);m=json.loads(z.read("manifest.json"));s=json.loads(z.read("input.json"))',
+    'assert set(z.namelist())=={"input.json","prompt.txt","manifest.json"}',
+    'assert m["run"]==sys.argv[2] and s["strategy"]=="quality_critic"',
+    'assert hashlib.sha256(z.read("input.json")).hexdigest()==m["input_sha256"]',
+    'assert all(hashlib.sha256(z.read(n)).hexdigest()==r["sha256"] and len(z.read(n))==r["bytes"] for n,r in m["files"].items())',
+    'assert z.read("prompt.txt")==s["prompt"].encode() and s["quality_binding"]["script"]["sections"]',
+    'total=sum(len(z.read(n)) for n in z.namelist());assert total<=8*1024*1024',
+    'assert sys.argv[3]!="near" or total>8*1024*1024*.98'
+  ].join('\n'),filename,id,nearLimit?'near':'small'],{windowsHide:true,encoding:'utf8'});assert.equal(result.status,0,result.stderr);assert.ok(raw.length>0);}
+  const raw=await downloaded(run);verify(raw,run);
+  assert.equal(createHash('sha256').update(raw).digest('hex'),await js('api("workbench_export",wbData({id:wb.run.id})).then(r=>r.sha256)'));
+  // Complete 8 MiB inventory boundary through the browser API and actual download.
+  for(const [extent,valid] of [[1380000,true],[1420000,false]]){
+    const result=await js(`(async()=>{const col=(await api('source_collection',{story:library.story,title:'Boundary '+${extent},language:'vi'})).collection;const request={story:library.story,collection:col,layout:'keep',files:[2,3].map(n=>({path:'chapter_'+n+'.txt',order:n,bytes:btoa(String(n)+'A'.repeat(${extent}))}))};const p=await api('source_preview',request),ids=(await api('source_apply',{...request,token:p.token})).revisions,state=await api('source_state',qcData());const selected=await api('source_select',qcData({expected:state.selection_revision,selection:{collection:col,current:ids,history:[]}}));const inspection=qcData({target:{kind:'editorial',id:reviewHead},expected:selected.revision,use_saved_context:true,config:{}}),preview=await api('quality_preview',inspection),report=await api('quality_create',{...inspection,token:preview.token,confirm:true});const req=qcData({report:report.id,template:'builtin-review-v1'}),before=(await api('workbench_list',qcData())).items.length;try{const p=await api('quality_critic_preview',req),r=await api('quality_critic_create',{...req,token:p.token,confirm:true}),e=await api('workbench_export',qcData({id:r.id}));wbDownload(e.bytes,e.filename);return {ok:true,id:r.id,sha256:e.sha256};}catch(error){return {ok:false,error:error.message,before,after:(await api('workbench_list',qcData())).items.length};}})()`);
+    assert.equal(result.ok,valid);
+    if(valid){const raw=await downloaded(result.id);verify(raw,result.id,true);assert.equal(createHash('sha256').update(raw).digest('hex'),result.sha256);}
+    else{assert.match(result.error,/Giảm nguồn/);assert.equal(result.after,result.before);}
+  }
+  console.log('PR72 F1–F2 browser regressions passed: exact-version links/notes, unrelated version isolation, immutable evidence, explicit stale critic rejection, unchanged head/selection, preserved drafts, near-limit real ZIP/checksums and oversized pre-persistence rejection.');
 }

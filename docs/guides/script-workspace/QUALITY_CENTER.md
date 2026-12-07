@@ -69,6 +69,22 @@ review, xem trước rồi lưu run. Cần Script đọc được, nguồn đún
 chưa cũ. Prompt ghim report/hash, input chính xác, chương, nguồn, glossary, phát hiện,
 phiếu đã lưu và revision chỉ dẫn. Studio không gửi prompt hoặc gọi API.
 
+Liên kết nguồn cũng được theo dõi theo **đúng version đã kiểm tra**, độc lập với
+lựa chọn bộ nguồn. Thêm liên kết, sửa ghi chú hoặc thay locator/trạng thái phân giải
+sẽ hiện **Liên kết nguồn của đúng version đã đổi** sau khi cập nhật trạng thái.
+Liên kết thuộc version khác không làm cũ báo cáo này. Bằng chứng và số đoạn có
+liên kết trong báo cáo cũ vẫn giữ nguyên; chọn lại đúng version rồi kiểm tra/lưu
+báo cáo mới để thấy dữ liệu mới. Báo cáo cũ chưa có fingerprint liên kết ghi rõ
+**Liên kết nguồn chưa được ghim**; cần kiểm tra lại trước khi tạo run phản biện.
+Không có cập nhật bằng chứng âm thầm trong báo cáo đã lưu.
+
+Trước khi cho xác nhận run phản biện, Studio kiểm tra đúng toàn bộ gói xuất:
+`input.json` (có cả prompt trong snapshot), `prompt.txt` riêng và `manifest.json`
+kèm checksum. Tổng nội dung các tệp chưa nén phải không quá **8 MiB**. Gói quá lớn
+bị chặn trước khi lưu run; giảm nguồn, ghi chú hoặc độ dài chỉ dẫn rồi xem trước
+lại. Studio không tự cắt lời dẫn, nguồn, phát hiện hay phiếu thủ công. Run đã xem
+trước và xác nhận hợp lệ có thể xuất nguyên gói bằng Workbench như bình thường.
+
 Nhấn **Mở run trong Workbench**, xuất prompt/input rồi tự dùng công cụ ngoài nếu
 muốn. Hợp đồng `STUDIO_QUALITY_CRITIQUE/v1` có sẵn trong prompt. Nhập JSON qua ô
 phản hồi của đúng run: ID report/hash phải đúng, số đoạn bắt đầu từ 0, excerpt phải

@@ -327,7 +327,7 @@ def import_output(db, data):
     return public(db,saved,True)
 
 
-def export_run(run):
+def run_package_files(run):
     snapshot = run["payload"]
     files = {"input.json":packed(snapshot)}
     if snapshot.get("prompt") is not None:
@@ -339,7 +339,13 @@ def export_run(run):
     manifest = dict(format="STUDIO_WORKBENCH_PACKAGE/v1",run=run["id"],input_sha256=run["sha256"],input_provenance=input_provenance(snapshot),
         files={n:dict(bytes=len(b),sha256=sha(b)) for n,b in files.items()})
     files["manifest.json"] = packed(manifest)
-    sources.need(sum(map(len,files.values()))<=PACKAGE_LIMIT,"Gói vượt 8 MiB.")
+    sources.need(sum(map(len,files.values()))<=PACKAGE_LIMIT,
+        "Gói xuất đầy đủ vượt 8 MiB (input.json, prompt.txt, manifest.json và input gốc nếu có). Giảm nguồn, ghi chú hoặc độ dài chỉ dẫn rồi xem trước lại; không tự cắt nội dung.")
+    return files,manifest
+
+
+def export_run(run):
+    files,manifest = run_package_files(run)
     output = io.BytesIO()
     with zipfile.ZipFile(output,"w",zipfile.ZIP_DEFLATED) as archive:
         for name,raw in files.items():
