@@ -18,7 +18,7 @@ export async function studioWorkflow({js,ready,send,choose,python,output}) {
     await writeFile(path.join(output,name+".png"),Buffer.from(data,"base64"));
   }
   await js("window.confirm=()=>true;reloadLibrary()");
-  await ready("studioInfo?.schema===5");
+  await ready("studioInfo?.schema===6");
   await send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await page("overview");
   assert.equal(await js("document.querySelectorAll('#overviewMetrics .metric').length"),6);
@@ -106,7 +106,7 @@ export async function studioWorkflow({js,ready,send,choose,python,output}) {
   await js("el('speed').value=180;el('speed').dispatchEvent(new Event('change'))");await ready("!document.querySelector('main').inert");
   assert.equal(await js("document.documentElement.dataset.theme==='dark' && document.body.classList.contains('compact-sidebar') && speed===180"),true);
   await shot("studio-settings-dark");
-  await send("Page.reload");await ready("studioInfo?.schema===5 && library.current");
+  await send("Page.reload");await ready("studioInfo?.schema===6 && library.current");
   assert.equal(await js("document.documentElement.dataset.theme==='dark' && document.body.classList.contains('compact-sidebar') && el('speed').value==='180'"),true);
   assert.equal(await js("studioInfo.database.endsWith('shared library.sqlite3')"),true);
   await js("el('theme').value='light';el('theme').dispatchEvent(new Event('change'))");await ready("!document.querySelector('main').inert");

@@ -18,6 +18,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
 ASSETS["/studio.js"] = ("studio.js", "text/javascript")
 ASSETS["/studio.css"] = ("studio.css", "text/css")
 ASSETS["/batch.js"] = ("batch.js", "text/javascript")
+ASSETS["/workbench.js"] = ("workbench.js", "text/javascript")
 
 
 def server(workspace, port):
@@ -96,7 +97,7 @@ def main():
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",
                         help="Đường dẫn tới thư viện SQLite cục bộ")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v5")
+    mode.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v6")
     mode.add_argument("--create", action="store_true", help="Tạo thư viện mới ở đường dẫn chưa tồn tại")
     args = parser.parse_args()
     args.database = args.database.expanduser()

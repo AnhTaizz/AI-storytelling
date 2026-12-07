@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import initialize
 from .management import chapter_range, check_scope, manage
-from . import characters, sources, handoff, studio, batch
+from . import characters, sources, handoff, studio, batch, workbench
 
 from tools.story_pipeline.checks import count_words, script_text, split_units
 
@@ -61,6 +61,8 @@ class Workspace:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN" if action in {"library", "read", "history", "studio_summary", "studio_info", "studio_measure"} else "BEGIN IMMEDIATE")
+            if action.startswith("workbench_"):
+                return workbench.execute(db,action,data)
             if action.startswith("batch_"):
                 return batch.execute(db, action, data)
             if action == "studio_measure":

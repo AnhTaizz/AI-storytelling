@@ -132,7 +132,7 @@ class ServerTests(unittest.TestCase):
                     client=http.client.HTTPConnection("127.0.0.1",port)
                     try:
                         client.request("POST","/api/studio_info","{}",{"Content-Type":"application/json"})
-                        self.assertEqual(json.loads(client.getresponse().read())["schema"],5)
+                        self.assertEqual(json.loads(client.getresponse().read())["schema"],6)
                     finally:client.close()
                 finally:
                     stopped=subprocess.run(["taskkill","/PID",str(process.pid),"/T","/F"],capture_output=True)
