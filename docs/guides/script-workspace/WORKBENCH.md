@@ -52,13 +52,51 @@ tokens và thời gian là **tự khai**, không được provider xác minh. Đ
 biết; Studio không tự điền số token, giá tiền hoặc khẳng định đã chạy thành công.
 Trạng thái nhập phản hồi phản ánh thao tác nhập cục bộ, không chứng minh provider đã chạy.
 
-Chọn Script v0 JSON hoặc lời dẫn TXT UTF-8, tối đa 2 MiB. Với kết quả thí nghiệm cũ,
-chuẩn bị một run với input có thể xác minh, ghi rõ xuất xứ và phần metadata thiếu;
-không gán input vừa chuẩn bị là input gốc của thí nghiệm. **Kiểm tra phản hồi** hiển thị
+Chọn Script v0 JSON hoặc lời dẫn TXT UTF-8, tối đa 2 MiB. Trước khi xác nhận luôn
+kiểm tra run ID đang mở. Tạo/mở run khác hỏi trước khi bỏ metadata hoặc phản hồi chưa
+lưu; hủy hoặc lỗi giữ nguyên run, tệp, preview và revision cũ. Sau chuyển thành công,
+preview phản hồi cũ và tệp/provenance của run trước bị xóa; không áp dụng sang run mới.
+**Kiểm tra phản hồi** hiển thị
 cấu trúc, số đơn vị lời dẫn, thời lượng ước tính, phạm vi và hash. Không tự bỏ code
 fence, sửa JSON, sửa tên hoặc điền metadata thiếu. Bản sai có thể được xác nhận lưu
-trong trạng thái **không hợp lệ** để giữ byte gốc; không được duyệt, so sánh hoặc đưa
-vào biên tập. Không tạo Script Version từ một bản sai.
+trong trạng thái **không hợp lệ** để giữ byte gốc. Sai schema không được dùng như
+candidate hợp lệ. Đúng schema nhưng sai hợp đồng đầu ra vẫn có thể đọc/so sánh với
+nhãn rõ ràng; không được đưa vào biên tập. Không tự sửa bản sai thành bản đúng.
+
+### Ba loại xuất xứ input
+
+Trong **Cấu hình tác vụ → Xuất xứ input**, chọn rõ:
+
+- **Tác vụ chuẩn bị trong Studio**: giữ nguyên nguồn/mẫu/plan đã ghim như trên.
+  Đây là input đã chuẩn bị, không phải chứng cứ provider thực sự dùng input này.
+- **Phản hồi lịch sử · không biết input gốc**: ghi điều đã biết, để metadata không
+  biết trống. Không gán mẫu, nguồn hay prompt hiện tại làm input gốc. Gói xuất chỉ
+  chứa bản ghi và nhãn không biết input; không tạo `prompt.txt` giả.
+- **Phản hồi lịch sử · có tệp input gốc**: chọn tối đa tám tệp TXT/JSON/ZIP gốc và
+  xác nhận rõ chúng không phải bản dựng lại. Studio giữ đúng byte/hash từng tệp,
+  xuất tại `supplied/<tên tệp>`. Tệp được coi là dữ liệu bất động, không thực thi,
+  không tự suy schema/nguồn hay xác minh provider đã dùng. Giới hạn gói vẫn 8 MiB.
+
+Đây là cách nhập Script/TXT đã thu hồi từ thử nghiệm cũ. Không khôi phục hay bịa
+provider/model/ngày/tokens còn thiếu. Phạm vi tập của phản hồi lịch sử là ánh xạ
+thủ công chưa xác minh, không phải context chương đã được Studio kiểm tra. Không
+trộn tệp lịch sử vào context hiện tại hoặc dùng nó để vượt cutoff nguồn. Muốn tạo
+tác vụ mới với nguồn dựng lại, dùng một run Studio riêng, không gọi nó là run gốc.
+
+So sánh, manifest gói xuất và bản ghi đưa vào biên tập đều giữ loại xuất xứ này.
+Hai phản hồi cùng byte vẫn là hai candidate độc lập. Run v1 đã lưu được đọc nguyên
+trạng là input từng chuẩn bị trong Studio; không tự suy lịch sử từ ghi chú. Có thể
+đăng ký lại phản hồi lịch sử đúng loại, giữ nguyên mọi bản cũ. Các run không biết
+context gốc không tự làm đầu vào cho chuỗi Writer/Compression cần context ghim.
+
+### Refresh và thay đổi đồng thời
+
+**Mở / tải lại Workbench** cập nhật danh mục; biểu mẫu sạch nhận toàn bộ metadata và
+revision mới cùng lúc. Biểu mẫu đang sửa giữ nguyên mọi giá trị **và revision gốc**.
+Nếu cửa sổ khác đã lưu, lần lưu tiếp theo bị từ chối, không ghi đè. Với metadata run,
+mở lại đúng run và xác nhận bỏ bản sửa để đọc phiên bản mới; với đánh giá candidate,
+chọn **Đọc ghi chú**. Hủy hoặc đọc lỗi giữ nguyên biểu mẫu cũ. Quy tắc áp dụng cả
+provider/model/ngày/tokens/ghi chú và các tiêu chí/checkbox đối chiếu candidate.
 
 Mỗi xác nhận phản hồi tạo artifact ID riêng, giữ nguyên byte/hash gốc. Cùng byte ở
 hai run vẫn là hai candidate độc lập; không tự gộp. Nếu gửi lại sau mất phản hồi HTTP,
@@ -78,6 +116,17 @@ và các khẳng định trong plan vẫn cần bạn đọc nguồn để kiể
 Chọn plan trong **So sánh và đánh giá**, **Đọc ghi chú**, ghi nhận **Đã duyệt thủ công**.
 Chọn mẫu Writer và đúng plan ID đã duyệt rồi chuẩn bị run. Writer ghim ID/hash plan
 và input của run Planner, kể cả khi nguồn hiện tại đã đổi. Không dùng plan chưa duyệt.
+
+Schema validity và tuân thủ yêu cầu là hai kết quả riêng. Writer JSON được đối chiếu
+với **đúng beat ID và thứ tự của plan đã ghim**, phát hiện thiếu/trùng/thừa/đảo thứ tự.
+Script đúng schema nhưng sai format yêu cầu hoặc sai beat vẫn bị chặn đưa vào biên
+tập; duyệt thủ công không bỏ qua lỗi này. Candidate v1 cũ cũng được kiểm tra lại
+khi đọc/đưa vào biên tập, không viết lại artifact hay byte gốc.
+
+Nếu run yêu cầu TXT, định dạng có thể đúng nhưng alignment với plan không xác minh
+được tự động. Đọc đúng plan, ghi **Đã duyệt thủ công** và đánh dấu **Tôi đã đối chiếu
+thủ công TXT với đúng plan đã ghim** trước khi đưa vào biên tập. Nếu run yêu cầu JSON
+mà nhập TXT thì vẫn sai format; checkbox này không cho phép vượt hợp đồng JSON.
 
 Để nén: chọn mẫu Compression và candidate hợp lệ làm đầu vào, đặt độ dài mong muốn.
 Run mới ghim candidate ID/hash và input gốc. Nhập kết quả thành candidate con mới;
@@ -125,3 +174,5 @@ tokenizer được xác minh nên không hiển thị số token ước tính nh
 Ảnh tổng hợp từ ứng dụng đang chạy: [Workbench](phase8-workbench.png),
 [ngữ cảnh ghim](phase8-input.png), [đọc song song](phase8-comparison.png),
 [màn hình hẹp](phase8-mobile.png).
+
+[Nhãn xuất xứ và hợp đồng sau review](phase8-review-provenance.png).

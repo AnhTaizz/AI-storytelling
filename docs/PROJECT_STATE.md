@@ -2016,3 +2016,25 @@ packages, stale promotion, real page reopening, keyboard/mobile/long-script use 
 preserved cross-workspace drafts/files/pins. Migration-browser modes 1–5 passed.
 The repository gate passed 1,518 tests with nine declared environment gates and no
 workspace skip/gate. The PR records the full coverage gate and committed-HEAD CI.
+
+PR #71 review follow-up F1–F4 binds response confirmation to the committed run,
+guards metadata/response transitions and clears incompatible previews only after
+success. Clean refreshes synchronize complete editable values and revision; dirty
+run/candidate forms preserve their original snapshot and reject stale writes.
+Input provenance distinguishes Studio preparation, historical responses with unknown
+inputs, and user-attested exact input artifacts. Unknown historical inputs never
+reuse reconstructed context; original bytes/hashes and unknown metadata stay intact.
+Comparison, export and promotion expose these distinctions. Writer JSON promotion
+checks requested format and exact pinned-plan beat IDs/order; unverifiable TXT
+alignment requires explicit manual review, without bypassing format mismatches.
+Existing v1 artifacts are checked without rewriting; SQL schema remains v6.
+Focused backend/browser evidence covers all four findings, retained Phase 1–8 flows
+and five synthetic migration modes. No owner library, acceptance environment,
+frozen contract, provider or production behavior changes. Re-review remains pending;
+no Phase 9 work or automatic merge is authorized.
+
+Follow-up verification: ten focused Workbench tests and all 76 workspace tests
+passed. Retained Phase 1–8 browser workflows, focused F1–F4 acceptance and all five
+migration modes passed. Both repository gates passed 1,521 tests, zero failures,
+with nine declared environment gates (none in workspace). The PR records the
+new committed revision, changed-line coverage and exact-head GitHub CI.

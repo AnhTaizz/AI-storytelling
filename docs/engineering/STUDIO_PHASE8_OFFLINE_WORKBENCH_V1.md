@@ -384,3 +384,29 @@ within 8 MiB; catalog 200 latest artifacts with long bodies loaded only on deman
 Whole-record cutoff remains conservative; manual notes are explicitly unverified.
 
 See [Vietnamese workflow and limitations](../guides/script-workspace/WORKBENCH.md).
+
+### PR #71 review follow-up · F1–F4
+
+Keep schema v6 and all existing artifacts. Output preview/apply require the committed
+run ID. Guard both run metadata and response forms; only a successful transition
+clears incompatible previews/files. Cancelled/failed reads or creates preserve state.
+Refresh synchronizes every clean editable value and its expected revision together;
+dirty run and candidate-review forms retain their original values/revisions and
+must fail optimistic saves after another writer changes the record.
+
+Run input provenance explicitly distinguishes Studio preparation, historical responses
+with unknown inputs, and historical responses with owner-supplied original artifacts.
+Unknown originals never use reconstructed context/prompt. Supplied originals retain
+exact bytes/hashes, are opaque and user-attested rather than provider-verified, and
+remain separate from chapter-scoped verified source context. Comparisons, packages
+and immutable promotion records expose provenance. Old v1 snapshots remain immutable;
+no automatic historical reclassification or fabricated metadata.
+
+Schema validity is separate from requested format and exact reviewed-plan compliance.
+Writer JSON must match its pinned plan's beat IDs/order; missing, duplicate, extra or
+reordered beats cannot be promoted even after manual review. Writer TXT alignment is
+explicitly unverifiable and needs manual alignment confirmation and review; a TXT
+response to a JSON request remains noncompliant. Old candidates are checked from
+their immutable inputs without rewriting them. No SQL migration, new service or
+Phase 9 work. Backend/browser acceptance exercises all four findings and retained
+Phase 1–8 flows plus five migration modes using synthetic libraries only.

@@ -14,6 +14,7 @@ import {batchReviewWorkflow} from "./batch_review_workflow.mjs";
 import {batchWorkflow} from "./batch_workflow.mjs";
 import {studioConsistencyWorkflow} from "./studio_consistency_workflow.mjs";
 import {workbenchWorkflow} from "./workbench_workflow.mjs";
+import {workbenchReviewWorkflow} from "./workbench_review_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
@@ -359,6 +360,7 @@ try {
     await batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor:until});
     await batchReviewWorkflow({js,ready,send,tmp,screenshot});
     await workbenchWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
+    await workbenchReviewWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
   }
   catch(error) {
     console.error('Studio workflow failure',error);

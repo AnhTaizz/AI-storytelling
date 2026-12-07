@@ -45,7 +45,7 @@ export async function workbenchWorkflow({js,ready,send,choose,tmp,output}) {
   async function response(name,content){await choose('#wbResponse',name,content);await js("el('wbOutputPreview').click()");await ready("wb.output");const valid=await js("wb.output.report.valid");await js("el('wbOutputApply').click()");await ready("!wb.output");return valid;}
   assert.equal(await response('candidate-a.json',JSON.stringify({title_idea:'Đêm A',sections:[{beat_id:'B1',text:'Lâm đứng bên ánh đèn. '.repeat(900)},{beat_id:'B2',text:'Đêm bên dòng sông.'}]})),true);
   const a=await js("wb.state.items.find(i=>i.kind==='candidate').id");
-  await js("el('wbPreview').click()");await ready("wb.preview");await js("el('wbPackage').click()");await ready("el('message').textContent.includes('Lưu phiên')");await js("el('wbPrepare').click()");await ready("wb.run.id!=="+literal(direct));
+  await js("el('wbFormat').value='txt';el('wbPreview').click()");await ready("wb.preview");await js("el('wbPackage').click()");await ready("el('message').textContent.includes('Lưu phiên')");await js("el('wbPrepare').click()");await ready("wb.run.id!=="+literal(direct));
   assert.equal(await response('candidate-b.txt','Lời dẫn độc lập. 😀\n\nMột đêm yên tĩnh.'),true);
   const b=await js("wb.state.items.find(i=>i.kind==='candidate' && i.id!=="+literal(a)+").id");
   await js("for(const n of el('wbCandidates').querySelectorAll('input'))n.checked=["+literal(a)+","+literal(b)+"].includes(n.dataset.wbCandidate);el('wbCompare').click()");await ready("wb.compare?.length===2");

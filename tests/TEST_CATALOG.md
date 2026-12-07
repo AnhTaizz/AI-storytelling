@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 165 — test functions: 1661
+Suites: 14 — test files: 165 — test functions: 1664
 
 ## canonical_story
 
@@ -844,9 +844,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.studio`,
 - `StudioTests.test_overview_uses_saved_active_library_records_and_valid_production_pins`
 - `StudioTests.test_draft_measurement_reuses_narration_units_without_saving_text`
 
-### test_workbench (7)
+### test_workbench (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `WorkbenchTests.test_review_run_binding_and_optimistic_metadata_reject_zero_writes`
+- `WorkbenchTests.test_review_historical_provenance_originals_exports_and_promotion`
+- `WorkbenchTests.test_review_writer_contract_beats_format_and_unverifiable_txt`
 - `WorkbenchTests.test_pinned_unicode_context_package_hashes_and_independent_runs`
 - `WorkbenchTests.test_template_revision_snapshots_restart_and_source_selection_staleness`
 - `WorkbenchTests.test_planner_review_dependency_compression_and_manual_assessment`
