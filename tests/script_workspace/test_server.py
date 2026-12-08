@@ -22,7 +22,7 @@ class ServerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.http = server.server(Workspace(Path(tmp.name)/"library.db"), 0)
+        self.http = server.server(Workspace(Path(tmp.name)/"library.db",create=True), 0)
         self.addCleanup(self.http.server_close)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.addCleanup(self.http.shutdown)
@@ -133,9 +133,47 @@ class ServerTests(unittest.TestCase):
             self.assertIn('Đã dừng Studio.',output.getvalue())
         self.assertEqual(self.request('/api/library',{})[0],200)
 
+    def test_cli_rechecks_open_migrate_and_create_intent_at_initialization_boundary(self):
+        import sqlite3
+        from contextlib import closing
+        from tools.script_workspace import schema
+        real_server=server.server
+        for flags in ([],['--migrate'],['--create']):
+            with self.subTest(flags=flags),tempfile.TemporaryDirectory() as temp:
+                candidate=Path(temp)/'race.sqlite3';saved=Path(temp)/'retained.sqlite3'
+                if flags==['--migrate']:
+                    with closing(sqlite3.connect(candidate)) as db,db:
+                        db.execute(schema.LEGACY_EPISODES);db.execute(schema.VERSIONS)
+                else:
+                    Workspace(candidate,create=True).execute('story',dict(id='retained',title='Original payload'))
+                original=candidate.read_bytes()
+                if flags==['--create']:
+                    candidate.rename(saved)  # CLI sees a missing creation destination.
+                def change_after_cli_validation(workspace,port):
+                    http=real_server(workspace,port)
+                    if flags==['--create']:
+                        candidate.write_bytes(original)  # Another process wins creation.
+                    else:
+                        candidate.rename(saved)  # Disappears only after the CLI check.
+                    return http
+                with patch.object(sys,'argv',['studio','--database',str(candidate),'--port','0',*flags]), \
+                     patch.object(server,'server',side_effect=change_after_cli_validation), \
+                     patch.object(server.ThreadingHTTPServer,'serve_forever') as serve, \
+                     redirect_stderr(io.StringIO()) as error,self.assertRaises(SystemExit) as rejected:
+                    server.main()
+                self.assertEqual(rejected.exception.code,2)
+                self.assertIn('Không thể mở thư viện',error.getvalue())
+                serve.assert_not_called()
+                self.assertEqual(saved.read_bytes(),original)
+                if flags==['--create']:
+                    self.assertEqual(candidate.read_bytes(),original)
+                else:
+                    self.assertFalse(candidate.exists())
+                self.assertEqual(list(Path(temp).glob('*.bak')),[])
+
     def test_explicit_startup_and_windows_launcher_preserve_existing_v5_libraries(self):
         with tempfile.TemporaryDirectory() as temp:
-            existing=Path(temp)/"shared library.sqlite3";Workspace(existing)
+            existing=Path(temp)/"shared library.sqlite3";Workspace(existing,create=True)
             missing=Path(temp)/"typo"/"missing.sqlite3"
             cli=[sys.executable,"-u","-m","tools.script_workspace.server","--port","0"]
             commands=[cli]

@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1692
+Suites: 14 — test files: 170 — test functions: 1695
 
 ## canonical_story
 
@@ -849,9 +849,11 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `QualityRulesTests.test_inserted_defects_and_controlled_false_positives`
 - `QualityRulesTests.test_unicode_locations_reference_contracts_and_long_narration_bounds`
 
-### test_schema (10)
+### test_schema (12)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `SchemaTests.test_explicit_creation_is_exclusive_and_ordinary_open_never_creates`
+- `SchemaTests.test_disappearing_migration_connections_do_not_create_replacements_or_backups`
 - `SchemaTests.test_broken_foreign_keys_refused_before_open_or_migration_without_modification`
 - `SchemaTests.test_phase8_v6_backup_recovery_all_artifacts_and_old_loader_refusal`
 - `SchemaTests.test_phase7_v5_opt_in_backup_interruption_and_old_schema_refusal`
@@ -863,7 +865,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `SchemaTests.test_rejects_unrelated_and_future_databases_without_changes`
 - `SchemaTests.test_phase4_upgrade_preserves_source_library_recovers_interruption_and_refuses_old_loader`
 
-### test_server (7)
+### test_server (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.server`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ServerTests.test_editor_workflow_exports_saved_versions`
@@ -872,6 +874,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `ServerTests.test_missing_runtime_library_returns_readable_errors_without_replacement`
 - `ServerTests.test_startup_reserves_port_before_creating_or_migrating`
 - `ServerTests.test_ctrl_c_closes_listener_and_allows_clean_restart`
+- `ServerTests.test_cli_rechecks_open_migrate_and_create_intent_at_initialization_boundary`
 - `ServerTests.test_explicit_startup_and_windows_launcher_preserve_existing_v5_libraries`
 
 ### test_sources (8)

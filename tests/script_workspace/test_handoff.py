@@ -41,7 +41,7 @@ class HandoffTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)/"library.sqlite3"
-        self.workspace = Workspace(self.path)
+        self.workspace = Workspace(self.path,create=True)
         for story in ("book","other"):
             self.workspace.execute("catalog",dict(story_id=story,episodes=[dict(episode=1,chapters=[2,3]),dict(episode=2)]))
         self.script = dict(title_idea="Ngày mưa",sections=[dict(beat_id="B1",text="  Lâm Uyển Nhi.\r\n"),

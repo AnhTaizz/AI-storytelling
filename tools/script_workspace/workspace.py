@@ -52,9 +52,9 @@ def snapshot(db, episode, version):
 
 
 class Workspace:
-    def __init__(self, path, migrate=False):
+    def __init__(self, path, migrate=False, *, create=False):
         self.path = path
-        initialize(path, migrate)
+        initialize(path, migrate, create=create)
 
     def execute(self, action, data):
         # Runtime requests must never recreate a moved or missing library.

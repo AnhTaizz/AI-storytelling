@@ -156,6 +156,46 @@ GPU/model download, Voice/video work or new research run.
 
 ## Regression record
 
+### Review follow-up F1 · explicit initialization intent
+
+The reviewed `8482f25` CLI guard could race with removal/creation before Workspace
+initialization. Open is now the default at both Workspace and schema boundaries;
+`create=True` is explicit and mutually exclusive with migration. Creation reserves
+the destination with exclusive file creation through commit, refuses existing files
+and never removes interrupted files. Existing initialization and migration writer/
+backup-reader connections use SQLite `mode=ro/rw`; backup targets are also exclusive.
+Port reservation still precedes database writes. Schema v8 and migration transactions,
+consistent snapshots and foreign-key validation remain unchanged.
+
+Deterministic cases in the existing server/schema tests cover removed open/migrate
+paths after CLI validation, a newly appeared creation destination with unchanged
+bytes, concurrent creation with one winner, disappearance before migration's writer,
+failure before its backup reader with zero misleading backups, and ordinary creation/
+open/approved migration. Fresh test fixtures explicitly create; reopen calls retain
+open intent. No internal implicit-create compatibility path is introduced.
+
+The original RC and its measured evidence below remain historical. The F1 candidate
+uses a separate checkout, venv, demo library and launcher; current verification is
+recorded in PR #74 and its local manifest. Owner acceptance and production approval
+remain pending.
+
+Focused regressions: **server8/schema12 pass**. The unmodified retained browser
+acceptance, all seven migration modes and connected19-step journey pass serially.
+Initial concurrent Edge runs failed to finish loading page scripts; no assertions or
+timeouts were weakened. New [journey](../guides/script-workspace/release-readiness/f1/journey.json),
+[context](../guides/script-workspace/release-readiness/f1/context-audit.json) and
+[recovery](../guides/script-workspace/release-readiness/f1/recovery.json) evidence is
+separate from the original reviewed evidence. Repository/committed-HEAD gate and exact
+GitHub CI results are recorded in the updated PR and new pinned RC manifest.
+
+Final normal and coverage repository gates pass with **107 Studio tests**. The
+combined staged Phase11A diff against `origin/main` has **100% coverage of45 changed
+executable lines**. Ten Source/Studio setup errors in initial full runs were resolved
+by explicit fixture creation; their source8/studio2 targeted tests and final full
+reruns pass. No production fallback, assertion weakening or new environment gate was added.
+
+### Original reviewed revision evidence
+
 Both required pre-commit commands passed across14 suites (1,549 reported cases,
 including9 declared unavailable environment gates):
 

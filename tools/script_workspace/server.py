@@ -126,7 +126,7 @@ def main():
         parser.error(f"Không thể mở cổng {args.port}. Hãy dừng Studio cũ hoặc chọn --port khác: {exc}")
     with http:
         try:
-            http.workspace = Workspace(args.database, migrate=args.migrate)
+            http.workspace = Workspace(args.database, migrate=args.migrate, create=args.create)
         except (OSError, sqlite3.Error, ValueError) as exc:
             parser.error(f"Không thể mở thư viện {args.database}: {exc}")
         print(f"Mở http://127.0.0.1:{http.server_port}/", flush=True)

@@ -150,11 +150,18 @@ def inspect(db):
     return version
 
 
-def initialize(path, migrate=False):
-    if not path.exists():
+def initialize(path, migrate=False, *, create=False):
+    if create and migrate:
+        raise ValueError("Chọn tạo mới hoặc nâng cấp thư viện, không dùng cả hai.")
+    uri = path.resolve().as_uri()
+    if create:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path)) as db, db:
+        # O_EXCL at the actual boundary: never open an existing destination as creation.
+        # Hold the reservation through commit; leave interrupted files for inspection.
+        with path.open("xb"), closing(sqlite3.connect(uri + "?mode=rw", uri=True)) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if db.execute("PRAGMA user_version").fetchone()[0] or db.execute("SELECT name FROM sqlite_master").fetchone():
+                raise sqlite3.DatabaseError("Đích tạo mới đã có dữ liệu; giữ nguyên và chọn đường dẫn khác.")
             db.execute(STORIES)
             db.execute(SEASONS)
             db.execute(EPISODES)
@@ -167,20 +174,21 @@ def initialize(path, migrate=False):
             db.execute("CREATE INDEX episode_history ON versions(episode,id)")
             db.execute(f"PRAGMA user_version={VERSION}")
         return
-    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(uri + "?mode=ro", uri=True)) as db:
         version = inspect(db)
     if version == VERSION:
         return
     if not migrate:
         raise ValueError("Thư viện cần sao lưu và nâng lên schema v8. Dừng workspace cũ, rồi chạy --migrate sau khi đồng ý.")
     # Lock writers across backup and migration. The reader copies the committed snapshot.
-    with closing(sqlite3.connect(path)) as db, db:
+    with closing(sqlite3.connect(uri + "?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         previous = inspect(db)
         if previous == VERSION:
             return
         backup = path.with_name(path.name + (".phase1-" if previous == 0 else f".schema{previous}-") + uuid4().hex + ".bak")
-        with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(backup)) as target:
+        with closing(sqlite3.connect(uri + "?mode=ro", uri=True)) as source, backup.open("xb"), \
+                closing(sqlite3.connect(backup.resolve().as_uri() + "?mode=rw", uri=True)) as target:
             source.backup(target)
         if previous in (2, 3, 4, 5, 6, 7):
             if previous not in (4, 5, 6, 7):

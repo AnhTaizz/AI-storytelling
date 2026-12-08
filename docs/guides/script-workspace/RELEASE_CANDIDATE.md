@@ -17,6 +17,13 @@ tạo/nâng cấp thư viện; từ chối liên kết foreign key lỗi trướ
 Ctrl+C đóng máy chủ sạch. Không đổi schema v8, prompt mặc định hay logic sinh truyện.
 Thêm fixture/browser journey, kiểm tra phục hồi và tài liệu. Không thêm tính năng sản phẩm.
 
+Follow-up F1 sau review `8482f25`: truyền rõ ý định mở/tạo/nâng cấp tới initializer.
+Mở thường/nâng cấp chỉ kết nối file đã có; tạo mới chiếm tên file độc quyền ngay tại
+biên khởi tạo và từ chối file vừa xuất hiện ở cửa sổ khác. Không tự xóa file của lần
+tạo bị ngắt. Backup cũng dùng đích độc quyền; khóa/transaction migration và kiểm tra
+foreign key được giữ. Fixture tổng hợp dùng `create=True` rõ ràng; không còn mặc định
+tạo ngầm trong `Workspace`. Schema vẫn v8, không thay đổi dữ liệu đã lưu.
+
 Commit chính xác của ứng viên là HEAD của PR 11A. Bản cục bộ được pin bằng detached
 checkout và file `RC11A.json` ghi full SHA/tree, phiên bản Python/phụ thuộc và hash
 thư viện synthetic. Kiểm tra `git rev-parse HEAD` khớp manifest trước khi dùng.
@@ -26,20 +33,24 @@ Sau khi review thay đổi HEAD, dựng **checkout mới** từ revision mới, 
 
 Các vị trí dưới đây thuộc máy phát triển; không đưa database vào Git:
 
-- Checkout tách biệt: `E:/ProjectDE/AI-storytelling/.local/studio-rc-phase11a`.
-- Python sạch: `E:/ProjectDE/AI-storytelling/.local/studio-rc11a-env/Scripts/python.exe`.
-- Thư viện tổng hợp: `E:/ProjectDE/AI-storytelling/.local/studio-rc11a-demo-04/shared library.sqlite3`.
+- Checkout F1 tách biệt: `E:/ProjectDE/AI-storytelling/.local/studio-rc-phase11a-f1`.
+- Python sạch: `E:/ProjectDE/AI-storytelling/.local/studio-rc11a-f1-env/Scripts/python.exe`.
+- Thư viện tổng hợp: `E:/ProjectDE/AI-storytelling/.local/studio-rc11a-f1-demo-02/shared library.sqlite3`.
 - Dữ liệu nhập/backup phục hồi/exports/evidence: các thư mục `materials`, `downloads`
   và file `recovery.json`, `journey.json`, `RC11A.json` bên cạnh thư viện.
-- Launcher tiện dụng: `E:/ProjectDE/AI-storytelling/.local/Start-Studio-RC11A.ps1`.
+- Launcher tiện dụng: `E:/ProjectDE/AI-storytelling/.local/Start-Studio-RC11A-F1.ps1`.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File E:/ProjectDE/AI-storytelling/.local/Start-Studio-RC11A.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File E:/ProjectDE/AI-storytelling/.local/Start-Studio-RC11A-F1.ps1
 ```
 
-URL **http://127.0.0.1:8811/**, Ctrl+C để dừng. RC dùng cổng riêng, khác mặc định8766
+URL **http://127.0.0.1:8812/**, Ctrl+C để dừng. RC dùng cổng riêng, khác mặc định8766
 của workspace thông thường. Không mở database owner hay môi trường
 Phase 6. Manifest cùng checkout và demo tồn tại ngoài worktree phát triển 11A.
+
+RC cũ `studio-rc-phase11a` ở `8482f25`, môi trường `studio-rc11a-env`, demo
+`studio-rc11a-demo-04` và launcher `Start-Studio-RC11A.ps1` (cổng8811) vẫn giữ nguyên.
+F1 có checkout, môi trường, thư viện và manifest riêng; không cập nhật đè bản cũ.
 
 ## Dựng lại demo độc lập
 

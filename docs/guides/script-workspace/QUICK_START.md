@@ -41,6 +41,14 @@ Trong **Cài đặt**, kiểm tra đường dẫn thư viện và schema trướ
 Chọn sai đường dẫn hoặc database bị chuyển đi sẽ báo lỗi; không tự tạo thư viện rỗng.
 Không di chuyển file SQLite khi Studio còn chạy.
 
+Ý định mở/tạo/nâng cấp được kiểm tra tại lúc mở SQLite, sau khi giữ cổng. Nếu file
+biến mất giữa hai bước, mở thường và `--migrate` đều thất bại, không tạo file thay
+thế hoặc backup giả. `-Create` chỉ chiếm một tên file chưa tồn tại bằng thao tác độc
+quyền; nếu cửa sổ khác vừa tạo file đó, lệnh từ chối và giữ nguyên byte của cửa sổ kia.
+Kiểm tra đúng thư viện trước khi bỏ `-Create` để mở lại. Nếu quá trình tạo mới bị ngắt,
+file chưa khởi tạo có thể được giữ để kiểm tra; không tự xóa/ghi đè, hãy dùng một đích
+mới chưa tồn tại. Nâng cấp vẫn cần backup nhất quán và xác nhận rõ như dưới đây.
+
 ## Thư viện cũ và nâng cấp v8
 
 v8 mở trực tiếp. Các phiên bản được hỗ trợ: Phase 1/v0, v2, v3, v4, v5, v6, v7.
@@ -68,11 +76,11 @@ import sqlite3,sys
 from pathlib import Path
 from contextlib import closing
 source,target=map(Path,sys.argv[1:])
-with target.open('xb'): pass
-with closing(sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True)) as a, closing(sqlite3.connect(target)) as b:
-    a.backup(b)
-    assert b.execute('PRAGMA integrity_check').fetchone()==('ok',)
-    assert not b.execute('PRAGMA foreign_key_check').fetchall()
+with closing(sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True)) as a:
+    with target.open('xb'), closing(sqlite3.connect(target.resolve().as_uri()+'?mode=rw',uri=True)) as b:
+        a.backup(b)
+        assert b.execute('PRAGMA integrity_check').fetchone()==('ok',)
+        assert not b.execute('PRAGMA foreign_key_check').fetchall()
 '@ | & ./.venv/Scripts/python.exe - 'E:/StudioLibraries/demo/library.sqlite3' 'E:/StudioLibraries/demo/backup-20261208.sqlite3'
 ```
 

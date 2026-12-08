@@ -13,7 +13,7 @@ class StudioTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name)/"shared library.sqlite3"
-        self.workspace = Workspace(self.path)
+        self.workspace = Workspace(self.path,create=True)
 
     def test_overview_uses_saved_active_library_records_and_valid_production_pins(self):
         w = self.workspace

@@ -15,7 +15,7 @@ class ManagementTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.store = Workspace(Path(tmp.name) / "library.db")
+        self.store = Workspace(Path(tmp.name) / "library.db",create=True)
 
     def call(self, action, **data):
         return self.store.execute(action, data)
