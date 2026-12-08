@@ -57,7 +57,8 @@ class Workspace:
         initialize(path, migrate)
 
     def execute(self, action, data):
-        with closing(sqlite3.connect(self.path)) as db, db:
+        # Runtime requests must never recreate a moved or missing library.
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN" if action in {"library", "read", "history", "studio_summary", "studio_info", "studio_measure"} else "BEGIN IMMEDIATE")

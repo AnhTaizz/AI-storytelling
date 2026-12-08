@@ -17,9 +17,14 @@ import {workbenchWorkflow} from "./workbench_workflow.mjs";
 import {workbenchReviewWorkflow} from "./workbench_review_workflow.mjs";
 import {intelligenceWorkflow} from "./intelligence_workflow.mjs";
 import {qualityWorkflow,qualityReviewWorkflow} from "./quality_workflow.mjs";
+import {releaseWorkflow} from "./release_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
+const releaseRoot=process.env.WORKSPACE_RELEASE_ROOT;
+if(releaseRoot && process.env.WORKSPACE_MIGRATION)throw Error('Choose RC journey or legacy migration mode, not both.');
+if(releaseRoot){await mkdir(releaseRoot,{recursive:false});}
+const database=path.join(releaseRoot||tmp,"shared library.sqlite3");
 const migration = process.env.WORKSPACE_MIGRATION;
 const migrating = ["1","2","3","4","5","6","7"].includes(migration);
 if (migrating) {
@@ -69,7 +74,7 @@ if (migrating) {
   assert.match(refused.stderr.toString(),/--migrate/);
 }
 const host = spawn(python, ["-u","-m","tools.script_workspace.server","--port","0",
-  "--database",path.join(tmp,"shared library.sqlite3"),...(migrating ? ["--migrate"] : ["--create"])], {windowsHide:true,stdio:["ignore","pipe","inherit"],
+  "--database",database,...(migrating ? ["--migrate"] : ["--create"])], {windowsHide:true,stdio:["ignore","pipe","inherit"],
     env:{...process.env,PYTHONIOENCODING:"utf-8"}});
 let edge, socket;
 async function until(task) {
@@ -136,7 +141,9 @@ try {
   await send("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await send("Page.navigate",{url:"http://127.0.0.1:"+port+"/"});
   await ready("Array.isArray(library.stories)");
-  if (migrating) {
+  if (releaseRoot) {
+    await releaseWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2],root:releaseRoot,database,host});
+  } else if (migrating) {
     await ready("library.episode === 77 && library.history[0].id === 88");
     assert.equal(await js("el('seasons').selectedOptions[0].text.startsWith('Di sản Phase 1')"),true);
     assert.equal(await js("document.querySelector('#sections textarea').value"),"Legacy narration");

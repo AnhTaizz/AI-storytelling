@@ -1,0 +1,135 @@
+/* One connected, offline RC journey. All inputs and state are synthetic. */
+import assert from 'node:assert/strict';
+import {mkdir,readFile,writeFile,readdir} from 'node:fs/promises';
+import {spawn,spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+
+export async function releaseWorkflow({js,ready,send,choose,python,output,root,database,host}) {
+  const q=JSON.stringify,measurements=[],milestones=[],inputs=path.join(root,'materials');
+  const built=spawnSync(python,['tests/script_workspace/release_fixture.py',inputs],{windowsHide:true});
+  assert.equal(built.status,0,built.stderr.toString());
+  const downloads=path.join(root,'downloads');await mkdir(downloads);await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+  const click=async(id,condition)=>{await js(`el(${q(id)}).click()`);await ready(condition);};
+  const fill=async(id,value)=>js(`el(${q(id)}).value=${q(value)};el(${q(id)}).dispatchEvent(new Event('input',{bubbles:true}))`);
+  const timed=async(name,task)=>{const start=performance.now(),value=await task();measurements.push({name,ms:Math.round((performance.now()-start)*100)/100});return value;};
+  const mark=name=>{milestones.push(name);console.log('RC journey:',name);};
+  async function files(selector,paths){const {root:doc}=await send('DOM.getDocument'),{nodeId}=await send('DOM.querySelector',{nodeId:doc.nodeId,selector});await send('DOM.setFileInputFiles',{nodeId,files:paths});}
+  async function shot(name,page,target){if(!output)return;await mkdir(output,{recursive:true});await js(`showWorkspace(${q(page)},false);el(${q(target)}).scrollIntoView({block:'start'});window.scrollBy(0,-120)`);const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(output,name+'.png'),Buffer.from(data,'base64'));}
+  await js("window.confirm=()=>true;showWorkspace('library');el('batchPanel').open=true;el('bootstrapSteps').open=true");
+  await fill('bootId','rc-rain');await fill('bootTitle','Mưa bên bến sông · bản tổng hợp RC');
+  await fill('bootSeason','Mùa 1 · kiểm thử');await fill('bootCollection','Nguồn tổng hợp 327 chương');
+  await fill('bootLanguage','vi');await fill('bootReference','Synthetic release-readiness fixture; no original novel or LLM');
+  await click('bootPreviewButton','!el("bootApply").disabled');await click('bootApply',"el('batchStory').value==='rc-rain'");
+  await js("el('batchPlanPanel').open=true");await fill('batchPlanText','1 | 2–3 | Chờ mưa ngừng\n2 | 4–6 | Bến sông sáng');
+  await click('batchPlanPreview','!el("batchPlanApply").disabled');await click('batchPlanApply','el("batchPlanApply").disabled');mark('1 · story/season/episodes created through wizard');
+  await js("el('batchChapterPanel').open=true");
+  const paths=(await readdir(path.join(inputs,'chapters'))).sort().map(f=>path.join(inputs,'chapters',f));
+  await files('#batchChapterFiles',paths);await ready('batchState.chapters.length===327');
+  await files('#batchChapterManifest',[path.join(inputs,'manifest.json')]);
+  await timed('327-chapter complete manifest preview',()=>click('batchChapterPreview','batchState.chunks.length===14'));
+  await timed('327-chapter bounded apply',async()=>{for(let i=1;i<=14;i++)await click('batchChapterApply','batchState.next==='+i);});
+  await click('batchChapterPreview',"batchState.chunks.length===14&&batchState.chunks.every(c=>c.report.documents.every(d=>d.status==='identical'))");
+  mark('2 · 327 manifest-backed chapters; repeat preview is identical');
+  await click('batchOpen',"library.story==='rc-rain'&&library.episode");
+  const episode=await js('library.episode'),season=await js('library.season'),collection=await js('sourceCollection');
+  await js("showWorkspace('sources');for(const s of el('sourceContextRows').querySelectorAll('select'))if(Number(s.dataset.chapter)<=3)s.selectedIndex=1;el('sourceContextRows').querySelector('input[data-chapter=\"1\"]').checked=true;document.querySelector('#sourceContextForm button').click()");
+  await ready('sourceDisplayedSelectionRevision===1');
+  await js("el('sourceChapter').value=2;el('sourceChapter').dispatchEvent(new Event('change'))");await ready('sourceRead?.chapter===2');
+  assert.equal(await js("sourceRead.document_id"),'rc-chapter-2');mark('3 · exact current chapters 2–3 and historical chapter 1 pinned/read');
+  await js("showWorkspace('characters');el('characterPanel').open=true;el('characterImport').parentElement.open=true");
+  await choose('#characterFile','rc-roster.json',JSON.stringify({characters:[{key:'M',name:'Minh',romanized_name:'Minh',aliases:['Chung'],first_chapter:1,refs:['c1.CH1']}],warnings:[]}));
+  await fill('characterReference','Synthetic roster chapter 1');await fill('importThrough',1);
+  await js("document.querySelector('#characterImport button').click()");await ready('!el("applyCharacters").disabled');
+  await click('applyCharacters','characterState.characters.length===1');
+  await js("el('characterSelect').selectedIndex=1;el('characterSelect').dispatchEvent(new Event('change'))");await ready('selectedCharacter');
+  await fill('char_pronoun','cậu');await fill('pronunciationHint','Minh');
+  await js("el('char_confirmed').checked=true;el('pronunciationConfirmed').checked=true;document.querySelector('#characterForm button').click()");await ready('characterState.characters[0].confirmed');mark('4 · roster imported; synthetic owner decisions and pronunciation saved');
+  await js("showWorkspace('intelligence')");await click('miLoad','mi.meta?.revisions.length===327');
+  await fill('miCollection',collection);await fill('miCutoff',3);await click('miApplyScope','mi.scope?.cutoff===3');
+  await js("el('miImportPanel').open=true");await files('#miFiles',[1,2,3].map(n=>path.join(inputs,'memory_'+n+'.json')));await ready('mi.files.length===3');
+  await click('miSuggest',"el('miRevision0').value!==''");await click('miImportPreview','mi.importPreview');
+  assert.equal(await js("mi.importPreview.items.every(i=>i.status==='verified')"),true);
+  await click('miImportApply','mi.catalog.total===3');mark('5 · exact-byte-bound chapter memory import');
+  await click('miSelectPage','mi.selected.size===3');await click('miViews',"el('miItems').children.length===9");
+  assert.equal(await js("el('miHistories').textContent.includes('Quan hệ tại chương 1')&&el('miHistories').textContent.includes('Quan hệ tại chương 3')"),true);mark('6 · timeline and historical relationships inspected');
+  await fill('miQueryText','Minh');await timed('cutoff retrieval',()=>click('miSearch',"el('miSearchResults').children.length>0"));
+  await js("el('miIncludeCurrent').checked=true;el('miOwnerReviewed').checked=true");
+  await timed('evidence-package preview',()=>click('miContextPreview','mi.contextPreview'));
+  await timed('evidence-package create',()=>click('miContextCreate','mi.package'));
+  const memoryPackage=await js('mi.package');assert.equal(memoryPackage.payload.cutoff,3);
+  await click('miDownloadPackage',"el('miPackageStatus').textContent.includes('Đã tải đúng gói')");
+  assert.equal(JSON.stringify(memoryPackage.payload).includes('SECRET 4'),false);mark('7 · cutoff-safe evidence package committed');
+  await click('miTaskPreview','mi.taskPreview');await click('miTaskCreate','mi.task');
+  const direct=await js('mi.task');await click('miTaskOpen','wb.run?.id==='+q(direct));mark('8 · supplemental-evidence Direct Writer run prepared offline');
+  await click('wbPackage',"el('wbPackageStatus').textContent.includes('SHA256')");
+  const taskZip=await js('api("workbench_export",wbData({id:wb.run.id}))');await writeFile(path.join(downloads,'direct-task.zip'),Buffer.from(taskZip.bytes,'base64'));
+  async function response(name,content){await choose('#wbResponse',name,content);await click('wbOutputPreview','wb.output');assert.equal(await js('wb.output.report.valid'),true);await click('wbOutputApply','!wb.output');}
+  const long30=await readFile(path.join(inputs,'narration-30m.json'),'utf8');
+  await response('direct-30m.json',long30);
+  const candidateA=await js("wb.state.items.find(i=>i.kind==='candidate').id");
+  async function prepare(template,dependency,format='json') {await js(`el('wbTemplate').value=${q(template)};el('wbTemplate').dispatchEvent(new Event('change'));el('wbDependency').value=${q(dependency||'')};el('wbFormat').value=${q(format)}`);await click('wbPreview','wb.preview');await click('wbPrepare','wb.run?.id!=='+q(await js('wb.run.id')));}
+  await prepare('builtin-planner-v1');
+  const plan={logline:'Mưa bên sông',hook:{idea:'Chiếc ô',event_refs:[]},beats:[1,2].map(n=>({id:'B'+n,purpose:'Kể chuyện',event_refs:[],emotional_note:null,commentary_idea:null,target_words:3300})),callbacks:[],omitted_events:[],closing_hook:null};
+  await response('reviewed-plan.json',JSON.stringify(plan));const planId=await js("wb.state.items.find(i=>i.kind==='plan').id");
+  await js(`el('wbReviewItem').value=${q(planId)}`);await click('wbReadReview','wb.reviewItem?.id==='+q(planId));
+  await fill('wbReviewNotes','Synthetic UI test: reviewed plan, not owner acceptance');await fill('wbReviewStatus','reviewed');await click('wbSaveReview',"wb.reviewItem.review.status==='reviewed'");
+  await prepare('builtin-writer-v1',planId);const long60=await readFile(path.join(inputs,'narration-60m.json'),'utf8');await response('writer-60m.json',long60);mark('9 · reviewed Planner → Writer chain');
+  const candidateB=await js("wb.state.items.find(i=>i.kind==='candidate'&&i.id!=="+q(candidateA)+").id");
+  assert.notEqual(candidateA,candidateB);mark('10 · independent Direct and Writer candidate responses retained');
+  await prepare('builtin-compression-v1',candidateB,'txt');await response('compression.txt','Minh đưa ô cho Lan. Mưa vẫn rơi.');
+  const compressed=await js("wb.state.items.find(i=>i.kind==='candidate'&&i.payload.parent_candidate).id");mark('11 · explicit compression parent and synthetic output');
+  await js(`for(const c of el('wbCandidates').querySelectorAll('input'))c.checked=[${q(candidateA)},${q(candidateB)}].includes(c.dataset.wbCandidate)`);
+  await timed('compare 30/60-minute candidates',()=>click('wbCompare','wb.compare?.length===2'));
+  await js(`el('wbReviewItem').value=${q(candidateB)}`);await click('wbReadReview','wb.reviewItem?.id==='+q(candidateB));
+  await fill('wbReviewNotes','Synthetic assessment: no narrative-quality claim');await fill('wbReviewStatus','reviewed');await click('wbSaveReview',"wb.reviewItem.review.status==='reviewed'");
+  await shot('rc-candidates-desktop','workbench','wbComparison');mark('12 · candidate comparison and manual test assessment saved');
+  await js(`{const card=[...el('wbCandidates').children].find(c=>c.querySelector('[data-wb-candidate]')?.dataset.wbCandidate===${q(candidateB)});[...card.querySelectorAll('button')].find(b=>b.textContent.includes('Đưa vào')).click()}`);await ready('wb.promotion');await click('wbPromote',"el('wbPromotionTarget').textContent.includes('Đã tạo')");
+  await timed('library browse and open 60-minute script',async()=>{await js(`window.confirm=()=>true;reloadLibrary('rc-rain',${season},${episode})`);await ready('library.current?.words>13000');});mark('13 · exact Writer candidate promoted without rewriting');
+  const first=await js('library.history[0].id');
+  await js("showWorkspace('quality')");await click('qcLoad','qc.catalog?.versions.length===1');
+  await timed('quality inspection 60-minute narration',()=>click('qcInspect','qc.preview'));await click('qcCreate','qc.report');mark('14 · immutable deterministic/advisory quality report');
+  await click('qcCriticPreview','qc.critic');await click('qcCriticCreate','qc.criticRun');const critic=await js('qc.criticRun');mark('15 · offline Critic run saved, no invocation');
+  await js("showWorkspace('script');el('write').click();const n=el('sections').querySelector('textarea');n.value+=' Chủ sở hữu sẽ đọc sau.';n.dispatchEvent(new Event('input',{bubbles:true}))");
+  await timed('save 60-minute script revision',()=>click('save','library.history.length===2&&!library.dirty'));mark('16 · manual narration creates immutable child');
+  await js("showWorkspace('production');el('productionVersion').value="+first+";el('reviewState').value='done';el('productionNotes').value='Synthetic manual review only; M1/M9 remains unevaluated';document.querySelector('#productionForm button').click()");await ready('JSON.parse(library.rows.find(r=>r.id===library.episode).production).version==='+first);mark('17 · production pin intentionally stays on earlier exact version');
+  await js("showWorkspace('sources');el('sourceScriptVersion').value="+first+";el('sourceScriptVersion').dispatchEvent(new Event('change'))");await ready('sourceScript?.version==='+first);
+  await js("el('sourceChapter').value=2;el('sourceChapter').dispatchEvent(new Event('change'))");await ready('sourceRead?.chapter===2');
+  await fill('sourceLinkNotes','Synthetic passage reference for pinned script');await click('sourceLinkSave',"el('message').textContent.includes('tham chiếu thủ công')");
+  const exported=await timed('exact-version TXT/JSON export',()=>js("Promise.all(['productiontxt','productionjson'].map(id=>fetch(el(id).href).then(async r=>({status:r.status,body:await r.text()}))))"));
+  assert.deepEqual(exported.map(e=>e.status),[200,200]);assert.deepEqual(JSON.parse(exported[1].body),JSON.parse(long60));
+  await writeFile(path.join(downloads,'production.txt'),exported[0].body);await writeFile(path.join(downloads,'production.json'),exported[1].body);
+  await js("showWorkspace('production');el('handoffPanel').open=true;el('handoffPronunciation').checked=true;el('handoffGlossary').checked=true;document.querySelector('#handoffForm button').click()");await ready('handoffPreviewRequest');
+  await timed('handoff ZIP create',()=>click('handoffCreate',"el('handoffStatus').textContent.includes('Đã lưu gói')"));
+  const h=await js("api('handoff_history',{story:library.story,episode:library.episode}).then(h=>h[0])");
+  const hz=await js(`api('handoff_download',{story:library.story,episode:library.episode,id:${q(h.id)}})`);await writeFile(path.join(downloads,'handoff.zip'),Buffer.from(hz.bytes,'base64'));
+  assert.equal(createHash('sha256').update(Buffer.from(hz.bytes,'base64')).digest('hex'),hz.sha256);
+  await js("showWorkspace('characters');el('characterCutoff').value=3;el('exportPronunciation').click()");await ready('!document.querySelector("main").inert');mark('18 · exact pinned TXT/JSON/handoff and independent pronunciation export');
+  await shot('rc-production-desktop','production','productionTracking');
+  for(const [name,width,height,mobile] of [['laptop',1366,768,false],['mobile',390,844,true]]){await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});await shot('rc-'+name,'workbench','wbComparison');assert.equal(await js('document.documentElement.scrollWidth<=innerWidth+1'),true);}
+  await js("el('wbLoad').focus()");await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});assert.equal(await js('document.activeElement!==document.body&&document.activeElement!==el("wbLoad")'),true);
+  const provenance=await js(`(async()=>{const r=await api('workbench_read',wbData({id:${q(direct)}})),p=await api('intelligence_context_read',miData({id:${q(memoryPackage.id)}}));return {run:r,p:p.payload}})()`);
+  await writeFile(path.join(root,'context-snapshot.json'),JSON.stringify(provenance,null,2));
+  // Check every exported ZIP member independently, then restart the actual server.
+  const verified=spawnSync(python,['tests/script_workspace/release_verify.py',database,root],{windowsHide:true});assert.equal(verified.status,0,verified.stderr.toString());
+  await js('library.dirty=false;library.formDirty?.clear()');
+  const url=await js('location.href'),port=new URL(url).port;
+  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(host.pid),'/T','/F'],{windowsHide:true});else host.kill();
+  const start=performance.now(),restarted=spawn(python,['-u','-m','tools.script_workspace.server','--port',port,'--database',database],{windowsHide:true,stdio:['ignore','pipe','inherit'],env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+  try {
+    await Promise.race([once(restarted.stdout,'data'),once(restarted,'exit').then(()=>{throw Error('RC restart exited')})]);
+    measurements.push({name:'server restart to listening (327 chapters)',ms:Math.round((performance.now()-start)*100)/100});
+    await send('Page.reload');await ready('library.stories.some(s=>s.id==="rc-rain")');
+    await js(`reloadLibrary('rc-rain',${season},${episode})`);await ready('library.history.length===2');
+    assert.equal(await js('JSON.parse(library.rows.find(r=>r.id===library.episode).production).version'),first);
+    await js("showWorkspace('workbench');el('wbLoad').click()");await ready('wb.state?.items.some(i=>i.id==='+q(critic)+')');
+    await js(`el('wbRuns').value=${q(critic)}`);await click('wbOpenRun','wb.run?.id==='+q(critic));assert.equal(await js('wb.run.review.status'),'prepared');
+    assert.equal(await js(`api('intelligence_context_read',{story:'rc-rain',collection:${q(collection)},cutoff:3,id:${q(memoryPackage.id)}}).then(p=>p.sha256)`),memoryPackage.sha256);
+    mark('19 · actual server restart; histories, pins, memory package hashes and incomplete Critic task resume');
+    await shot('rc-resume','workbench','wbRunIdentity');
+  } finally {if(process.platform==='win32')spawnSync('taskkill',['/PID',String(restarted.pid),'/T','/F'],{windowsHide:true});else restarted.kill();restarted.stdout.destroy();}
+  const counts=JSON.parse(verified.stdout.toString());
+  await writeFile(path.join(root,'journey.json'),JSON.stringify({synthetic:true,owner_acceptance:false,episode,season,collection,first_version:first,direct,planId,candidateA,candidateB,compressed,critic,memory_package:{id:memoryPackage.id,sha256:memoryPackage.sha256},milestones,measurements,verification:counts},null,2));
+  console.log('RC connected journey passed; durable synthetic library:',database);
+}

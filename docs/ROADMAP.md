@@ -2,7 +2,7 @@
 
 Status: ACTIVE — milestone structure accepted in TASK 000E; execution semantics amended in TASK 001A.
 
-## Current product roadmap · owner revision 2026-12-07
+## Current product roadmap · owner revision 2026-12-08
 
 [DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent)
 keeps AI-storytelling focused on original material → high-quality narration scripts.
@@ -15,12 +15,18 @@ or native cross-application importer is planned in the current scope.
 - Phase 9 (integrated): Script Quality Center for exact saved versions/candidates,
   deterministic checks, explicit manual review, offline advisory critique and
   immutable report history. No automatic rewriting or quality-score invention.
-- Phase 10 (current): [Story Intelligence Center](engineering/STUDIO_PHASE10_INTELLIGENCE_V1.md),
+- Phase 10 (integrated): [Story Intelligence Center](engineering/STUDIO_PHASE10_INTELLIGENCE_V1.md),
   offline import of pinned Brief/memory artifacts, chapter-scoped timeline and
   relationship observations, explicit identity mapping, existing lexical retrieval,
   immutable evidence packages and optional new offline task attachment. No new RAG
   engine, canonical model or default narrative behavior. M4/M5/M6/M9 research status
   and DEC-009 remain unchanged; owner UX acceptance remains pending.
+- Phase 11A (current): [technical release candidate readiness](engineering/STUDIO_PHASE11A_RELEASE_READINESS_V1.md),
+  bounded confirmed fixes, synthetic recovery/long-form UI verification, measured
+  context/performance audit and pinned local RC. No new major feature phase.
+- Phase 11B/11C (pending): personal owner UX acceptance, then separately authorized
+  actual storytelling quality/research evaluation. Synthetic product tests establish
+  neither. [Deferred test questions](engineering/STUDIO_RC11A_AUDIT.md#deferred11c-roadmap--no-execution-here).
 - Deferred: native Voice Studio integration, audio/video processing and video
   production planning. Existing `STORYTELLING_HANDOFF/v1` exports remain available.
 - Outside scope: a future AI Content Studio orchestration layer. No implementation

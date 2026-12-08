@@ -1,5 +1,8 @@
 # AI Storytelling Studio
 
+[Bắt đầu nhanh · cài đặt, mở/dừng, backup và phục hồi](QUICK_START.md) ·
+[Ứng viên RC 11A và checklist owner còn chờ](RELEASE_CANDIDATE.md).
+
 Ứng dụng biên tập tiếng Việt chạy cục bộ, gồm mười không gian làm việc trên thanh bên, bao gồm [AI Workbench](WORKBENCH.md), [Trung tâm chất lượng kịch bản](QUALITY_CENTER.md) và [Trí nhớ truyện](INTELLIGENCE_CENTER.md). Dùng Python 3.13 trở lên và môi trường hiện có của repo. Không cần khóa API.
 
 ```sh

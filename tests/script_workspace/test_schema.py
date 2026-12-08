@@ -14,6 +14,28 @@ from tools.script_workspace.workspace import Workspace
 
 
 class SchemaTests(unittest.TestCase):
+    def test_broken_foreign_keys_refused_before_open_or_migration_without_modification(self):
+        for version in (0,7,8):
+            with self.subTest(version=version),tempfile.TemporaryDirectory() as temp:
+                path=Path(temp)/'broken.sqlite3'
+                if version:
+                    Workspace(path)
+                with closing(sqlite3.connect(path)) as db,db:
+                    if not version:
+                        db.execute(schema.LEGACY_EPISODES);db.execute(schema.VERSIONS)
+                    if version==7:
+                        for table in ('memory_reviews','memory_contexts','memory_artifacts'):
+                            db.execute('DROP TABLE '+table)
+                    db.execute('INSERT INTO versions(episode,kind,original,script) VALUES(999,?,?,?)',
+                               ('external',b'original payload','{}'))
+                    db.execute(f'PRAGMA user_version={version}')
+                before=path.read_bytes()
+                for migrate in (False,True):
+                    with self.assertRaisesRegex(sqlite3.DatabaseError,'Liên kết dữ liệu'):
+                        Workspace(path,migrate=migrate)
+                    self.assertEqual(path.read_bytes(),before)
+                    self.assertEqual(list(Path(temp).glob('*.bak')),[])
+
     def test_phase8_v6_backup_recovery_all_artifacts_and_old_loader_refusal(self):
         import test_workbench as workbench_fixtures
         fixture=workbench_fixtures.WorkbenchTests();fixture.setUp();self.addCleanup(fixture.doCleanups)

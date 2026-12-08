@@ -145,6 +145,8 @@ def inspect(db):
         db.execute("SELECT season,title,notes,ordering,production FROM episodes LIMIT 0")
     if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
         raise sqlite3.DatabaseError("Thư viện bị lỗi. Hãy phục hồi bản sao lưu.")
+    if db.execute("PRAGMA foreign_key_check").fetchone():
+        raise sqlite3.DatabaseError("Liên kết dữ liệu bị lỗi. Hãy phục hồi bản sao lưu; không tự sửa thư viện.")
     return version
 
 

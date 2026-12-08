@@ -5,12 +5,12 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1687
+Suites: 14 — test files: 170 — test functions: 1692
 
 ## canonical_story
 
 ### test_as_of_projection_v0 (36)
-Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestSnapshotConformance.test_expected_snapshots`
 - `TestStressCases.test_a_names_and_address_respect_boundaries`
@@ -50,7 +50,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`,
 - `TestPurity.test_invalid_document_is_refused`
 
 ### test_canonical_schema_v0 (24)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestSchemaAndRegistry.test_schema_is_valid_draft_2020_12`
 - `TestSchemaAndRegistry.test_epistemic_enum_excludes_reported_and_unknown`
@@ -78,7 +78,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestCaseSemantics.test_event_record_alone_does_not_mean_occurred`
 
 ### test_pre_freeze_hardening_v0 (20)
-Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestRegistryV01.test_version_and_compatibility_are_explicit`
 - `TestRegistryV01.test_only_real_source_proven_predicates_were_promoted`
@@ -102,7 +102,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`,
 - `TestPromotedPredicates.test_habitual_activity_is_a_time_scoped_state`
 
 ### test_signed_information_v0 (19)
-Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestSignedSecretLearning.test_1_affirmed_secret_matching_belief_ends_it`
 - `TestSignedSecretLearning.test_2_affirmed_secret_opposite_belief_does_not_end_it`
@@ -127,7 +127,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.canonical_story.view_v0`,
 ## ci
 
 ### test_ci_tools_v0 (27)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ci.check`, `tools.ci.config`, `tools.ci.guards`, `tools.ci.run_tests`, `tools.ci.test_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ci.check`, `tools.ci.config`, `tools.ci.guards`, `tools.ci.run_tests`, `tools.ci.test_policy`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestPolicyTests.test_shadowed_test_name_detected`
 - `TestPolicyTests.test_duplicate_bodies_grouped_and_trivial_ignored`
@@ -160,7 +160,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ci.check`, `tools.ci.conf
 ## llm_infra
 
 ### test_check_config (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CheckTests.test_routing_report_filters_free_models_and_active_blocks`
 - `CheckTests.test_cloudflare_reports_daily_neurons_and_blocks_without_controlling_exit_status`
@@ -169,7 +169,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, 
 - `CheckTests.test_openrouter_status_counts_blocks_and_redaction_leave_gemini_exit_status`
 
 ### test_cloudflare_config (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_config`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_config`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CloudflareConfigTests.test_pairs_use_numeric_priority_and_first_slot_alias_per_account`
 - `CloudflareConfigTests.test_unnumbered_pair_uses_slot_one`
@@ -179,19 +179,19 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_conf
 - `CloudflareConfigTests.test_budget_bounds_and_hops`
 
 ### test_cloudflare_free_models_v1 (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CloudflareFreeModelsTests.test_reviewed_pricing_snapshot`
 
 ### test_cloudflare_quota_policy (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_quota_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_quota_policy`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CloudflareQuotaPolicyTests.test_daily_uses_next_midnight_independently_of_headers`
 - `CloudflareQuotaPolicyTests.test_minute_limit_accepts_seconds_or_http_date_and_caps_wait`
 - `CloudflareQuotaPolicyTests.test_unknown_uses_phase_one_streak`
 
 ### test_cloudflare_router (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_config`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.cloudflare_router`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_config`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.cloudflare_router`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CloudflareRouterTests.test_precheck_skips_an_account_across_models_and_reports_earliest_resume`
 - `CloudflareRouterTests.test_success_adds_usage_or_estimates_missing_sides_and_blocks_at_budget`
@@ -205,7 +205,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_conf
 - `CloudflareRouterTests.test_default_client_writes_estimates_to_quota_file_and_checks_model_before_http`
 
 ### test_cloudflare_smoke (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.cloudflare_smoke`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.cloudflare_smoke`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CloudflareSmokeTests.test_offline_reports_status_and_state_without_a_client`
 - `CloudflareSmokeTests.test_live_sends_one_prompt_and_records_reported_or_estimated_usage`
@@ -215,7 +215,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free
 - `CloudflareSmokeTests.test_live_default_transport_has_short_timeout`
 
 ### test_cloudflare_transport (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_transport`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_transport`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CloudflareTransportTests.test_openai_request_and_response`
 - `CloudflareTransportTests.test_native_wrappers_and_optional_fields`
@@ -226,14 +226,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_tran
 - `CloudflareTransportTests.test_network_error_is_replaced_without_secret_containing_exception_context`
 
 ### test_cost_policy (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cost_policy`, `tools.llm_infra.gemini_config`, `tools.llm_infra.gemini_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cost_policy`, `tools.llm_infra.gemini_config`, `tools.llm_infra.gemini_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CostTests.test_closed_configuration`
 - `CostTests.test_eligible_slots_and_all_missing_models`
 - `CostTests.test_override_only_narrows_reviewed_models`
 
 ### test_dev_gemini_preflight (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.dev_gemini_preflight`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.dev_gemini_preflight`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DevGeminiPreflightTests.test_cli_redacts_settings_and_reports_offline_only`
 - `DevGeminiPreflightTests.test_binds_model_budget_and_locked_payload`
@@ -244,12 +244,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.dev_gemini_pref
 - `DevGeminiPreflightTests.test_duplicate_with_conflicting_project_labels_blocks_selection`
 
 ### test_gemini_config (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ConfigTests.test_merge_then_deduplicate_and_keep_unlabeled_keys_separate`
 
 ### test_gemini_router (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.llm_infra.gemini_router`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_transport_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.llm_infra.gemini_router`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_transport_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RouterTests.test_project_model_rotation_restart_and_expiry`
 - `RouterTests.test_pause_with_resume_time_and_one_inline_wait`
@@ -260,7 +260,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`,
 - `RouterTests.test_error_classification_refinements_preserve_slots_on_non_auth_403`
 
 ### test_groq_config (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `tools.llm_infra.groq_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `tools.llm_infra.groq_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `GroqConfigTests.test_process_overrides_and_lowest_duplicate_wins`
 - `GroqConfigTests.test_default_scope_and_explicit_organization_labels`
@@ -269,14 +269,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `
 - `GroqConfigTests.test_unsafe_or_ambiguous_configuration_fails_safely`
 
 ### test_groq_quota_policy (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_quota_policy`, `tools.llm_infra.groq_transport`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_quota_policy`, `tools.llm_infra.groq_transport`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `GroqQuotaPolicyTests.test_duration_formats_and_garbage`
 - `GroqQuotaPolicyTests.test_message_takes_precedence_then_headers`
 - `GroqQuotaPolicyTests.test_largest_matching_delay_and_fallbacks`
 
 ### test_groq_router (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.groq_router`, `tools.llm_infra.groq_transport`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.groq_router`, `tools.llm_infra.groq_transport`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `GroqRouterTests.test_rate_limit_hops_by_scope_and_persists_per_model`
 - `GroqRouterTests.test_hop_cap_uses_earliest_refusal_and_leaves_untried_slots_available`
@@ -289,7 +289,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_config`, `
 - `GroqRouterTests.test_priority_and_record_redaction`
 
 ### test_groq_smoke (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.groq_smoke`, `tools.llm_infra.groq_transport`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.groq_smoke`, `tools.llm_infra.groq_transport`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `GroqSmokeTests.test_offline_statuses_summary_and_first_model_blocks_without_a_client`
 - `GroqSmokeTests.test_one_json_mode_request_and_small_secret_safe_output`
@@ -297,7 +297,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_free_model
 - `GroqSmokeTests.test_default_client_uses_twenty_second_timeout`
 
 ### test_groq_transport (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `GroqTransportTests.test_http_and_generation_parameters`
 - `GroqTransportTests.test_error_status_and_error_code_mapping`
@@ -307,14 +307,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`
 - `GroqTransportTests.test_default_http_converts_urllib_http_error`
 
 ### test_model_capabilities_v1 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.gemini_free_models_v1`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.openrouter_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_free_models_v1`, `tools.llm_infra.gemini_free_models_v1`, `tools.llm_infra.groq_free_models_v1`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.openrouter_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CapabilityTests.test_snapshot_covers_maintained_free_models`
 - `CapabilityTests.test_verified_catalog_reconciliation_and_override_conflict_detection`
 - `CapabilityTests.test_context_admission_constraints_boundaries_and_evidence_preservation`
 
 ### test_neuron_ledger (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `NeuronLedgerTests.test_sqlite_ledger_coexists_with_quota_schema_in_either_creation_order`
 - `NeuronLedgerTests.test_totals_are_isolated_by_provider_scope_and_utc_day_and_old_days_purge`
@@ -322,26 +322,26 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`,
 - `NeuronLedgerTests.test_estimates_use_combined_prices_and_ceiling`
 
 ### test_openrouter_config (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_config`, `tools.llm_infra.openrouter_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_config`, `tools.llm_infra.openrouter_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `OpenRouterConfigTests.test_dedupe_priority_scopes_and_process_overrides`
 - `OpenRouterConfigTests.test_defaults_and_narrowing`
 - `OpenRouterConfigTests.test_invalid_and_unsafe_settings_are_rejected`
 
 ### test_openrouter_free_models_v1 (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_free_models_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_free_models_v1`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `OpenRouterFreeModelsTests.test_reviewed_rule_and_default_chain`
 
 ### test_openrouter_quota_policy (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_quota_policy`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.quota_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_quota_policy`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.quota_policy`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `OpenRouterQuotaPolicyTests.test_openrouter_limits_reset_at_ms_epoch_or_use_the_utc_day`
 - `OpenRouterQuotaPolicyTests.test_upstream_429_ignores_quota_evidence_and_unknown_limits_back_off`
 - `OpenRouterQuotaPolicyTests.test_retry_after_and_reset_delays_are_capped_at_26_hours`
 
 ### test_openrouter_router (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_config`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_config`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `OpenRouterRouterTests.test_group_priority_and_auth_disable_last_for_router_lifetime`
 - `OpenRouterRouterTests.test_429_persists_across_models_and_never_rotates_within_account`
@@ -354,7 +354,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_conf
 - `OpenRouterRouterTests.test_invalid_configuration_and_models_stop_before_client`
 
 ### test_openrouter_smoke (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.openrouter_smoke`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.openrouter_smoke`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `OpenRouterSmokeTests.test_offline_status_summary_and_openrouter_blocks_without_client`
 - `OpenRouterSmokeTests.test_live_calls_key_then_chat_once_with_first_key_and_selected_model`
@@ -364,7 +364,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_rout
 - `OpenRouterSmokeTests.test_default_client_reports_invalid_key_without_http`
 
 ### test_openrouter_transport (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_transport`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_transport`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `OpenRouterTransportTests.test_chat_uses_one_free_model_and_only_expected_headers_and_fields`
 - `OpenRouterTransportTests.test_paid_and_ambiguous_request_models_never_reach_http`
@@ -378,7 +378,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_tran
 - `OpenRouterTransportTests.test_invalid_client_arguments_are_rejected_before_http`
 
 ### test_pipeline_clients (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.groq_transport`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.groq_transport`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`
 
 - `AdapterTests.test_generate_via_existing_router_and_transport`
 - `AdapterTests.test_paid_and_non_free_models_are_refused_before_factory`
@@ -387,18 +387,18 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_tran
 - `AdapterTests.test_direct_endpoint_and_sdk_are_absent_from_tools`
 
 ### test_quota_policy (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_policy`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DecisionTests.test_quota_windows_and_evidence`
 - `DecisionTests.test_body_sources_and_legacy_markers`
 
 ### test_quota_state (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `StoreTests.test_lifecycle_and_validation`
 
 ### test_resilience (12)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.ops_dashboard.quota_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.ops_dashboard.quota_reader`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
 
 - `ResilienceTests.test_circuit_breaker_lifecycle_restart_and_non_transient_exclusions`
 - `ResilienceTests.test_shared_resilience_budget_prevents_cascading_retries_and_survives_restart`
@@ -414,24 +414,24 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.groq_transport`
 - `ResilienceTests.test_task_b_strict_stale_probe_guard_after_open_and_closed_transitions`
 
 ### test_routing_policy (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.routing_policy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.routing_policy`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `PolicyTests.test_raw_hash_and_stage_settings`
 - `PolicyTests.test_rejects_bad_policy_without_echoing_input`
 
 ### test_telemetry (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.telemetry`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.telemetry`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TelemetryTests.test_schema_and_all_columns_exclude_injected_secrets`
 - `TelemetryTests.test_unsupported_schema_warns_without_overwriting_version`
 
 ### test_token_estimate (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.token_estimate`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.token_estimate`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `EstimateTests.test_rounds_total_utf8_bytes_up`
 
 ### test_unified_router (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.telemetry`, `tools.llm_infra.unified_router`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.telemetry`, `tools.llm_infra.unified_router`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`
 
 - `UnifiedTests.test_first_eligible_provider_and_capacity_skips`
 - `UnifiedTests.test_quality_tier_never_crosses_providers`
@@ -447,7 +447,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilit
 ## media_ingest
 
 ### test_collection_io (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.collection_io`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.collection_io`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CollectionIoTests.test_paths_must_stay_strictly_inside_the_collection`
 - `CollectionIoTests.test_reports_and_csv_are_written_whole`
@@ -455,7 +455,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.collection_i
 - `CollectionIoTests.test_aggregate_counts_every_category_and_rights_basis`
 
 ### test_crawl_light_novel_art (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.crawl_light_novel_art`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.crawl_light_novel_art`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `PublisherArtworkIdentityTests.test_cover_selection_ignores_navigation_and_other_volumes`
 - `PublisherArtworkIdentityTests.test_manga_or_another_series_cannot_be_labelled_as_ln`
@@ -467,7 +467,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.crawl_light_
 - `PublisherRunTests.test_apply_stores_reference_assets_and_a_rerun_adds_nothing`
 
 ### test_crawl_official_images (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.crawl_official_images`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.crawl_official_images`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `SourceSelectionTests.test_interrupted_staging_file_is_repaired_before_ingest`
 - `SourceSelectionTests.test_only_publisher_article_body_images`
@@ -481,7 +481,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.crawl_offici
 - `SeriesRunTests.test_main_reports_a_series_without_downloads_as_a_failure`
 
 ### test_ingest_local_images (22)
-Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.ingest_local_images`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.ingest_local_images`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `HeaderTests.test_png`
 - `HeaderTests.test_all_jpeg_sof_markers`
@@ -509,13 +509,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.media_ingest.ingest_local
 ## model_bench
 
 ### test_approval (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.approval`, `tools.model_bench.planning`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.approval`, `tools.model_bench.planning`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ApprovalTests.test_content_binding_expiry_and_selection`
 - `ApprovalTests.test_ledger_binds_rehashed_plan_and_keeps_unsettled_reservation`
 
 ### test_dataset (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.dataset`, `tools.model_bench.planning`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.dataset`, `tools.model_bench.planning`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DatasetTests.test_manifest_and_synthetic_evidence`
 - `DatasetTests.test_changed_file_rejected`
@@ -524,19 +524,19 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.dataset`, `to
 - `DatasetTests.test_taxonomy_covers_pipeline_stage_calls_and_cli`
 
 ### test_m9 (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.approval`, `tools.model_bench.m9`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.approval`, `tools.model_bench.m9`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `M9Tests.test_m9_lock_and_recent_season_file`
 
 ### test_planning (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.token_estimate`, `tools.model_bench.dataset`, `tools.model_bench.planning`, `tools.model_bench.registry`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.token_estimate`, `tools.model_bench.dataset`, `tools.model_bench.planning`, `tools.model_bench.registry`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `PlanningTests.test_estimates_include_provider_prompt_and_output_reserve`
 - `PlanningTests.test_known_limits_and_unknown_adapter_context`
 - `PlanningTests.test_plan_fingerprint_and_daily_floor`
 
 ### test_registry (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.registry`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.registry`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RegistryTests.test_snapshot_matches_code_and_preserves_unknowns`
 - `RegistryTests.test_openrouter_catalog_snapshot_and_quota_status`
@@ -544,17 +544,17 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.registry`, `t
 - `RegistryTests.test_openrouter_named_variant_and_invalid_models`
 
 ### test_reporting (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.reporting`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.reporting`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ReportingTests.test_unknown_efficiency_is_not_zero_and_true_zero_is_preserved`
 
 ### test_review_sheet (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.dataset`, `tools.model_bench.review_sheet`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.dataset`, `tools.model_bench.review_sheet`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ReviewSheetTests.test_standalone_html_includes_all_case_hashes_and_review_controls`
 
 ### test_run (11)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.model_bench.approval`, `tools.model_bench.dataset`, `tools.model_bench.planning`, `tools.model_bench.registry`, `tools.model_bench.run`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_transport`, `tools.llm_infra.openrouter_transport`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.model_bench.approval`, `tools.model_bench.dataset`, `tools.model_bench.planning`, `tools.model_bench.registry`, `tools.model_bench.run`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RunnerTests.test_default_dry_run_math_and_markdown`
 - `RunnerTests.test_offline_end_to_end_and_completed_resume`
@@ -569,7 +569,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.cloudflare_tran
 - `RunnerTests.test_live_gold_selection_and_draft_labels`
 
 ### test_scoring (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.scoring`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.scoring`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ScoringTests.test_deterministic_scores`
 - `ScoringTests.test_human_row_remains_unscored`
@@ -577,7 +577,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.model_bench.scoring`, `to
 ## ops_dashboard
 
 ### test___main__ (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.__main__`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.__main__`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `CommandLineTests.test_cli_prints_bound_port_and_stops_on_interrupt`
 - `CommandLineTests.test_cli_defaults_to_live_and_reports_only_basenames`
@@ -587,19 +587,19 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.__main__`, 
 - `CommandLineTests.test_cli_rejects_invalid_bind_arguments`
 
 ### test_contract (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ContractTests.test_phase_five_columns_and_vocabulary`
 
 ### test_data_source (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.data_source`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.data_source`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DataSourceTests.test_same_seed_and_clock_reproduce_snapshot`
 - `DataSourceTests.test_rows_match_phase_five_shape_and_provenance`
 - `DataSourceTests.test_mock_includes_quota_and_review_scenarios`
 
 ### test_live_source (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.llm_infra.telemetry`, `tools.ops_dashboard.live_source`, `tools.ops_dashboard.server`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.llm_infra.quota_state`, `tools.llm_infra.telemetry`, `tools.ops_dashboard.live_source`, `tools.ops_dashboard.server`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `LiveSourceTests.test_live_endpoints_aggregate_and_scrub_real_writer_metadata`
 - `LiveSourceTests.test_run_detail_shows_validation_and_outputs_for_the_selected_run`
@@ -612,23 +612,23 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`,
 - `LiveSourceTests.test_path_precedence`
 
 ### test_privacy (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.privacy`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.privacy`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `PrivacyTests.test_scrubs_values_dynamic_keys_and_encoded_paths`
 - `PrivacyTests.test_identifiers_and_documentation_retain_their_public_shape`
 
 ### test_provider_reader (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.provider_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.provider_reader`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ProviderReaderTests.test_offline_counts_share_gemini_scopes_and_hide_invalid_config`
 
 ### test_quota_reader (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.ops_dashboard.quota_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.neuron_ledger`, `tools.ops_dashboard.quota_reader`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `QuotaReaderTests.test_ledger_without_quota_table_provides_today_only`
 
 ### test_run_reader (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RunReaderTests.test_scan_reads_newest_fifty_manifests_and_ignores_corrupt_input`
 - `RunReaderTests.test_review_run_uses_outputs_and_totals_across_invocations`
@@ -638,7 +638,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.run_reader`
 - `RunReaderTests.test_legacy_resumed_run_reports_cumulative_baseline_and_partial_call_log`
 
 ### test_server (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.data_source`, `tools.ops_dashboard.server`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.data_source`, `tools.ops_dashboard.server`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ServerTests.test_every_endpoint_returns_mock_json_with_security_headers`
 - `ServerTests.test_methods_and_invalid_query_parameters`
@@ -649,18 +649,18 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, 
 - `ServerTests.test_provider_palette_is_fixed_in_automatic_and_explicit_themes`
 
 ### test_sqlite_reader (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.sqlite_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.sqlite_reader`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `SQLiteReaderTests.test_connection_is_read_only_even_if_query_only_is_disabled`
 - `SQLiteReaderTests.test_wal_file_is_left_untouched_even_when_sidecars_are_absent`
 
 ### test_telemetry_reader (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.telemetry`, `tools.ops_dashboard.telemetry_reader`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.telemetry`, `tools.ops_dashboard.telemetry_reader`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TelemetryReaderTests.test_preserves_nulls_and_filters_by_time_and_metadata`
 
 ### test_view_models (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.view_models`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, `tools.ops_dashboard.view_models`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ViewModelTests.test_aggregation_preserves_provenance_and_outcomes`
 - `ViewModelTests.test_overview_uses_utc_day_and_latest_incidents`
@@ -670,7 +670,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.ops_dashboard.contract`, 
 ## script_quality
 
 ### test_script_quality_contract_v0 (35)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestCandidateStructure.test_required_sections_present`
 - `TestCandidateStructure.test_identity_and_candidate_status`
@@ -709,7 +709,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestPrivacy.test_new_contract_documents_have_no_source_text`
 
 ### test_script_quality_freeze_v0 (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestFrozenContract.test_statuses`
 - `TestFrozenContract.test_frozen_contract_has_the_candidate_semantics`
@@ -722,7 +722,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestFrozenContract.test_known_limitations_recorded`
 
 ### test_verdict_sanity_v0 (20)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestVerdictSanityMatrix.test_v1_clean_script_passes`
 - `TestVerdictSanityMatrix.test_v2_one_medium_local_finding_moderate_edit`
@@ -748,7 +748,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 ## script_workspace
 
 ### test_batch (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `BatchTests.test_bootstrap_scope_preview_and_atomic_failure`
 - `BatchTests.test_327_chapters_resume_after_lost_response_and_duplicate_identity`
@@ -760,7 +760,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch`, 
 - `BatchTests.test_exact_version_context_export_checksums_and_stale_inputs`
 
 ### test_batch_sources (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch_sources`, `tools.script_workspace.sources`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch_sources`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.sources`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `BatchSourcePlanTests.test_327_manifest_cross_batch_duplicates_lost_reply_provenance_and_resume`
 - `BatchSourcePlanTests.test_final_batch_hash_mismatch_cannot_commit_any_source`
@@ -771,7 +771,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch_so
 - `BatchSourcePlanTests.test_equivalent_external_commit_is_not_mistaken_for_own_lost_reply`
 
 ### test_characters (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
 
 - `CharacterTests.test_manual_isolation_revision_archive_and_portrait`
 - `CharacterTests.test_import_preview_idempotence_key_reuse_and_ambiguous_aliases`
@@ -785,7 +785,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characte
 - `CharacterTests.test_pronunciation_ambiguity_includes_unconfirmed_identities_and_exports`
 
 ### test_handoff (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `HandoffTests.test_exact_pinned_script_unicode_dictionary_scope_privacy_and_round_trip`
 - `HandoffTests.test_confirmation_stale_inputs_and_new_draft_does_not_replace_pin`
@@ -798,7 +798,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `HandoffTests.test_synthetic_interoperability_fixture_and_verified_consumer_field_mapping`
 
 ### test_intelligence (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intelligence`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.intelligence`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `IntelligenceTests.test_paged_exact_item_review_filters_and_catalog_boundaries`
 - `IntelligenceTests.test_explicit_import_original_bytes_revisions_bindings_and_validation`
@@ -806,7 +806,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intellig
 - `IntelligenceTests.test_identity_mapping_history_annotations_and_temporal_notes`
 
 ### test_intelligence_context (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intelligence_context`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.intelligence_context`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ContextTests.test_current_and_historical_revision_conflicts_reject_without_package_or_run_writes`
 - `ContextTests.test_same_revision_original_and_prepared_layouts_have_qualified_locators_and_compatible_tasks`
@@ -816,13 +816,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intellig
 - `ContextTests.test_future_notes_and_characters_do_not_change_earlier_context_and_oversize_rolls_back`
 - `ContextTests.test_327_chapter_selection_has_no_future_terms_idf_alias_relation_or_event_leak`
 
-### test_intelligence_migration (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+### test_intelligence_migration (2)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `MigrationTests.test_v8_consistent_backup_restore_preserves_all_histories_blobs_reviews_and_incomplete_tasks`
 - `MigrationTests.test_v7_consent_backup_interruption_all_records_and_old_loader`
 
 ### test_management (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.management`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.management`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ManagementTests.test_season_identity_import_idempotence_and_story_isolation`
 - `ManagementTests.test_metadata_cover_archive_and_episode_order`
@@ -831,7 +832,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.manageme
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
 
 ### test_quality (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.quality`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.quality`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `QualityTests.test_exact_input_history_stale_preview_immutable_reports_and_pins`
 - `QualityTests.test_exact_version_links_freshness_legacy_reports_and_immutable_evidence`
@@ -843,14 +844,15 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.quality`
 - `QualityTests.test_ambiguous_duplicate_locations_never_share_resolution_and_failed_writes_rollback`
 
 ### test_quality_rules_v1 (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.quality_rules_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `QualityRulesTests.test_inserted_defects_and_controlled_false_positives`
 - `QualityRulesTests.test_unicode_locations_reference_contracts_and_long_narration_bounds`
 
-### test_schema (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+### test_schema (10)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `SchemaTests.test_broken_foreign_keys_refused_before_open_or_migration_without_modification`
 - `SchemaTests.test_phase8_v6_backup_recovery_all_artifacts_and_old_loader_refusal`
 - `SchemaTests.test_phase7_v5_opt_in_backup_interruption_and_old_schema_refusal`
 - `SchemaTests.test_phase2_upgrade_preserves_all_rows_and_older_workspace_refuses_it`
@@ -861,16 +863,19 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.schema`,
 - `SchemaTests.test_rejects_unrelated_and_future_databases_without_changes`
 - `SchemaTests.test_phase4_upgrade_preserves_source_library_recovers_interruption_and_refuses_old_loader`
 
-### test_server (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.server`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+### test_server (7)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.server`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ServerTests.test_editor_workflow_exports_saved_versions`
 - `ServerTests.test_cover_upload_validation_and_download_integrity`
 - `ServerTests.test_paths_origins_and_invalid_requests`
+- `ServerTests.test_missing_runtime_library_returns_readable_errors_without_replacement`
+- `ServerTests.test_startup_reserves_port_before_creating_or_migrating`
+- `ServerTests.test_ctrl_c_closes_listener_and_allows_clean_restart`
 - `ServerTests.test_explicit_startup_and_windows_launcher_preserve_existing_v5_libraries`
 
 ### test_sources (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.sources`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.sources`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `SourceTests.test_immutable_revisions_original_unicode_preparation_and_identity`
 - `SourceTests.test_interrupted_import_rolls_back_all_documents_and_revisions`
@@ -882,13 +887,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.sources`
 - `SourceTests.test_reference_episode_scope_enforced_and_legacy_records_classified_without_rewrites`
 
 ### test_studio (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.studio`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.studio`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `StudioTests.test_overview_uses_saved_active_library_records_and_valid_production_pins`
 - `StudioTests.test_draft_measurement_reuses_narration_units_without_saving_text`
 
 ### test_workbench (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `WorkbenchTests.test_review_run_binding_and_optimistic_metadata_reject_zero_writes`
 - `WorkbenchTests.test_review_historical_provenance_originals_exports_and_promotion`
@@ -902,7 +907,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workbenc
 - `WorkbenchTests.test_promotion_stale_targets_exact_provenance_and_rollback_preserve_pins_handoffs`
 
 ### test_workspace (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `WorkspaceTests.test_unicode_lineage_and_restore_after_reopening`
 - `WorkspaceTests.test_pipeline_json_and_optional_metadata_survive_edit`
@@ -913,7 +918,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.workspac
 ## story_benchmark
 
 ### test_analyze_k_rank_transitions_v1 (15)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.analyze_k_rank_transitions_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.analyze_k_rank_transitions_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestHelpers.test_rank_extraction`
 - `TestHelpers.test_bucket_boundaries`
@@ -932,7 +937,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.analyze_k
 - `TestPublicResult.test_public_aggregate_only`
 
 ### test_analyze_m_failure_modes_v1 (13)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.analyze_m_failure_modes_v1`, `tools.story_benchmark.dense_e5_large_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.analyze_m_failure_modes_v1`, `tools.story_benchmark.dense_e5_large_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestHelpers.test_rank_extraction`
 - `TestHelpers.test_bucket_boundaries`
@@ -949,7 +954,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.analyze_m
 - `TestPublicResult.test_public_aggregate_only`
 
 ### test_analyze_missing_evidence_ranks_v1 (15)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.analyze_missing_evidence_ranks_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.analyze_missing_evidence_ranks_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestPureHelpers.test_exact_rank_extraction`
 - `TestPureHelpers.test_bucket_boundaries`
@@ -968,7 +973,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.analyze_m
 - `TestCommittedPublicResult.test_public_result_aggregate_only`
 
 ### test_bge_reranker_v2_m3_top30_v1 (20)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bge_reranker_v2_m3_top30_v1`, `tools.story_benchmark.dense_e5_large_v1`, `tools.story_benchmark.dense_e5_small_v1`, `tools.story_benchmark.run_bge_reranker_v2_m3_top30_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.bge_reranker_v2_m3_top30_v1`, `tools.story_benchmark.dense_e5_large_v1`, `tools.story_benchmark.dense_e5_small_v1`, `tools.story_benchmark.run_bge_reranker_v2_m3_top30_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestContract.test_identity_constants`
 - `TestContract.test_identity_gate`
@@ -992,7 +997,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bge_reran
 - `TestPublicArtifacts.test_public_private`
 
 ### test_bm25_lexical_v1 (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bm25_lexical_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.bm25_lexical_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestBM25LexicalV1.test_latin_tokenization`
 - `TestBM25LexicalV1.test_japanese_tokenization`
@@ -1006,7 +1011,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bm25_lexi
 - `TestBM25LexicalV1.test_determinism_failure_gate`
 
 ### test_brief_repair_v2 (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RepairExperimentTests.test_held_back_gold_and_full_repair_preflight`
 - `RepairExperimentTests.test_matched_offline_arms_and_full_validation`
@@ -1018,7 +1023,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.brief_rep
 - `RepairExperimentTests.test_c4_uses_exact_c0_requests_and_selection_for_remaining_findings`
 
 ### test_dense_e5_large_v1 (21)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_large_v1`, `tools.story_benchmark.dense_e5_small_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_large_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.dense_e5_large_v1`, `tools.story_benchmark.dense_e5_small_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_large_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestContract.test_model_identity_constants`
 - `TestContract.test_max_length_and_prefixes`
@@ -1043,7 +1048,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_
 - `TestPublicResult.test_public_artifacts_private`
 
 ### test_dense_e5_mmr_v1 (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_mmr_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_mmr_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.dense_e5_mmr_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_mmr_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestDenseE5MMRV1.test_offline_proof`
 - `TestDenseE5MMRV1.test_mmr_lambda_v1_frozen`
@@ -1056,7 +1061,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_
 - `TestDenseE5MMRV1.test_relevance_control_gate_exact_match`
 
 ### test_dense_e5_multiquery_v1 (38)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_multiquery_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_multiquery_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.dense_e5_multiquery_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_multiquery_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestDecomposition.test_frozen_constants`
 - `TestDecomposition.test_normalization`
@@ -1098,7 +1103,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_
 - `TestPublicArtifact.test_public_result_has_no_private_identifiers`
 
 ### test_dense_e5_small_v1 (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_small_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_small_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.dense_e5_small_v1`, `tools.story_benchmark.run_bm25_lexical_v1`, `tools.story_benchmark.run_dense_e5_small_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestDenseE5SmallV1.test_ranking_and_tie_break`
 - `TestDenseE5SmallV1.test_cutoff_filtering`
@@ -1109,7 +1114,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_
 - `TestDenseE5SmallV1.test_bm25_dense_comparison`
 
 ### test_dense_e5_window_max_v1 (16)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_window_max_v1`, `tools.story_benchmark.run_dense_e5_window_max_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.dense_e5_window_max_v1`, `tools.story_benchmark.run_dense_e5_window_max_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestDenseE5WindowMaxV1.test_offline_proof`
 - `TestDenseE5WindowMaxV1.test_short_parent_exactly_one_window`
@@ -1129,7 +1134,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.dense_e5_
 - `TestDenseE5WindowMaxV1.test_verify_dense_determinism`
 
 ### test_fixture_freeze (15)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.fixture_freeze`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.fixture_freeze`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestFreezeGate.test_01_valid_signoff_is_eligible`
 - `TestFreezeGate.test_02_missing_signoff_waits_for_product_owner`
@@ -1148,7 +1153,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.fixture_f
 - `TestFrozenPackage.test_task_q_plan_rejects_protocol_drift_and_scores`
 
 ### test_km_consensus_rank_sum_v1 (15)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.km_consensus_rank_sum_v1`, `tools.story_benchmark.run_km_consensus_rank_sum_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.km_consensus_rank_sum_v1`, `tools.story_benchmark.run_km_consensus_rank_sum_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestConsensusSelector.test_rank_sum_calculation`
 - `TestConsensusSelector.test_symmetry`
@@ -1167,7 +1172,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.km_consen
 - `TestFullExperimentRun.test_real_artifacts_execution_and_determinism`
 
 ### test_multi_gold_metrics (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bm25_lexical_v1`, `tools.story_benchmark.multi_gold_metrics`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.bm25_lexical_v1`, `tools.story_benchmark.multi_gold_metrics`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestMultiGoldMetrics.test_complete_alternative_succeeds`
 - `TestMultiGoldMetrics.test_shorter_complete_best_path_succeeds`
@@ -1178,7 +1183,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bm25_lexi
 - `TestMultiGoldMetrics.test_duplicate_chunks_inside_gold_set_are_rejected`
 
 ### test_probe_consistency (19)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.probe_consistency`, `tools.story_benchmark.validate_independent_validation_fixture_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.probe_consistency`, `tools.story_benchmark.validate_independent_validation_fixture_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestCrossArtifactComparison.test_consistent_artifacts_have_no_mismatch`
 - `TestCrossArtifactComparison.test_a_question_mismatch_fails`
@@ -1201,7 +1206,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.probe_con
 - `TestSignoffConsistencyBundle.test_ai_created_decision_in_template_fails`
 
 ### test_run_independent_validation_task_q_v1 (19)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bge_reranker_v2_m3_top30_v1`, `tools.story_benchmark.fixture_freeze`, `tools.story_benchmark.km_consensus_rank_sum_v1`, `tools.story_benchmark.run_independent_validation_task_q_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.bge_reranker_v2_m3_top30_v1`, `tools.story_benchmark.fixture_freeze`, `tools.story_benchmark.km_consensus_rank_sum_v1`, `tools.story_benchmark.run_independent_validation_task_q_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestInputGates.test_01_correct_frozen_fixture_accepted`
 - `TestInputGates.test_02_wrong_frozen_hash_rejected`
@@ -1224,7 +1229,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bge_reran
 - `TestMetricsAndStatistics.test_12_private_leakage_in_public_summary_rejected`
 
 ### test_validate_independent_validation_fixture_v1 (38)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.validate_independent_validation_fixture_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.validate_independent_validation_fixture_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestIndependentValidationFixtureValidator.test_real_draft_probes_validation_passes`
 - `TestIndependentValidationFixtureValidator.test_category_count_mismatch`
@@ -1266,7 +1271,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.validate_
 - `TestFinalFreezeCandidateWorkflow.test_private_fixture_content_is_detected_in_public_file`
 
 ### test_validate_long_range_probe_v1 (21)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.validate_long_range_probe_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.validate_long_range_probe_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestValidateLongRangeProbeV1.test_valid_minimal`
 - `TestValidateLongRangeProbeV1.test_fail_multi_chunk_gate`
@@ -1293,7 +1298,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.validate_
 ## story_extraction
 
 ### test_analyze_m4_04b3cr_structural_failures_v1 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.analyze_m4_04b3cr_structural_failures_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.analyze_m4_04b3cr_structural_failures_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `StructuralFailureForensicsTests.test_failure_families_are_explicit`
 - `StructuralFailureForensicsTests.test_linkage_diagnostic_emits_shape_not_quote_text`
@@ -1302,14 +1307,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.analyze_
 - `StructuralFailureForensicsTests.test_rejects_input_or_gold_paths_before_reading`
 
 ### test_analyze_m4_04b3d_draft_v1_1 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.analyze_m4_04b3d_draft_v1_1`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.analyze_m4_04b3d_draft_v1_1`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `M404B3DDiagnosticTests.test_analyzer_has_only_prediction_artifact_and_input_parameters`
 - `M404B3DDiagnosticTests.test_gold_and_holdout_paths_fail_before_access`
 - `M404B3DDiagnosticTests.test_attempt_is_mechanical_public_safe_and_compiles`
 
 ### test_check_annotation_conventions_v1 (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.check_annotation_conventions_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.check_annotation_conventions_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `AnnotationConventionsTests.test_every_finding_code_has_a_violating_and_conforming_case`
 - `AnnotationConventionsTests.test_role_frames_cover_every_allowed_and_disallowed_role`
@@ -1323,7 +1328,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.check_an
 - `AnnotationConventionsTests.test_cli_output_and_refusal_are_safe_and_have_documented_exit_codes`
 
 ### test_check_annotation_conventions_v2 (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.check_annotation_conventions_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.check_annotation_conventions_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `AnnotationConventionsV2Tests.test_dialogue_role_applies_to_sufficient_affirmed_and_negated_mentions`
 - `AnnotationConventionsV2Tests.test_quote_boundaries_are_inclusive_balanced_and_line_local`
@@ -1335,20 +1340,20 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.check_an
 - `AnnotationConventionsV2Tests.test_cli_reports_findings_and_refuses_unavailable_sources`
 
 ### test_check_annotation_conventions_v3 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.check_annotation_conventions_v3`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.check_annotation_conventions_v3`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ConventionsV3CheckerTests.test_flags_only_a_date_in_the_sentence_of_exactly_one_event`
 - `ConventionsV3CheckerTests.test_alignment_moves_dates_bounds_and_relations_in_a_copy`
 - `ConventionsV3CheckerTests.test_cli_reports_and_refuses`
 
 ### test_check_annotation_conventions_v4 (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.check_annotation_conventions_v4`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.check_annotation_conventions_v4`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ConventionsV4CheckerTests.test_mention_role_must_match_a_single_sentence_role_outside_dialogue`
 - `ConventionsV4CheckerTests.test_cli_reports_and_refuses`
 
 ### test_diagnose_m4_04b3i_fv1_v1 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose_m4_04b3i_fv1_v1`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.score_m4_04b3h_fv1_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.diagnose_m4_04b3i_fv1_v1`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.score_m4_04b3h_fv1_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DiagnosisTests.test_every_item_gets_its_class_and_cause`
 - `DiagnosisTests.test_the_rebuilt_matching_reproduces_the_frozen_evaluator`
@@ -1357,7 +1362,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose
 - `DiagnosisTests.test_diagnose_reads_the_private_files_and_checks_each_case`
 
 ### test_diagnose_m4_04b3q_fv2_v1 (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose_m4_04b3q_fv2_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.fresh_validation_seal_v1`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_extraction.score_m4_04b3p_fv2_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.diagnose_m4_04b3q_fv2_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.fresh_validation_seal_v1`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_extraction.score_m4_04b3p_fv2_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DiagnosisTests.test_bad_or_missing_prerequisites_refuse_before_gold`
 - `DiagnosisTests.test_reproduction_refuses_changed_scoring`
@@ -1367,7 +1372,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose
 - `DiagnosisTests.test_cli_reports_only_counts_and_writes_private_items`
 
 ### test_diagnose_m4_04b3u_fv2_dev_v1 (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose_m4_04b3u_fv2_dev_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.diagnose_m4_04b3u_fv2_dev_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DevelopmentDiagnosisTests.test_blocking_sets_and_counterfactuals_count_cases`
 - `DevelopmentDiagnosisTests.test_histogram_boundaries`
@@ -1378,7 +1383,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose
 - `DevelopmentDiagnosisTests.test_cli_parses_repair_set_and_refuses_invalid_options`
 
 ### test_diagnose_m4_p4_dev_v1 (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose_m4_p4_dev_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.diagnose_m4_p4_dev_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DevelopmentDiagnosisTests.test_structural_issue_templates_remove_variable_values`
 - `DevelopmentDiagnosisTests.test_structural_capture_and_wrapper_restoration`
@@ -1392,7 +1397,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.diagnose
 - `DevelopmentDiagnosisTests.test_cli_writes_private_json_and_prints_counts`
 
 ### test_draft_compiler_v1 (28)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DraftCompilerTests.test_all_26_authored_synthetic_graphs_round_trip`
 - `DraftCompilerTests.test_deterministic_and_no_input_mutation`
@@ -1424,7 +1429,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `DraftCompilerTests.test_mention_evidence_conflict_fails`
 
 ### test_draft_compiler_v1_1 (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DraftCompilerV11Tests.test_v1_history_is_byte_identical`
 - `DraftCompilerV11Tests.test_migration_is_mechanical_and_does_not_mutate_v1`
@@ -1436,14 +1441,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `DraftCompilerV11Tests.test_collects_independent_handle_blockers`
 
 ### test_draft_date_anchor_v1 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.draft_date_anchor_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.draft_date_anchor_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DateAnchorTests.test_date_moves_to_the_event_anchor_with_its_references`
 - `DateAnchorTests.test_refusals_and_duplicates`
 - `DateAnchorTests.test_unlocated_and_degenerate_inputs`
 
 ### test_draft_mention_anchoring_v1 (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_mention_anchoring_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_mention_anchoring_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `MentionAnchoringTests.test_anchor_uses_evidence_position_and_local_overlapping_occurrences`
 - `MentionAnchoringTests.test_multiple_matching_spans_or_occurrences_and_non_reference_users_stay`
@@ -1454,7 +1459,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_me
 - `MentionAnchoringTests.test_malformed_inputs_are_left_to_validation`
 
 ### test_draft_mention_evidence_v1 (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_mention_evidence_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_mention_evidence_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `MentionEvidenceTests.test_narrowing_is_pure_deterministic_and_reuses_new_exact_item`
 - `MentionEvidenceTests.test_selected_predicate_keeps_shared_wide_item_and_reuses_existing_exact_role`
@@ -1464,7 +1469,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_me
 - `MentionEvidenceTests.test_narrowed_runner_fixture_passes_validate_raw`
 
 ### test_draft_quote_resolution_v1 (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_quote_resolution_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_quote_resolution_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `QuoteResolutionTests.test_copy_noise_returns_exact_original_substrings`
 - `QuoteResolutionTests.test_exact_quotes_and_occurrences_are_preserved`
@@ -1476,14 +1481,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `QuoteResolutionTests.test_resolved_substring_compiles_to_precise_source_positions`
 
 ### test_draft_role_repairs_v1 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.draft_role_repairs_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.draft_role_repairs_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `MentionRoleTests.test_mention_evidence_takes_the_single_sentence_role`
 - `MentionRoleTests.test_shared_items_are_not_edited_in_place_and_odd_inputs_are_safe`
 - `FrameRoleTests.test_patient_becomes_theme_only_where_the_frame_has_no_patient`
 
 ### test_draft_sentence_evidence_v1 (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_sentence_evidence_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_sentence_evidence_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `SentenceEvidenceTests.test_enclosing_sentence_boundaries`
 - `SentenceEvidenceTests.test_set_deduplication_reuse_and_shared_references`
@@ -1491,14 +1496,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_se
 - `SentenceEvidenceTests.test_widened_draft_validates`
 
 ### test_draft_transfer_bounds_v1 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_transfer_bounds_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_transfer_bounds_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TransferBoundsTests.test_matching_roles_polarity_and_existing_bounds`
 - `TransferBoundsTests.test_two_bounds_require_located_sufficient_occurrence_in_text_order`
 - `TransferBoundsTests.test_bounded_draft_validates`
 
 ### test_draft_vocabulary_guard_v1 (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.draft_vocabulary_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.draft_vocabulary_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `VocabularyGuardTests.test_membership_normalization_polarity_and_unknown_vocabulary`
 - `VocabularyGuardTests.test_invalid_named_as_is_the_only_loss_in_canonical_validation`
@@ -1508,7 +1513,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `VocabularyGuardTests.test_malformed_records_are_left_for_validation`
 
 ### test_durable_research_executor_v1 (22)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.durable_research_executor_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_gemini_durable_qualification_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.durable_research_executor_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_gemini_durable_qualification_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestDeferredTransportMatrix.test_503_then_next_window_success`
 - `TestDeferredTransportMatrix.test_three_503_attempts_then_window_two_success`
@@ -1534,7 +1539,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.durable_
 - `TestLiveQualificationContract.test_secret_leak_guard_fails_without_persisting_secret`
 
 ### test_evaluate_m4_04b2r_dev_v2 (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate_m4_04b2r_dev_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.evaluate_m4_04b2r_dev_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestM404B2REvaluationReporting.test_structural_failure_is_terminal_l0_failure`
 - `TestM404B2REvaluationReporting.test_pending_state_uses_frozen_ontology`
@@ -1545,7 +1550,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate
 - `TestM404B2REvaluationReporting.test_transport_summary_includes_primary_and_repair`
 
 ### test_extraction_contract_guard_v1 (17)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate_extraction_guarded_v1`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.evaluate_extraction_guarded_v1`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_guard_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestGuardV1MalformedPassageInputs.test_identity`
 - `TestGuardV1MalformedPassageInputs.test_empty_span`
@@ -1566,7 +1571,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate
 - `TestGuardV1Impact.test_v2_evaluator_fails_closed_on_new_malformed_shape`
 
 ### test_extraction_evaluation_calibration_v0 (32)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestSpanContainmentRule.test_wider_span_in_the_same_segment_is_accepted`
 - `TestSpanContainmentRule.test_narrower_span_than_gold_is_not_accepted`
@@ -1602,7 +1607,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate
 - `TestCatalogueStillPasses.test_every_synthetic_case_succeeds_in_real_source_mode_too`
 
 ### test_fresh_validation_seal_v1 (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.fresh_validation_seal_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.fresh_validation_seal_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `SealTests.test_seal_is_deterministic_separates_gold_and_verifies`
 - `SealTests.test_input_package_gives_the_extractor_only_the_prepared_surface`
@@ -1614,7 +1619,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `SealTests.test_source_manifest_must_be_one_document`
 
 ### test_gemini_credential_qualification_v1 (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.run_gemini_credential_qualification_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.run_gemini_credential_qualification_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestGlobalUnknownTopologyPacer.test_shared_rolling_window_never_exceeds_six`
 - `TestGlobalUnknownTopologyPacer.test_invalid_limits_fail_closed`
@@ -1625,7 +1630,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestCredentialExecutionContract.test_slots_are_sorted_isolated_and_never_claim_independent_quota`
 
 ### test_gemini_provider_qualification_v1 (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.discover_gemini_qualification_candidates_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_gemini_provider_qualification_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.discover_gemini_qualification_candidates_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_gemini_provider_qualification_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestCandidateSelection.test_fixed_roles_choose_latest_previous_and_lite`
 - `TestCandidateSelection.test_preview_experimental_deprecated_and_non_text_are_excluded`
@@ -1635,7 +1640,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.discover
 - `TestQualificationContract.test_provider_reported_revision_is_not_a_silent_switch`
 
 ### test_gemini_resilience_v1 (35)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_errors_v1`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_resilience_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_errors_v1`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_resilience_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestErrorClassification.test_central_categories`
 - `TestErrorClassification.test_invalid_key_400_is_auth_failure`
@@ -1674,7 +1679,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestSecretLeakAndNoFallback.test_no_model_or_provider_fallback_in_resilience_source`
 
 ### test_gemini_resilience_v1_1 (20)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_errors_v1`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_resilience_v1`, `tools.story_extraction.gemini_resilience_v1_1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_errors_v1`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_resilience_v1`, `tools.story_extraction.gemini_resilience_v1_1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestAttemptAccounting.test_each_retry_consumes_fresh_rpm_and_tpm_reservation`
 - `TestAttemptAccounting.test_each_project_failover_attempt_consumes_fresh_reservation`
@@ -1698,7 +1703,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestHighVolumeSimulation.test_500_requests_are_bounded_fair_and_model_aware`
 
 ### test_gemini_runtime_v1 (32)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_transport_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.gemini_transport_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestConfiguration.test_no_credentials_is_clean_waiting_state`
 - `TestConfiguration.test_one_credential`
@@ -1734,7 +1739,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestRepositorySecurity.test_env_example_has_blank_keys_and_optional_label_and_model`
 
 ### test_holdout_seal_v1 (29)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.holdout_seal_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.holdout_seal_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestPackageSeparation.test_clean_input_package_passes`
 - `TestPackageSeparation.test_gold_fields_in_the_input_package_are_detected_at_any_depth`
@@ -1767,7 +1772,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestPublicSealRecord.test_public_records_carry_no_private_identifiers_or_source_text`
 
 ### test_holdout_selection_v1 (20)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.holdout_selection_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.holdout_selection_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestExposureAndHalo.test_halo_is_two_segments_each_side_in_the_same_document`
 - `TestExposureAndHalo.test_halo_does_not_cross_documents_and_clips_at_edges`
@@ -1791,7 +1796,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestReplacement.test_case_count_never_grows`
 
 ### test_m4_04b1d2_confirmation_protocol_v1 (12)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.m4_04b1d2_confirmation_protocol_v1`, `tools.story_extraction.run_gemini_durable_confirmation_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.gemini_key_pool_v1`, `tools.story_extraction.m4_04b1d2_confirmation_protocol_v1`, `tools.story_extraction.run_gemini_durable_confirmation_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestProtocolFailClosed.test_invalid_json_means_zero_provider_calls`
 - `TestProtocolFailClosed.test_schema_invalid_protocol_means_zero_provider_calls`
@@ -1807,7 +1812,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestProtocolEligibility.test_hash_is_calculated_after_all_validation_passes`
 
 ### test_m4_04b2_dev_protocol_v1 (12)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b2_dev_protocol_v1`, `tools.story_extraction.run_m4_04b2_dev_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b2_dev_protocol_v1`, `tools.story_extraction.run_m4_04b2_dev_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestM4B2Protocol.test_exact_case_and_candidate_order`
 - `TestM4B2Protocol.test_protocol_rejects_missing_unknown_and_semantic_change`
@@ -1823,7 +1828,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestStructuralRepairBoundary.test_invalid_protocol_aborts_before_provider_client`
 
 ### test_m4_04b3a_forensics_v1 (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.analyze_m4_04b3a_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.analyze_m4_04b3a_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ForensicsTests.test_exact_span_is_machine_owned`
 - `ForensicsTests.test_review_is_machine_owned`
@@ -1837,7 +1842,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.analyze_
 - `ForensicsTests.test_m1_m2_m3_and_snapshot_bindings_are_byte_exact`
 
 ### test_m4_04b3b2_dev2_protocol_v1 (10)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3b2_dev2_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3b2_dev2_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `M404B3B2Dev2ProtocolTests.test_public_bindings_are_exact`
 - `M404B3B2Dev2ProtocolTests.test_protocol_binds_all_required_fixed_values`
@@ -1851,7 +1856,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `M404B3B2Dev2ProtocolTests.test_unknown_case_and_non_draft_input_are_rejected`
 
 ### test_m4_04b3f_fv1_protocol_v1 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `M404B3FProtocolTests.test_protocol_binds_the_locked_values_and_validates`
 - `M404B3FProtocolTests.test_public_lock_record_matches_the_canonical_protocol_and_prompts`
@@ -1860,7 +1865,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `M404B3FProtocolTests.test_bindings_packages_and_the_written_protocol_are_checked`
 
 ### test_m4_04b3n_fv2_protocol_v1 (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ProtocolTests.test_owner_binding_and_legacy_p4r4_protocol_bytes_unchanged`
 - `ProtocolTests.test_host_repair_bindings_variant_selection_and_legacy_empty_lock`
@@ -1870,12 +1875,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `ProtocolTests.test_lock_cli_writes_validates_and_refuses_overwrite`
 
 ### test_m4_04b3z_fv3_protocol_v1 (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ProtocolTests.test_canonical_lock_binds_dependencies_and_refuses_drift`
 
 ### test_run_m4_04b3c_dev2_predictions_v1 (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3c_dev2_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.run_m4_04b3c_dev2_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `M404B3CDev2PredictionRunnerTests.test_protocol_hash_is_the_locked_b3b2_value`
 - `M404B3CDev2PredictionRunnerTests.test_runner_has_no_gold_or_evaluator_parameter`
@@ -1887,7 +1892,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `M404B3CDev2PredictionRunnerTests.test_context_only_compiler_failure_remains_structural`
 
 ### test_run_m4_04b3g_fv1_predictions_v1 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.durable_research_executor_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.durable_research_executor_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_extraction.run_m4_04b3g_fv1_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ValidationTests.test_structural_categories_carry_blockers_but_no_private_text`
 - `ValidationTests.test_runner_cannot_reach_gold_or_an_evaluator`
@@ -1896,7 +1901,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `RunTests.test_lock_mismatches_stop_before_any_call`
 
 ### test_run_m4_04b3o_fv2_predictions_v1 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.fresh_validation_seal_v1`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.fresh_validation_seal_v1`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RunnerTests.test_validated_lock_threads_host_repairs_to_both_attempts_and_prediction_identity`
 - `RunnerTests.test_preflight_no_transport_no_gold_and_wrong_package_refused`
@@ -1905,13 +1910,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `RunnerTests.test_smoke_failure_run_cli_and_guard`
 
 ### test_run_m4_04b3z_fv3_predictions_v1 (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_extraction.run_m4_04b3z_fv3_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_extraction.run_m4_04b3z_fv3_predictions_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `RunnerTests.test_blind_lifecycle_and_ordered_repair_options`
 - `RunnerTests.test_smoke_and_case_order_refusals`
 
 ### test_run_m4_p4_dev_v1 (21)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_extraction.run_m4_04b3z_fv3_predictions_v1`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.draft_compiler_v1`, `tools.story_extraction.draft_compiler_v1_1`, `tools.story_extraction.draft_coverage_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_extraction.run_m4_04b3z_fv3_predictions_v1`, `tools.story_extraction.run_m4_p4_dev_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `DevelopmentRunnerTests.test_prompt_composition_sources_and_request_identity`
 - `DevelopmentRunnerTests.test_hash_refusal_and_selection_validation`
@@ -1936,14 +1941,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.draft_co
 - `DevelopmentRunnerTests.test_cli_modes_refusal_and_module_entrypoint`
 
 ### test_score_m4_04b3h_fv1_v1 (3)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_extraction.score_m4_04b3h_fv1_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3f_fv1_protocol_v1`, `tools.story_extraction.score_m4_04b3h_fv1_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ScoringTests.test_verified_predictions_are_scored_and_the_failure_counts_as_a_failed_case`
 - `ScoringTests.test_any_mismatch_stops_before_the_gold_is_opened`
 - `ScoringTests.test_cli_prints_the_public_summary_or_refuses`
 
 ### test_score_m4_04b3p_fv2_v1 (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_extraction.score_m4_04b3p_fv2_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3n_fv2_protocol_v1`, `tools.story_extraction.run_m4_04b3o_fv2_predictions_v1`, `tools.story_extraction.score_m4_04b3p_fv2_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ScorerTests.test_verified_gold_open_real_source_evaluation_and_aggregate_privacy`
 - `ScorerTests.test_all_hash_changes_refuse_before_gold`
@@ -1951,12 +1956,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `ScorerTests.test_structural_failures_gold_metadata_and_cli`
 
 ### test_score_m4_04b3z_fv3_v1 (1)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_extraction.run_m4_04b3z_fv3_predictions_v1`, `tools.story_extraction.score_m4_04b3z_fv3_v1`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_extraction.m4_04b3z_fv3_protocol_v1`, `tools.story_extraction.run_m4_04b3z_fv3_predictions_v1`, `tools.story_extraction.score_m4_04b3z_fv3_v1`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ScorerTests.test_hash_refusals_then_verified_gold_access_and_counts_only_summary`
 
 ### test_story_extraction_contract_v0 (39)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.evaluate_extraction_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestSyntheticFixtures.test_there_are_26_cases`
 - `TestSyntheticFixtures.test_every_gold_batch_is_valid_and_merges_to_a_conforming_document`
@@ -2001,7 +2006,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.evaluate
 ## story_ingestion
 
 ### test_crawl_syosetu (16)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.crawl_syosetu`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.crawl_syosetu`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ChapterIdentityTests.test_main_body_order_ruby_and_notes`
 - `ChapterIdentityTests.test_wrong_episode_url_rejected`
@@ -2021,7 +2026,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `FetcherTests.test_requests_stay_on_the_work_and_retry_only_transient_errors`
 
 ### test_light_novel_adapter_v0 (50)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_ingestion.paragraph_pack_v1`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_ingestion.paragraph_pack_v1`
 
 - `TestSegmentation.test_01_one_document_one_paragraph`
 - `TestSegmentation.test_02_multiple_paragraphs`
@@ -2075,7 +2080,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestTrackedSampleSmoke.test_tracked_sample_ingests_and_round_trips`
 
 ### test_light_novel_ingestion_freeze_v0 (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestIngestionFreeze.test_identity`
 - `TestIngestionFreeze.test_bound_hashes_match`
@@ -2088,7 +2093,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `TestIngestionFreeze.test_mixed_content_segment_supports_role_specific_sub_spans`
 
 ### test_paragraph_pack_v1 (20)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_ingestion.paragraph_pack_v1`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_ingestion.paragraph_pack_v1`
 
 - `TestParagraphPack.test_simple_paragraphs`
 - `TestParagraphPack.test_greedy_boundary`
@@ -2114,7 +2119,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 ## story_memory
 
 ### test_glossary_v0 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.glossary_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.glossary_v0`
 
 - `GlossaryTests.test_sync_adds_characters_and_never_overwrites_the_owners_choice`
 - `GlossaryTests.test_other_spellings_of_a_character_are_flagged`
@@ -2123,7 +2128,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `GlossaryTests.test_bad_files_and_ids_are_rejected`
 
 ### test_memory_v0 (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
 
 - `StoreTests.test_put_get_and_invalidation`
 - `StoreTests.test_rejects_bad_ids_and_mismatched_brief`
@@ -2136,7 +2141,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 ## story_pipeline
 
 ### test_brief_check (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.brief_check`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.brief_check`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`
 
 - `BriefCheckTests.test_items_are_listed_with_refs_labels_and_evidence`
 - `BriefCheckTests.test_answers_are_validated`
@@ -2146,7 +2151,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `BriefCheckTests.test_correcting_a_compound_fact_must_preserve_its_hedge`
 
 ### test_episode_brief (4)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.episode_brief`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.episode_brief`
 
 - `EpisodeBriefTests.test_the_episode_brief_keeps_refs_evidence_uncertainty_and_background`
 - `EpisodeBriefTests.test_renderings_show_every_item_with_its_sources`
@@ -2154,7 +2159,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `EpisodeBriefTests.test_edits_apply_to_copies_and_every_change_is_recorded`
 
 ### test_evidence_pack (13)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.evidence_pack`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`, `tools.story_retrieval.retrieval_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.llm_infra.resilience`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.evidence_pack`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`, `tools.story_retrieval.retrieval_v0`
 
 - `EvidencePackIntegrationTests.test_advisory_identity_survives_corrections_and_owner_review`
 - `EvidencePackIntegrationTests.test_captured_grounding_prompts_are_consistent_and_legacy_bytes_unchanged`
@@ -2171,7 +2176,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.model_capabilit
 - `EvidencePackIntegrationTests.test_cli_entrypoints_capture_evidence_and_resume_without_dispatch`
 
 ### test_experiment_a (11)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.experiment_a`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.experiment_a`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
 
 - `ExperimentATests.test_prepare_binds_inputs_code_and_output_location_and_rejects_changed_locks`
 - `ExperimentATests.test_cli_run_cannot_contact_provider_when_live_gate_is_blocked`
@@ -2186,7 +2191,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.gemini_config`,
 - `ExperimentATests.test_sdk_transport_disables_retries_redirects_and_bounds_timeout_without_network`
 
 ### test_gate_review (8)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.gate_review`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.gate_review`
 
 - `FormWritingTests.test_request_record_and_candidates_come_from_the_run`
 - `FormWritingTests.test_a_season_expands_to_its_episodes`
@@ -2198,7 +2203,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `CommandLineTests.test_score_marks_review_stale_when_script_changes_after_form_generation`
 
 ### test_lexicon (7)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.lexicon`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.lexicon`
 
 - `LexiconFileTests.test_every_lexicon_file_is_complete_and_loads`
 - `LexiconFileTests.test_validation_reports_each_kind_of_problem`
@@ -2209,7 +2214,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `ReportedSpeechTests.test_reported_speech_content_starts_after_the_complementizer`
 
 ### test_plan_review (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.plan_review`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.plan_review`
 
 - `PlanChecksTests.test_callbacks_must_set_up_before_they_pay_off`
 - `PlanChecksTests.test_pacing_and_new_facts_are_advisory_findings`
@@ -2219,7 +2224,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `PlanReviewTests.test_review_pages_show_beats_events_and_findings`
 
 ### test_prepare_source (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.prepare_source`, `tools.story_pipeline.source`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.prepare_source`, `tools.story_pipeline.source`
 
 - `LayoutTests.test_layout_decision`
 - `LayoutTests.test_split_keeps_every_line_as_its_own_paragraph`
@@ -2228,7 +2233,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `PrepareTests.test_cli_reports_each_chapter`
 
 ### test_review_page (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.review_page`, `tools.story_pipeline.run_pipeline`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.review_page`, `tools.story_pipeline.run_pipeline`
 
 - `ReviewPageTests.test_each_paragraph_sits_next_to_its_briefs_and_source`
 - `ReviewPageTests.test_findings_are_marked_on_their_sentence_most_severe_first`
@@ -2238,13 +2243,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `ReviewPageTests.test_page_without_a_critic_still_renders`
 
 ### test_review_summary (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.review_summary`, `tools.story_pipeline.run_pipeline`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.review_summary`, `tools.story_pipeline.run_pipeline`
 
 - `ReviewSummaryTests.test_forms_are_parsed_and_owner_and_agent_kept_apart`
 - `ReviewSummaryTests.test_quoted_errors_are_read_from_the_form`
 
 ### test_run_story (17)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_router`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.quota_state`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.llm`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.run_story`
 
 - `PlanTests.test_episodes_cover_the_range_in_order`
 - `SeasonTests.test_daily_quota_pauses_plan_and_resume_reuses_brief`
@@ -2265,7 +2270,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.openrouter_rout
 - `CliTests.test_run_story_rejects_invalid_capability_overrides_before_dispatch`
 
 ### test_story_pipeline_v0 (73)
-Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
+Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, `tools.llm_infra.model_capabilities_v1`, `tools.llm_infra.pipeline_clients`, `tools.llm_infra.routing_policy`, `tools.llm_infra.unified_router`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.brief_repair_v2`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`, `tools.story_pipeline.checks`, `tools.story_pipeline.episode_brief`, `tools.story_pipeline.facts`, `tools.story_pipeline.gate_review`, `tools.story_pipeline.llm`, `tools.story_pipeline.profile`, `tools.story_pipeline.run_pipeline`, `tools.story_pipeline.source`, `tools.story_pipeline.stages`
 
 - `test_profile`
 - `SourceTests.test_parse_range`
@@ -2344,7 +2349,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.llm_infra.check_config`, 
 ## story_retrieval
 
 ### test_adaptive_evidence_v1 (6)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.adaptive_evidence_v1`, `tools.story_retrieval.evaluate_adaptive_v1`, `tools.story_retrieval.retrieval_v0`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.adaptive_evidence_v1`, `tools.story_retrieval.evaluate_adaptive_v1`, `tools.story_retrieval.retrieval_v0`
 
 - `AdaptiveSelectionTests.test_complementary_selection_recovers_non_brief_source_and_packs_knapsack_budget`
 - `AdaptiveSelectionTests.test_cross_lingual_japanese_source_uses_single_shared_query_encode`
@@ -2354,7 +2359,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `AdaptiveSelectionTests.test_committed_benchmark_runner_and_pareto_frontiers`
 
 ### test_brief_retrieval_v1 (9)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.brief_retrieval_v1`, `tools.story_retrieval.evaluate_brief_v1`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.brief_retrieval_v1`, `tools.story_retrieval.evaluate_brief_v1`
 
 - `BriefCorpusTests.test_items_have_snapshot_bound_refs_and_their_own_words`
 - `BriefCorpusTests.test_later_chapters_never_enter_and_bad_evidence_rejects_the_corpus`
@@ -2367,13 +2372,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extracti
 - `EvaluationTests.test_pinned_briefs_beat_passage_bm25_on_vietnamese_probes_without_leaks`
 
 ### test_cjk_lexical_v1 (2)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_retrieval.cjk_lexical_v1`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_retrieval.cjk_lexical_v1`
 
 - `CjkLexicalV1Tests.test_normalization_words_and_script_runs`
 - `CjkLexicalV1Tests.test_scoring_preserves_tokens_without_cross_punctuation_bigrams`
 
 ### test_evaluate_v0 (5)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.multi_gold_metrics`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.evaluate_v0`, `tools.story_retrieval.retrieval_v0`, `tools.story_retrieval.retrieve`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.multi_gold_metrics`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.evaluate_v0`, `tools.story_retrieval.retrieval_v0`, `tools.story_retrieval.retrieve`
 
 - `EvaluateV0Tests.test_dev_fixture_validity` — DEV gold is grounded in public passages within each varied cutoff.
 - `EvaluateV0Tests.test_dev_category_means_with_optional_categories` — Category means use only tagged probes, preserving language and overall means.
@@ -2382,7 +2387,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.multi_gol
 - `EvaluateV0Tests.test_cli_aggregate_output_and_errors` — CLI emits aggregate-only JSON/text and handles dependency/argument errors.
 
 ### test_retrieval_v0 (17)
-Covers: `tools.canonical_story.conformance_v0`, `tools.story_benchmark.bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.retrieval_v0`, `tools.story_retrieval.retrieve`
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_benchmark.bm25_lexical_v1`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_pipeline.source`, `tools.story_retrieval.retrieval_v0`, `tools.story_retrieval.retrieve`
 
 - `RetrievalV0Tests.test_story_isolation_api_cli_cache_and_deletion` — Same names/IDs stay in their story through reuse, CLI and warm caches.
 - `RetrievalV0Tests.test_story_identity_validation_and_tokenizer_selection` — Unsafe IDs fail; ja stays frozen, ko/zh use bigrams, dense accepts any language.

@@ -1,0 +1,165 @@
+{
+  "synthetic": true,
+  "owner_acceptance": false,
+  "episode": 1,
+  "season": 1,
+  "collection": "22bc0dcf70124cc68f6f2f14b3f11fd6",
+  "first_version": 1,
+  "direct": "79610abc5bd744bcb063f1798ddb32ca",
+  "planId": "9f0b699064d44e208dd9fe5df15f8941",
+  "candidateA": "67bbd57951664ea2b2c35e3469069da6",
+  "candidateB": "059ce165457a4b06afaa19288f7671e0",
+  "compressed": "540e13d0ec2d4601864e99a9a2c0d69d",
+  "critic": "b79703e7ff9f4dc592a9d95f8b49d370",
+  "memory_package": {
+    "id": "2a75b477cc05425fa016b1e2a8a3e19a",
+    "sha256": "7adae38597abf12a9ff2c02c6df80c65fdf44bddf77dacfdbd5ec1df12dc54c5"
+  },
+  "milestones": [
+    "1 · story/season/episodes created through wizard",
+    "2 · 327 manifest-backed chapters; repeat preview is identical",
+    "3 · exact current chapters 2–3 and historical chapter 1 pinned/read",
+    "4 · roster imported; synthetic owner decisions and pronunciation saved",
+    "5 · exact-byte-bound chapter memory import",
+    "6 · timeline and historical relationships inspected",
+    "7 · cutoff-safe evidence package committed",
+    "8 · supplemental-evidence Direct Writer run prepared offline",
+    "9 · reviewed Planner → Writer chain",
+    "10 · independent Direct and Writer candidate responses retained",
+    "11 · explicit compression parent and synthetic output",
+    "12 · candidate comparison and manual test assessment saved",
+    "13 · exact Writer candidate promoted without rewriting",
+    "14 · immutable deterministic/advisory quality report",
+    "15 · offline Critic run saved, no invocation",
+    "16 · manual narration creates immutable child",
+    "17 · production pin intentionally stays on earlier exact version",
+    "18 · exact pinned TXT/JSON/handoff and independent pronunciation export",
+    "19 · actual server restart; histories, pins, memory package hashes and incomplete Critic task resume"
+  ],
+  "measurements": [
+    {
+      "name": "327-chapter complete manifest preview",
+      "ms": 6219.82
+    },
+    {
+      "name": "327-chapter bounded apply",
+      "ms": 8787.47
+    },
+    {
+      "name": "cutoff retrieval",
+      "ms": 120.56
+    },
+    {
+      "name": "evidence-package preview",
+      "ms": 241.61
+    },
+    {
+      "name": "evidence-package create",
+      "ms": 125.55
+    },
+    {
+      "name": "compare 30/60-minute candidates",
+      "ms": 130.79
+    },
+    {
+      "name": "library browse and open 60-minute script",
+      "ms": 189.81
+    },
+    {
+      "name": "quality inspection 60-minute narration",
+      "ms": 614.95
+    },
+    {
+      "name": "save 60-minute script revision",
+      "ms": 966.99
+    },
+    {
+      "name": "exact-version TXT/JSON export",
+      "ms": 65.34
+    },
+    {
+      "name": "handoff ZIP create",
+      "ms": 114.08
+    },
+    {
+      "name": "server restart to listening (327 chapters)",
+      "ms": 654.29
+    }
+  ],
+  "verification": {
+    "schema": 8,
+    "inventory": {
+      "episodes": {
+        "rows": 2,
+        "sha256": "b0cab50f92cf74f80f9f2fce03d7385375df93129b7973178f5c9051edeb1af6"
+      },
+      "handoffs": {
+        "rows": 1,
+        "sha256": "30a6542abd2fff1f1e8a293062475d71c44f16c06927ce76c52239a95b22397d"
+      },
+      "memory_artifacts": {
+        "rows": 3,
+        "sha256": "fc35953ec56b7efcd2c8a52804c8f34d6b94b7a9167a5cd9cb79540a4a9c1f2d"
+      },
+      "memory_contexts": {
+        "rows": 1,
+        "sha256": "8c2186a2b0db6493f5bba0b495d0327447cf727a48aa25d9948618224d9ebbc9"
+      },
+      "memory_reviews": {
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "quality_reports": {
+        "rows": 1,
+        "sha256": "705b0f7516f4586167b91ce5dc0e01ca3f74d9b6d35fba4d74592402638c80c9"
+      },
+      "quality_reviews": {
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "seasons": {
+        "rows": 1,
+        "sha256": "356be4ec895ca2bfdd37f29c135ef1cc300d3bbd6f79d5747b2e89f5970a09b8"
+      },
+      "source_collections": {
+        "rows": 1,
+        "sha256": "9c1e02c87e9f8857c0506ef570bfaef1c11e4a680aa5585dfabdf572a546ed0e"
+      },
+      "source_documents": {
+        "rows": 327,
+        "sha256": "06e79ba80296f82516d52952c1794ad6cdc140b32b6ac5aca8af0ed5a9a3cbd3"
+      },
+      "source_links": {
+        "rows": 1,
+        "sha256": "b654b78cf1828c0d5c0f0fb9f5f531813ed274439e9107c1c8f8c0d294c33ee3"
+      },
+      "source_revisions": {
+        "rows": 327,
+        "sha256": "bc06da326f00f0d27a76b31c46e43d99a4d7ff46ff48af562750575c0ef59490"
+      },
+      "source_selections": {
+        "rows": 1,
+        "sha256": "a82589bd921ee37178593d2ea964f41791cf3f32f705849061b6de5ea3d23691"
+      },
+      "stories": {
+        "rows": 1,
+        "sha256": "a0aa4dceaa55e82ec7bedd60c11186b2c0816d6fa7bb360c21165b31e8cde838"
+      },
+      "versions": {
+        "rows": 2,
+        "sha256": "936b61536c1821c33ac34b0d11f148d9d4e5440b4722649f20b19338a7e37b5a"
+      },
+      "workbench_artifacts": {
+        "rows": 10,
+        "sha256": "8755a5ee7858a88550cfd5a30cb4460f555a3470f55ca0fea04b71d9e92a073a"
+      },
+      "workbench_reviews": {
+        "rows": 8,
+        "sha256": "aa0bbeaed35e819ccfc44d94016e5a1008af7397fda99db592b6fd8045d93d59"
+      }
+    },
+    "independently_hashed_zip_members": 20,
+    "backup_restored": true,
+    "original_blobs_and_all_rows_preserved": true
+  }
+}

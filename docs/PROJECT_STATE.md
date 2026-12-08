@@ -2,15 +2,20 @@
 
 ## Current Milestone
 
-Product priority: **Phase 10 — Story Intelligence Center**, following the owner's
-[specification](engineering/STUDIO_PHASE10_INTELLIGENCE_V1.md) and [DEC-048](DECISIONS.md).
-Phases 1–9 are integrated; manual owner acceptance remains pending. Phase 9 PR #72
-was merged at `ca1a29c6473ea406dd65f92234690db2a66dca40`, with exact reviewed tree,
-both authorized parents and successful post-merge CI `47914129205` verified.
-Phase 10 adds offline artifact-bound memory/evidence views, not completion of M4,
-M5, M6 or M9. See the [versioned integration contract](engineering/STUDIO_INTELLIGENCE_CONTRACT_V1.md)
-and [Vietnamese guide](guides/script-workspace/INTELLIGENCE_CENTER.md). Product header
-updated 2026-12-08; the research status below retains its existing gates and locks.
+Product priority: **Phase 11A — Release Candidate Readiness**, following the owner's
+[specification](engineering/STUDIO_PHASE11A_RELEASE_READINESS_V1.md) and [DEC-048](DECISIONS.md).
+Phases 1–10 are integrated. PR #73 was merged normally at
+`12b95d36eddcfb17cfcd6b7056edd3a3f0906996`: both authorized parents, reviewed-tree
+equality and successful post-merge CI `48045002841` verified; feature reference restored.
+Phase 10 is the last major feature phase of this cycle. 11A contains bounded
+startup/storage safeguards, synthetic recovery/UI evidence and a reproducible local RC.
+See [audit and measured limits](engineering/STUDIO_RC11A_AUDIT.md),
+[Vietnamese quick-start](guides/script-workspace/QUICK_START.md) and
+[RC/checklist](guides/script-workspace/RELEASE_CANDIDATE.md). Independent review pending.
+**11B manual owner UX acceptance and 11C actual storytelling/research evaluation remain
+pending.** M4 model not selected, M5 prototype, M6 accepted baseline and M9 paused/
+formally unevaluated; nine unavailable environment gates remain gated. No new major
+development, research run or production automation. Research history/gates below remain unchanged.
 
 Phase 7C experiments are CLOSED by owner decision. Full Repair C0 and current Source Check
 remain the defaults. C4 wrapper normalization is proposed as an opt-in with the blinded owner
