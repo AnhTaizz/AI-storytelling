@@ -37,7 +37,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual([r["version"] for r in result["recent"]],versions[1::-1])
         before = self.path.read_bytes()
         info = Workspace(self.path).execute("studio_info",{})
-        self.assertEqual(info,dict(application="AI Storytelling Studio",version=studio.APP_VERSION,database=str(self.path.resolve()),schema=7))
+        self.assertEqual(info,dict(application="AI Storytelling Studio",version=studio.APP_VERSION,database=str(self.path.resolve()),schema=8))
         self.assertEqual(self.path.read_bytes(),before)
 
     def test_draft_measurement_reuses_narration_units_without_saving_text(self):

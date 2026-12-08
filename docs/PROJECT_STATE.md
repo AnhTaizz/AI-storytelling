@@ -2,12 +2,15 @@
 
 ## Current Milestone
 
-Product priority: **Phase 9 — Script Quality Center**, implementing the owner's
-independent-application decision [DEC-048](DECISIONS.md). Phases 1–8 are integrated;
-manual owner acceptance remains pending. The Quality Center is an editorial aid,
-not formal M1/M9 acceptance. See the [Phase 9 specification](engineering/STUDIO_PHASE9_QUALITY_CENTER_V1.md)
-and [versioned rules](engineering/STUDIO_QUALITY_RULES_V1.md). Product header updated
-2026-12-08; the research status below retains its existing gates and locks.
+Product priority: **Phase 10 — Story Intelligence Center**, following the owner's
+[specification](engineering/STUDIO_PHASE10_INTELLIGENCE_V1.md) and [DEC-048](DECISIONS.md).
+Phases 1–9 are integrated; manual owner acceptance remains pending. Phase 9 PR #72
+was merged at `ca1a29c6473ea406dd65f92234690db2a66dca40`, with exact reviewed tree,
+both authorized parents and successful post-merge CI `47914129205` verified.
+Phase 10 adds offline artifact-bound memory/evidence views, not completion of M4,
+M5, M6 or M9. See the [versioned integration contract](engineering/STUDIO_INTELLIGENCE_CONTRACT_V1.md)
+and [Vietnamese guide](guides/script-workspace/INTELLIGENCE_CENTER.md). Product header
+updated 2026-12-08; the research status below retains its existing gates and locks.
 
 Phase 7C experiments are CLOSED by owner decision. Full Repair C0 and current Source Check
 remain the defaults. C4 wrapper normalization is proposed as an opt-in with the blinded owner

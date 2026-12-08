@@ -15,12 +15,13 @@ import {batchWorkflow} from "./batch_workflow.mjs";
 import {studioConsistencyWorkflow} from "./studio_consistency_workflow.mjs";
 import {workbenchWorkflow} from "./workbench_workflow.mjs";
 import {workbenchReviewWorkflow} from "./workbench_review_workflow.mjs";
+import {intelligenceWorkflow} from "./intelligence_workflow.mjs";
 import {qualityWorkflow,qualityReviewWorkflow} from "./quality_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
 const migration = process.env.WORKSPACE_MIGRATION;
-const migrating = ["1","2","3","4","5","6"].includes(migration);
+const migrating = ["1","2","3","4","5","6","7"].includes(migration);
 if (migrating) {
   const seed = spawnSync(python, ["-c", [
     "import sqlite3,sys,json",
@@ -34,7 +35,7 @@ if (migrating) {
     "db.commit()", "db.close()"
   ].join("\n"),path.join(tmp,"shared library.sqlite3")], {windowsHide:true});
   assert.equal(seed.status,0,seed.stderr.toString());
-  if (["2","3","4","5","6"].includes(migration)) {
+  if (["2","3","4","5","6","7"].includes(migration)) {
     const upgrade = spawnSync(python,["-c",[
       "import sqlite3,sys,json",
       "from pathlib import Path",
@@ -42,18 +43,22 @@ if (migrating) {
       "w=Workspace(Path(sys.argv[1]),migrate=True)",
       "w.execute('production',dict(episode=77,version=88,review='done',notes='Retained production'))",
       "w.execute('character_save',dict(story='legacy',revision=0,character=dict(display='Retained character',first_chapter=1,known_through=1,pronunciation=dict(hint='Retained hint',confirmed=True))))",
-      "if sys.argv[2] in ('4','5','6'):",
+      "if sys.argv[2] in ('4','5','6','7'):",
       "    col=w.execute('source_collection',dict(story='legacy',title='Retained source',language='en'))['collection']",
       "    req=dict(story='legacy',collection=col,files=[dict(path='chapter_1.txt',order=1,bytes='TGVnYWN5IHNvdXJjZQ==')],layout='keep')",
       "    preview=w.execute('source_preview',req)",
       "    w.execute('source_apply',dict(**req,token=preview['token']))",
-      "if sys.argv[2]=='6':",
+      "if sys.argv[2] in ('6','7'):",
       "    req=dict(story='legacy',episode=77,origin='historical_unknown')",
       "    p=w.execute('workbench_prepare_preview',req);run=w.execute('workbench_prepare',dict(**req,token=p['token'],confirm=True))",
       "    req=dict(story='legacy',episode=77,run=run['id'],committed_run=run['id'],file=dict(filename='original.txt',bytes='TGVnYWN5IGNhbmRpZGF0ZQ=='))",
       "    p=w.execute('workbench_output',req);w.execute('workbench_output',dict(**req,token=p['token'],confirm=True))",
+      "if sys.argv[2]=='7':",
+      "    req=dict(story='legacy',episode=77,target=dict(kind='editorial',id=88),expected=0,use_saved_context=False,config={})",
+      "    p=w.execute('quality_preview',req);w.execute('quality_create',dict(**req,token=p['token'],confirm=True))",
       "db=sqlite3.connect(sys.argv[1])",
-      "[db.execute('DROP TABLE '+name) for name in (('quality_reviews','quality_reports') if sys.argv[2]=='6' else ('quality_reviews','quality_reports','workbench_reviews','workbench_artifacts') if sys.argv[2]=='5' else ('quality_reviews','quality_reports','workbench_reviews','workbench_artifacts','handoffs',) if sys.argv[2]=='4' else ('quality_reviews','quality_reports','workbench_reviews','workbench_artifacts','handoffs','source_selections','source_links','source_revisions','source_documents','source_collections'))]",
+      "[db.execute('DROP TABLE '+name) for name in ('memory_reviews','memory_contexts','memory_artifacts')]",
+      "[db.execute('DROP TABLE '+name) for name in (() if sys.argv[2]=='7' else ('quality_reviews','quality_reports') if sys.argv[2]=='6' else ('quality_reviews','quality_reports','workbench_reviews','workbench_artifacts') if sys.argv[2]=='5' else ('quality_reviews','quality_reports','workbench_reviews','workbench_artifacts','handoffs',) if sys.argv[2]=='4' else ('quality_reviews','quality_reports','workbench_reviews','workbench_artifacts','handoffs','source_selections','source_links','source_revisions','source_documents','source_collections'))]",
       "db.execute('PRAGMA user_version='+sys.argv[2])", "db.commit()", "db.close()"
     ].join("\n"),path.join(tmp,"shared library.sqlite3"),migration],{windowsHide:true});
     assert.equal(upgrade.status,0,upgrade.stderr.toString());
@@ -87,11 +92,15 @@ try {
   const pending=new Map();
   socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==="Runtime.exceptionThrown")console.error('Browser exception',m.params.exceptionDetails);if(m.method==="Page.javascriptDialogOpening")console.error('Browser dialog',m.params); if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
   async function send(method,params={}) {
+    // Reload acknowledgement precedes navigation. All callers must observe the new
+    // document, not satisfy their ready predicates with state from the old page.
+    if(method==="Page.reload")await js("window.browserReloadMarker=true");
     const id=++seq, done=new Promise(resolve=>pending.set(id,resolve));
     socket.send(JSON.stringify({id,method,params}));
     let timeout;
     const msg=await Promise.race([done,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("CDP timeout: "+method+" · "+JSON.stringify(params).slice(0,400))),20000);})]).finally(()=>clearTimeout(timeout));
     if(msg.error) throw Error(msg.error.message);
+    if(method==="Page.reload")await until(()=>js("window.browserReloadMarker===undefined && document.readyState==='complete'"));
     return msg.result;
   }
   async function js(expression) {
@@ -132,13 +141,13 @@ try {
     assert.equal(await js("el('seasons').selectedOptions[0].text.startsWith('Di sản Phase 1')"),true);
     assert.equal(await js("document.querySelector('#sections textarea').value"),"Legacy narration");
     assert.equal(await js("fetch(el('txt').href).then(r=>r.text())"),"Legacy narration\n");
-    if (["2","3","4","5","6"].includes(migration)) {
+    if (["2","3","4","5","6","7"].includes(migration)) {
       assert.deepEqual(await js("[characterState.characters[0].display,characterState.characters[0].pronunciation.hint]"),["Retained character","Retained hint"]);
       assert.equal(await js("JSON.parse(library.rows[0].production).version"),88);
       assert.equal(await js("JSON.parse(library.rows[0].production).review"),"done");
       await js("el('characterCutoff').value=1;el('exportPronunciation').click()");
       await ready("!el('message').textContent.includes('schema')");
-      if(["4","5","6"].includes(migration)) {
+      if(["4","5","6","7"].includes(migration)) {
         assert.equal(await js("sourceState.revisions.length"),1);
         await js("el('handoffPanel').open=true;document.querySelector('#handoffForm button').click()");
         await ready("handoffPreviewRequest?.script_version === 88");
@@ -146,14 +155,20 @@ try {
       }
     }
     console.log("Browser migration acceptance passed (source phase "+migration+")");
+    if(migration==="7"){
+      await js("showWorkspace('quality');el('qcLoad').click()");await ready("studioInfo?.schema===8 && qc.catalog?.reports.length===1");
+      await js("showWorkspace('intelligence');el('miLoad').click()");await ready("mi.meta?.collections.length===1");
+      await js("el('miCollection').value=mi.meta.collections[0].id;el('miCutoff').value=1;el('miApplyScope').click()");await ready("mi.catalog?.total===0");
+      console.log("Story Intelligence opened after explicit v7 migration; quality report, Workbench candidate, source, characters and production pin retained.");
+    }
     if(migration==="6"){
-      await js("showWorkspace('quality');el('qcLoad').click()");await ready("studioInfo?.schema===7 && qc.catalog?.candidates.length===1");
+      await js("showWorkspace('quality');el('qcLoad').click()");await ready("studioInfo?.schema===8 && qc.catalog?.candidates.length===1");
       assert.equal(await js("qc.catalog.versions[0].id"),88);
       console.log("Quality Center opened after explicit v6 migration; original Workbench run/candidate and legacy history retained.");
     }
     if(migration==="5"){
       await js("showWorkspace('workbench');el('wbLoad').click()");
-      await ready("studioInfo?.schema===7 && wb.state?.scope.episode===77");
+      await ready("studioInfo?.schema===8 && wb.state?.scope.episode===77");
       assert.equal(await js("wb.state.templates.length"),5);
       assert.equal(await js("wb.state.items.length"),0);
       console.log("Workbench opened after explicit synthetic v5 migration; legacy pins/source/characters retained.");
@@ -376,6 +391,7 @@ try {
     await workbenchReviewWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
     await qualityWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
     await qualityReviewWorkflow({js,ready,send,tmp,python});
+    await intelligenceWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
   }
   catch(error) {
     console.error('Studio workflow failure',error);

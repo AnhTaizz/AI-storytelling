@@ -24,10 +24,11 @@ class SchemaTests(unittest.TestCase):
         fixture.w.execute("handoff_create",dict(**request,token=p["token"],confirm=True))
         path=fixture.path
         with closing(sqlite3.connect(path)) as db,db:
+            [db.execute("DROP TABLE "+table) for table in ("memory_reviews","memory_contexts","memory_artifacts")]
             db.execute("DROP TABLE quality_reviews");db.execute("DROP TABLE quality_reports");db.execute("PRAGMA user_version=6")
         def rows(candidate):
             with closing(sqlite3.connect(candidate)) as db:
-                names=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith("quality_")]
+                names=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith(("quality_","memory_"))]
                 return {name:db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in names}
         before,original=rows(path),path.read_bytes()
         with self.assertRaisesRegex(ValueError,"--migrate"):Workspace(path)
@@ -76,6 +77,7 @@ sys.exit(1)
         fixture.workspace.execute("handoff_create",dict(**request,token=preview["token"],confirm=True))
         path=fixture.path
         with closing(sqlite3.connect(path)) as db,db:
+            [db.execute("DROP TABLE "+table) for table in ("memory_reviews","memory_contexts","memory_artifacts")]
             db.execute("DROP TABLE quality_reviews")
             db.execute("DROP TABLE quality_reports")
             db.execute("DROP TABLE workbench_reviews")
@@ -83,7 +85,7 @@ sys.exit(1)
             db.execute("PRAGMA user_version=5")
         def contents(candidate):
             with closing(sqlite3.connect(candidate)) as db:
-                tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith(("workbench_","quality_"))]
+                tables=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not r[0].startswith(("workbench_","quality_","memory_"))]
                 return {name:db.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in tables}
         original,before=path.read_bytes(),contents(path)
         with self.assertRaisesRegex(ValueError,"--migrate"):Workspace(path)
@@ -164,7 +166,7 @@ sys.exit(1)
             pronunciation=dict(hint="Cách đọc",confirmed=True))))
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE stories SET cover=?,cover_type='image/png'",(b"opaque-original-cover",))
-            for table in ("quality_reviews","quality_reports","workbench_reviews","workbench_artifacts","handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
+            for table in ("memory_reviews","memory_contexts","memory_artifacts","quality_reviews","quality_reports","workbench_reviews","workbench_artifacts","handoffs","source_selections","source_links","source_revisions","source_documents","source_collections"):
                 db.execute(f"DROP TABLE {table}")
             db.execute("PRAGMA user_version=2")
 
@@ -371,6 +373,7 @@ schema.initialize(Path(sys.argv[1]),migrate=True)
         workspace.execute("source_link",dict(story="book",episode=1,collection=collection,revision=ids[1],
             script_version=1,section="B1",passage=source["passages"][0]["id"]))
         with closing(sqlite3.connect(self.path)) as db,db:
+            [db.execute("DROP TABLE "+table) for table in ("memory_reviews","memory_contexts","memory_artifacts")]
             db.execute("DROP TABLE quality_reviews")
             db.execute("DROP TABLE quality_reports")
             db.execute("DROP TABLE workbench_reviews")

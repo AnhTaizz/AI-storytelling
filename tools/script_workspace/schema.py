@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from uuid import uuid4
 
-VERSION = 7
+VERSION = 8
 LEGACY_EPISODES = """CREATE TABLE episodes(
  id INTEGER PRIMARY KEY, story TEXT NOT NULL, number INTEGER NOT NULL,
  chapters TEXT NOT NULL, UNIQUE(story,number))"""
@@ -87,39 +87,59 @@ def create_quality(db):
             BEGIN SELECT RAISE(ABORT,'Quality reports are immutable'); END""")
 
 
+def create_intelligence(db):
+    db.execute("""CREATE TABLE memory_artifacts(id TEXT PRIMARY KEY, story TEXT NOT NULL REFERENCES stories(id),
+        chapter INTEGER NOT NULL, collection TEXT REFERENCES source_collections(id), source_revision INTEGER REFERENCES source_revisions(id),
+        status TEXT NOT NULL CHECK(status IN ('verified','unverified')), payload TEXT NOT NULL, original BLOB NOT NULL,
+        sha256 TEXT NOT NULL, payload_sha256 TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    db.execute("CREATE INDEX memory_story_chapter ON memory_artifacts(story,chapter)")
+    db.execute("""CREATE TABLE memory_reviews(artifact TEXT NOT NULL REFERENCES memory_artifacts(id), revision INTEGER NOT NULL,
+        known_through INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(artifact,revision))""")
+    db.execute("""CREATE TABLE memory_contexts(id TEXT PRIMARY KEY, story TEXT NOT NULL REFERENCES stories(id), collection TEXT NOT NULL REFERENCES source_collections(id),
+        episode INTEGER REFERENCES episodes(id), cutoff INTEGER NOT NULL, payload TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+        archive BLOB NOT NULL CHECK(length(archive)<=8388608), sha256 TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    for table in ("memory_artifacts","memory_reviews","memory_contexts"):
+        for operation in ("UPDATE","DELETE"):
+            db.execute(f"CREATE TRIGGER {table}_{operation.lower()} BEFORE {operation} ON {table} BEGIN SELECT RAISE(ABORT,'Memory history is immutable'); END")
+
+
 def inspect(db):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     expected = {"episodes", "versions"} if version == 0 else {"stories", "seasons", "episodes", "versions"}
-    if version in (4, 5, 6, VERSION):
+    if version in (4, 5, 6, 7, VERSION):
         expected |= {"source_collections", "source_documents", "source_revisions", "source_links", "source_selections"}
-    if version in (5, 6, VERSION):
+    if version in (5, 6, 7, VERSION):
         expected.add("handoffs")
-    if version in (6, VERSION):
+    if version in (6, 7, VERSION):
         expected |= {"workbench_artifacts", "workbench_reviews"}
-    if version == VERSION:
+    if version in (7, VERSION):
         expected |= {"quality_reports", "quality_reviews"}
-    if version not in (0, 2, 3, 4, 5, 6, VERSION) or tables != expected:
+    if version == VERSION:
+        expected |= {"memory_artifacts","memory_reviews","memory_contexts"}
+    if version not in (0, 2, 3, 4, 5, 6, 7, VERSION) or tables != expected:
         raise sqlite3.DatabaseError("Thư viện không tương thích hoặc phiên bản mới hơn.")
     with closing(sqlite3.connect(":memory:")) as reference:
         for statement in ((LEGACY_EPISODES, VERSIONS) if version == 0
                           else (STORIES, SEASONS, EPISODES, VERSIONS)):
             reference.execute(statement)
-        if version in (4, 5, 6, VERSION):
+        if version in (4, 5, 6, 7, VERSION):
             create_sources(reference)
-        if version in (5, 6, VERSION):
+        if version in (5, 6, 7, VERSION):
             create_handoffs(reference)
-        if version in (6, VERSION):
+        if version in (6, 7, VERSION):
             create_workbench(reference)
-        if version == VERSION:
+        if version in (7, VERSION):
             create_quality(reference)
+        if version == VERSION:
+            create_intelligence(reference)
         for table in expected:
             if db.execute(f"PRAGMA table_info({table})").fetchall() != reference.execute(
                     f"PRAGMA table_info({table})").fetchall():
                 raise sqlite3.DatabaseError("Cấu trúc thư viện không tương thích.")
     db.execute("SELECT id,story,number,chapters FROM episodes LIMIT 0")
     db.execute("SELECT id,episode,parent,restored,kind,filename,original,script,created FROM versions LIMIT 0")
-    if version in (2, 3, 4, 5, 6, VERSION):
+    if version in (2, 3, 4, 5, 6, 7, VERSION):
         db.execute("SELECT id,title,metadata,archived,cover,cover_type FROM stories LIMIT 0")
         db.execute("SELECT id,story,title FROM seasons LIMIT 0")
         db.execute("SELECT season,title,notes,ordering,production FROM episodes LIMIT 0")
@@ -141,6 +161,7 @@ def initialize(path, migrate=False):
             create_handoffs(db)
             create_workbench(db)
             create_quality(db)
+            create_intelligence(db)
             db.execute("CREATE INDEX episode_history ON versions(episode,id)")
             db.execute(f"PRAGMA user_version={VERSION}")
         return
@@ -149,7 +170,7 @@ def initialize(path, migrate=False):
     if version == VERSION:
         return
     if not migrate:
-        raise ValueError("Thư viện cần sao lưu và nâng lên schema v7. Dừng workspace cũ, rồi chạy --migrate sau khi đồng ý.")
+        raise ValueError("Thư viện cần sao lưu và nâng lên schema v8. Dừng workspace cũ, rồi chạy --migrate sau khi đồng ý.")
     # Lock writers across backup and migration. The reader copies the committed snapshot.
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -159,14 +180,16 @@ def initialize(path, migrate=False):
         backup = path.with_name(path.name + (".phase1-" if previous == 0 else f".schema{previous}-") + uuid4().hex + ".bak")
         with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(backup)) as target:
             source.backup(target)
-        if previous in (2, 3, 4, 5, 6):
-            if previous not in (4, 5, 6):
+        if previous in (2, 3, 4, 5, 6, 7):
+            if previous not in (4, 5, 6, 7):
                 create_sources(db)
-            if previous not in (5, 6):
+            if previous not in (5, 6, 7):
                 create_handoffs(db)
-            if previous != 6:
+            if previous not in (6, 7):
                 create_workbench(db)
-            create_quality(db)
+            if previous != 7:
+                create_quality(db)
+            create_intelligence(db)
             db.execute(f"PRAGMA user_version={VERSION}")
             return
         db.execute(STORIES)
@@ -187,4 +210,5 @@ def initialize(path, migrate=False):
         create_handoffs(db)
         create_workbench(db)
         create_quality(db)
+        create_intelligence(db)
         db.execute(f"PRAGMA user_version={VERSION}")
