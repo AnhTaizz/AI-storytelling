@@ -28,6 +28,12 @@ def story(db, data):
     sources.need(db.execute("SELECT 1 FROM stories WHERE id=?",(data["story"],)).fetchone(),"Chọn đúng truyện.")
 
 
+def source_locator(binding, reference, label):
+    identity={k:binding[k] for k in ("story","collection","chapter","document_id","revision","representation","source_version")}
+    identity.update(reference=reference)
+    return dict(id="source:"+sources.digest(identity),label=label,**identity)
+
+
 def source_binding(db, data, revision, representation):
     sources.need(representation in {"original", "prepared"},"Chọn rõ byte nguồn gốc hoặc byte đã chuẩn bị.")
     row=sources.revision_row(db,data,revision)
@@ -42,6 +48,8 @@ def source_binding(db, data, revision, representation):
     binding=dict(story=data["story"],collection=row["collection"],stream=row["stream"],language=row["language"],
         edition=sources.collection(db,data)["edition"],revision=revision,document_id=row["canonical_id"],chapter=row["chapter"],
         representation=representation,source_version=version,version_semantics="sha256_of_exact_M3_input_bytes")
+    for passage in passages:
+        passage["locator"]=source_locator(binding,passage["reference"],passage["id"])
     return binding,passages
 
 

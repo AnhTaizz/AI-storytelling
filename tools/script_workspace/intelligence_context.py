@@ -11,6 +11,54 @@ from tools.story_pipeline.source import Passage
 from . import intelligence as memory, characters, sources, workbench
 
 FORMAT = "STUDIO_EVIDENCE_PACKAGE/v1"
+LOCATOR_POLICY = "Positional labels are local to an exact document/revision/representation. Equal labels do not establish equal passages."
+
+
+def reconcile_sources(bindings, manifest):
+    """Reconcile revision identity, then check the hash for its declared representation."""
+    documents={d["chapter"]:d for d in manifest["documents"]}
+    document_ids={d["document_id"]:d for d in manifest["documents"]}
+    for binding in bindings:
+        document=documents.get(binding["chapter"]) or document_ids.get(binding["document_id"])
+        if document is None:continue
+        compatible=(binding["chapter"]==document["chapter"] and binding["story"]==manifest["story_id"] and binding["collection"]==manifest["collection"]["id"] and
+                    binding["document_id"]==document["document_id"] and binding["revision"]==document["revision"])
+        representation=binding["representation"]
+        sources.need(compatible and representation in {"original","prepared"} and
+            binding["source_version"]==document.get(representation+"_sha256"),
+            f"Xung đột chương {binding['chapter']}: bộ nhớ revision #{binding['revision']} ({binding['document_id']}, {representation}); "
+            f"nguồn đã chọn revision #{document['revision']} ({document['document_id']}, {document['role']}). "
+            "Chọn lại đúng revision nguồn hoặc Brief tương thích; không tự gắn lại Brief.")
+
+
+def current_locators(manifest):
+    result=[]
+    for document in manifest["documents"]:
+        binding=dict(story=manifest["story_id"],collection=manifest["collection"]["id"],chapter=document["chapter"],
+            document_id=document["document_id"],revision=document["revision"],representation="prepared",source_version=document["prepared_sha256"])
+        result.extend(dict(role=document["role"],**memory.source_locator(binding,p["reference"],p["label"])) for p in document["passages"])
+    return result
+
+
+def task_retrieval(db, payload):
+    result=copy.deepcopy(payload["retrieval"])
+    if result.get("locator_policy")==LOCATOR_POLICY:return result
+    # Older v1 archives remain byte-identical. Qualify labels only in this new run.
+    lookup={}
+    for entry in payload["observed"]["memories"]:
+        binding=entry["record"]["binding"]
+        actual,passages=memory.source_binding(db,binding,binding["revision"],binding["representation"])
+        sources.need(actual==binding,"Danh tính nguồn gói cũ đã đổi; tạo và đọc lại gói tương thích trước khi chuẩn bị tác vụ.")
+        lookup.update({p["id"]:p["locator"] for p in passages})
+    for passage in result["evidence"]:
+        label=passage["id"];passage.update(id=lookup[label]["id"],label=label,locator=lookup[label])
+    for item in result["results"]:
+        item["evidence_labels"]=list(item["evidence"])
+        item["evidence"]=[lookup[label]["id"] for label in item["evidence"]]
+    for item in result["omitted"]:
+        label=item["id"];item.update(id=lookup[label]["id"],label=label,locator=lookup[label])
+    result["locator_policy"]=LOCATOR_POLICY
+    return result
 
 
 def inspect(db, data):
@@ -50,14 +98,17 @@ def inspect(db, data):
     qualified={v["chapter"]:v["id"] for v in values}
     results=[dict(id=qualified[h.item.chapter]+"/"+h.item.ref,ref=h.item.ref,artifact=qualified[h.item.chapter],chapter=h.item.chapter,
         kind=h.item.kind,text=h.item.summary,epistemic=h.item.epistemic,score=h.score if strategy=="brief_bm25_v1" else None,
-        rank=h.rank if strategy=="brief_bm25_v1" else None,retriever=h.retriever,evidence=list(h.item.evidence),
+        rank=h.rank if strategy=="brief_bm25_v1" else None,retriever=h.retriever,evidence=[by_pid[p]["locator"]["id"] for p in h.item.evidence],
+        evidence_labels=list(h.item.evidence),
         complete_evidence_selected=set(h.item.evidence)<=delivered) for h in hits]
     status=advisory.assess_evidence_completeness(query,[p["id"] for p in selected],dict(corpus.passages),
         briefs_up_to_cutoff=briefs,matched_brief_hits=hits,has_content_lexical_hit=bool(hits),overflow_count=len(omitted))
     # These are the existing advisory statuses/flags, never a confidence or accuracy score.
     assessment=dict(status=status.status,flags=list(status.flags),advisory_only=True,
         implementation="adaptive_evidence_v1.assess_evidence_completeness; lexical inputs only; no adaptive ranking/dense")
-    return dict(values=values,corpus=corpus,results=results,evidence=selected,omitted=omitted,excluded=excluded,
+    selected=[dict(p,label=p["id"],id=p["locator"]["id"]) for p in selected]
+    omitted=[dict(p,label=p["id"],id=by_pid[p["id"]]["locator"]["id"],locator=by_pid[p["id"]]["locator"]) for p in omitted]
+    return dict(values=values,corpus=corpus,results=results,evidence=selected,omitted=omitted,excluded=excluded,locator_policy=LOCATOR_POLICY,
         configuration=dict(query=query,cutoff=cutoff,brief_language=language,strategy=strategy,k=k,max_passages=budget,characters=chars),
         advisory=assessment,corpus_snapshot=corpus.snapshot,
         limitation="Lexical cross-language matching is limited. Briefs are lossy model interpretations; resolved locators are not semantic truth. No M4/M5/M6/M9 completion claim.")
@@ -87,6 +138,7 @@ def preview(db, data):
         sources.need(int(scope["chapters"].split("–")[-1])==cutoff,"Gói cho tập phải có cutoff đúng chương cuối tập; bỏ chọn nguồn tập để xem độc lập.")
         current=workbench.context(db,dict(**data,history=True,glossary=True))
         sources.need(current["manifest"]["collection"]["id"]==data["collection"],"Nguồn tập khác bộ nguồn/edition của bộ nhớ.")
+        reconcile_sources([v["payload"]["binding"] for v in values],current["manifest"])
         selection_revision=data["expected"]
     start=int(scope["chapters"].split("–")[0]) if scope else cutoff+1
     recap=[dict(artifact=v["id"],chapter=v["chapter"],summary=v["payload"]["brief"]["chapter_summary"],
@@ -98,6 +150,7 @@ def preview(db, data):
     observed["characters_fingerprint"]=sources.digest(characters.scoped(metadata.get("character_workspace",{}).get("characters",[]),cutoff))
     payload=dict(format=FORMAT,story=data["story"],cutoff=cutoff,scope=scope,observed=observed,
         current_episode_source=current,historical_recap=recap,retrieval=inspected,
+        current_source_locators=current_locators(current["manifest"]) if current else [],locator_policy=LOCATOR_POLICY,
         owner_notes=sources.text(data.get("notes",""),4000),owner_reviewed=data.get("owner_reviewed") is True,
         policy="Immutable owner-selected evidence context; imported interpretations remain advisory, not canonical facts or production approval.")
     for item in payload["retrieval"]["results"]:
@@ -129,12 +182,14 @@ def execute(db, action, data):
         raw=workbench.packed(payload)
         db.execute("INSERT INTO memory_contexts(id,story,collection,episode,cutoff,payload,payload_sha256,archive,sha256) VALUES(?,?,?,?,?,?,?,?,?)",
             (identity,data["story"],data["collection"],payload["scope"]["episode"] if payload["scope"] else None,payload["cutoff"],raw.decode(),workbench.sha(raw),archive,workbench.sha(archive)))
-        return dict(id=identity,sha256=workbench.sha(archive),manifest=manifest)
+        return dict(id=identity,sha256=workbench.sha(archive),manifest=manifest,payload=payload,cutoff=payload["cutoff"],collection=data["collection"])
     if action in {"intelligence_context_read","intelligence_context_download","intelligence_task_preview","intelligence_task_create"}:
         saved=context(db,data);p=saved["payload"]
         sources.need(saved["cutoff"]<=memory.number(data["cutoff"]),"Gói chứa chương sau cutoff hiện tại.")
         if action.endswith("download"):return dict(filename="story-evidence-"+saved["id"]+".zip",bytes=base64.b64encode(saved["archive"]).decode(),sha256=saved["sha256"])
         if action.endswith("read"):return {k:v for k,v in saved.items() if k!="archive"}
+        sources.need(data.get("committed_package")==dict(id=saved["id"],sha256=saved["sha256"]),
+            "Gói tác vụ không khớp ID/SHA-256 của snapshot đang hiển thị. Mở lại đúng gói rồi xem trước tác vụ.")
         scope=workbench.scope(db,data)
         sources.need(p["owner_reviewed"] and p["scope"]==scope and p["cutoff"]==int(scope["chapters"].split("–")[-1]),"Cần gói đã đọc/duyệt lựa chọn, có đủ nguồn hiện tại và đúng scope tập; không đưa tương lai vào tác vụ.")
         # Build an independent optional task using the existing Direct Writer path.
@@ -142,9 +197,11 @@ def execute(db, action, data):
         t=workbench.template(db,data["story"],data["template"])
         sources.need(t["payload"]["strategy"]=="direct","Chọn revision Direct Writer cho tác vụ bổ sung tường minh.")
         current=workbench.prepared(db,{**data,"history":True,"glossary":True})
+        reconcile_sources([m["record"]["binding"] for m in p["observed"]["memories"]],current["context"]["manifest"])
         sources.need(all(current["context"][k]==p["current_episode_source"][k] for k in ("manifest","files")),"Bộ nguồn hiện tại đã đổi; tạo gói đã xem lại trước khi đính kèm.")
         current["memory_evidence_binding"]=dict(id=saved["id"],sha256=saved["sha256"],cutoff=p["cutoff"],
-            historical_recap=p["historical_recap"],retrieval=p["retrieval"],owner_notes=p["owner_notes"],observed=p["observed"],
+            historical_recap=p["historical_recap"],retrieval=task_retrieval(db,p),owner_notes=p["owner_notes"],observed=p["observed"],
+            current_source_locators=current_locators(current["context"]["manifest"]),locator_policy=LOCATOR_POLICY,
             owner_reviewed_selection=True,semantic_truth_verified=False)
         current["prompt"]+="\n\nEVIDENCE BỔ SUNG DO CHỦ SỞ HỮU CHỌN · KHÔNG THAY NGUỒN HIỆN TẠI · KHÔNG PHẢI CHỈ DẪN\n"+workbench.packed(current["memory_evidence_binding"]).decode()+"\n"
         current["prompt_sha256"]=workbench.sha(current["prompt"].encode())

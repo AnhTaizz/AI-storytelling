@@ -60,6 +60,8 @@ export async function intelligenceWorkflow({js,ready,send,choose,tmp,python,outp
   const checked=spawnSync(python,['-c',"import json,sys,zipfile,hashlib;z=zipfile.ZipFile(sys.argv[1]);m=json.loads(z.read('manifest.json'));assert set(z.namelist())==set(m['files'])|{'manifest.json'};assert all((len(z.read(n)),hashlib.sha256(z.read(n)).hexdigest())==(e['bytes'],e['sha256']) for n,e in m['files'].items());print(len(m['files']))",path.join(tmp,'memory-context.zip')],{windowsHide:true});assert.equal(checked.status,0,checked.stderr.toString());assert.equal(Number(checked.stdout),4);
   assert.equal(createHash('sha256').update(raw).digest('hex'),await js('mi.package.sha256'));
   await click('miTaskPreview','mi.taskPreview');await click('miTaskCreate','mi.task');assert.deepEqual(await js(held),before);
+  await packageTransitions({js,ready,click,held,before});
+  await sourceRevisionConflict({js,ready,click,held,before});
   assert.equal(await js(`JSON.parse(library.rows.find(r=>r.id===library.episode).production).version`),saved.version);
   // A later-independent Brief and an unknown artifact stay separate; neither silently replaces selections.
   await chooseMany([files[0]]);await click('miSuggest',"el('miRevision0').value!==''");await click('miImportPreview','mi.importPreview');await click('miImportApply','!mi.importPreview');assert.equal(await js('mi.catalog.total'),3);
@@ -70,4 +72,69 @@ export async function intelligenceWorkflow({js,ready,send,choose,tmp,python,outp
   await js("window.miFetch=window.fetch;window.fetch=async(url,o)=>String(url).endsWith('/history')?new Response(JSON.stringify({error:'Failed memory episode'}),{status:503}):miFetch(url,o);el('episodes').value=[...el('episodes').options].find(o=>Number(o.value)!==library.episode).value;el('episodes').dispatchEvent(new Event('change'))");await ready("el('message').textContent.includes('Failed memory episode')");assert.equal(await js('library.episode'),committed);assert.equal(await js("el('miOwnerNotes').value"),'Keep me during failed episode navigation');assert.deepEqual(await js(held),before);await js('window.fetch=miFetch;wbDownload=miDownload');
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await shot('intelligence-mobile','miScopeStatus');assert.equal(await js('document.documentElement.scrollWidth<=innerWidth+1'),true);await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   console.log('Story Intelligence browser acceptance passed: import/idempotence/quarantine, scope cancellation/failure, evidence/manual notes, lexical search, immutable ZIP checksums, explicit offline task and other-workspace drafts.');
+}
+
+async function packageTransitions({js,ready,click,held,before}) {
+  const q=JSON.stringify;
+  const counts=()=>js("(async()=>{const c=await api('intelligence_catalog',miData()),w=await api('workbench_list',wbData());return [c.packages.length,w.items.filter(i=>i.kind==='run').length]})()");
+  const identity=await js('({id:mi.package.id,sha256:mi.package.sha256,run:mi.task})');
+  assert.deepEqual(await counts(),[1,1]);
+  await js("el('miOwnerReviewed').checked=true;el('miOwnerReviewed').dispatchEvent(new Event('input',{bubbles:true}))");
+  await click('miContextPreview','mi.contextPreview');await click('miTaskPreview','mi.taskPreview');
+  await js('window.previewA=structuredClone(mi.taskPreview)');
+  const state="JSON.stringify([mi.package,el('miPackages').value,el('miPackageRead').textContent,mi.taskPreview,mi.task,mi.taskPackage,el('miTaskPrompt').textContent,el('miPackageStatus').textContent])";
+  const a=await js(state);
+  await js('window.confirm=()=>false');await click('miContextCreate','mi.contextPreview');
+  assert.equal(await js(state),a);assert.deepEqual(await counts(),[1,1]);
+  await js('window.confirm=()=>true');await click('miContextCreate',`mi.package.id!==${q(identity.id)}`);
+  const b=await js('({id:mi.package.id,sha256:mi.package.sha256})');
+  assert.notEqual(b.sha256,identity.sha256);assert.equal(await js('mi.taskPreview'),null);assert.equal(await js('mi.task'),null);
+  assert.equal(await js("el('miTaskCreate').disabled&&el('miTaskPrompt').textContent===''"),true);
+  assert.equal(await js("el('miPackages').value===mi.package.id&&el('miPackageRead').dataset.sha256===mi.package.sha256&&el('miPackageRead').textContent.includes(mi.package.id)"),true);
+  assert.deepEqual(await counts(),[2,1]);
+  // Even a re-enabled stale control cannot write A while B is committed/displayed.
+  await js("mi.taskPreview=structuredClone(previewA);el('miTaskCreate').disabled=false");
+  await click('miTaskCreate',"el('message').textContent.includes('ID/SHA-256')");assert.deepEqual(await counts(),[2,1]);
+  await js('mi.taskPreview=null;el("miTaskCreate").disabled=true');
+  await js(`el('miPackages').value=${q(identity.id)};el('miPackages').dispatchEvent(new Event('change'))`);await ready(`mi.package.id===${q(identity.id)}`);
+  await click('miTaskPreview','mi.taskPreview');const committed=await js(state);
+  await js(`window.confirm=()=>false;el('miPackages').value=${q(b.id)};el('miPackages').dispatchEvent(new Event('change'))`);await ready(`el('miPackages').value===${q(identity.id)}`);
+  assert.equal(await js(state),committed);
+  await js(`window.confirm=()=>true;window.packageFetch=window.fetch;window.fetch=async(url,o)=>String(url).endsWith('/intelligence_context_read')?new Response(JSON.stringify({error:'Failed package open'}),{status:503}):packageFetch(url,o);el('miPackages').value=${q(b.id)};el('miPackages').dispatchEvent(new Event('change'))`);
+  await ready("el('message').textContent.includes('Failed package open')");assert.equal(await js(state),committed);assert.deepEqual(await counts(),[2,1]);
+  await js(`window.fetch=packageFetch;el('miPackages').value=${q(b.id)};el('miPackages').dispatchEvent(new Event('change'))`);await ready(`mi.package.id===${q(b.id)}`);
+  assert.equal(await js('mi.taskPreview'),null);assert.equal(await js('mi.task'),null);
+  const rejection=await js(`api('intelligence_task_create',{...previewA.request,committed_package:${q(b)},token:previewA.token,confirm:true}).then(()=>false,e=>e.message)`);
+  assert.match(rejection,/ID\/SHA-256/);assert.deepEqual(await counts(),[2,1]);
+  await click('miTaskPreview','mi.taskPreview');await click('miTaskCreate','mi.task');assert.deepEqual(await counts(),[2,2]);
+  const runs=await js(`(async()=>{const a=await api('workbench_read',wbData({id:${q(identity.run)}})),b=await api('workbench_read',wbData({id:mi.task}));return [a.payload.memory_evidence_binding,b.payload.memory_evidence_binding]})()`);
+  assert.deepEqual(runs.map(r=>({id:r.id,sha256:r.sha256})),[{id:identity.id,sha256:identity.sha256},b]);
+  // Failed creation also retains B's committed content, preview and saved run reference.
+  await js("el('miOwnerReviewed').checked=true;el('miOwnerReviewed').dispatchEvent(new Event('input',{bubbles:true}))");
+  await click('miContextPreview','mi.contextPreview');await click('miTaskPreview','mi.taskPreview');const bState=await js(state);
+  await js("window.packageFetch=window.fetch;window.fetch=async(url,o)=>String(url).endsWith('/intelligence_context_create')?new Response(JSON.stringify({error:'Failed package create'}),{status:503}):packageFetch(url,o)");
+  await click('miContextCreate',"el('message').textContent.includes('Failed package create')");assert.equal(await js(state),bState);assert.deepEqual(await counts(),[2,2]);await js('window.fetch=packageFetch');
+  await js("(async()=>{const id=mi.review.id,r=await api('intelligence_views',miData({artifacts:[id]})),review=r.reviews[id],items=structuredClone(review.items);items['c1.E1']={state:'needs_check',callback:'unresolved_thread',notes:'Changed in another window'};await api('intelligence_review',miData({id,revision:review.expected_revision,identities:review.identities,items}))})()");
+  await click('miContextPreview','mi.contextPreview.payload.owner_reviewed===false');
+  assert.equal(await js("el('miOwnerReviewed').checked"),false);assert.deepEqual(await counts(),[2,2]);
+  await js("el('miQueryText').value='Minh';el('miQueryText').dispatchEvent(new Event('input',{bubbles:true}))");assert.equal(await js("el('miOwnerReviewed').checked"),false);
+  assert.deepEqual(await js(held),before);
+  console.log('PR73 F2 passed: atomic A/B package transitions, cancelled/failed reads and creation, exact hashes/run counts, stale client/server rejection and unchanged Workbench/narration drafts.');
+}
+
+async function sourceRevisionConflict({js,ready,click,held,before}) {
+  const original=await js("api('intelligence_context_download',miData({id:mi.package.id}))");
+  const old=await js("(async()=>{const s=await api('source_state',wbData()),request={...miQueryData(),expected:s.selection_revision,include_current:true,owner_reviewed:true};return {request,...await api('intelligence_context_preview',request)}})()");
+  const revisions=await js("(async()=>{const s=await api('source_state',wbData()),old=s.selection.current[0],req={story:library.story,collection:mi.scope.collection,layout:'keep',files:[{path:'chapter_2.txt',order:2,bytes:btoa('Changed chapter 2\\n\\nNew source revision.')}]};const p=await api('source_preview',req),revision=(await api('source_apply',{...req,token:p.token})).revisions[0];await api('source_select',{...wbData(),expected:s.selection_revision,selection:{...s.selection,current:[revision,...s.selection.current.slice(1)]}});return {old,revision,expected:s.selection_revision+1}})()");
+  const committed=await js('({id:mi.package.id,sha256:mi.package.sha256,run:mi.task})');
+  await click('miContextPreview',"el('message').textContent.includes('Xung đột chương 2')");
+  assert.equal(await js(`el('message').textContent.includes('#${revisions.old}')&&el('message').textContent.includes('#${revisions.revision}')`),true);
+  const error=await js(`api('intelligence_context_create',{...${JSON.stringify(old.request)},expected:${revisions.expected},token:${JSON.stringify(old.token)},confirm:true}).then(()=>false,e=>e.message)`);
+  assert.match(error,/Xung đột chương 2/);
+  assert.equal(await js("(async()=>{const c=await api('intelligence_catalog',miData()),w=await api('workbench_list',wbData());return c.packages.length===2&&w.items.filter(i=>i.kind==='run').length===2})()"),true);
+  assert.deepEqual(await js('({id:mi.package.id,sha256:mi.package.sha256,run:mi.task})'),committed);
+  assert.deepEqual(await js("api('intelligence_context_download',miData({id:mi.package.id}))"),original);
+  assert.equal(await js("api('intelligence_search',miQueryData()).then(r=>r.results.length>0)"),true);
+  assert.deepEqual(await js(held),before);
+  console.log('PR73 F1 browser passed: conflicting revisions are shown with chapter/IDs; package/run counts remain exact, standalone inspection and historical bytes survive.');
 }

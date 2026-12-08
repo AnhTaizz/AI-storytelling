@@ -64,11 +64,35 @@ phải khớp lựa chọn đã lưu. Gói tách nguồn hiện tại đầy đ�
 evidence truy xuất, cấu hình và ghi chú. Đọc bản xem trước rồi xác nhận lưu snapshot.
 Ô **Tôi đã đọc/duyệt lựa chọn** không xác nhận sự thật, sản xuất hay M1/M9.
 
+Nếu bộ nhớ và nguồn đã chọn cùng chứa một chương, chúng phải trỏ đến **cùng mã
+document và cùng revision nguồn**, kể cả chương lịch sử. Khác revision sẽ bị từ chối
+trước khi lưu gói/tạo run; thông báo ghi chương và hai mã revision. Hãy chủ động chọn
+lại revision nguồn tương thích hoặc một Brief phù hợp. Ứng dụng không tự gắn lại,
+tái sinh hay thay Brief cũ. Vẫn có thể đọc bộ nhớ độc lập và tải gói lịch sử.
+
+Cùng revision có thể có byte **gốc** và **đã chuẩn bị** khác hash, cách chia đoạn
+khác nhau. Điều này được phép khi binding khai báo đúng loại byte. Nhãn như `2.1`
+chỉ có nghĩa trong đúng document/revision/loại byte: hai đoạn cùng nhãn có thể chứa
+văn bản khác nhau. Nút đọc đoạn và chi tiết locator ghi revision, loại byte, hash
+và canonical reference; gói/run có ID locator riêng cho từng danh tính nguồn đó.
+
 Mở gói đã lưu rồi **Tải ZIP và checksum**. ZIP có `context.json`, nguyên byte từng
 artifact trong `memory/` và `manifest.json` chứa SHA-256/độ dài từng tệp. Nhập nguồn,
 Brief hay ghi chú mới không đổi ZIP cũ. Nếu preview đã stale thì xem lại trước khi
 lưu. Tổng gói, kể cả manifest, giới hạn 8 MiB; giảm phạm vi/budget khi báo vượt,
 không có tự cắt narration/ghi chú.
+
+Khi tạo hoặc mở gói B, snapshot đầy đủ và ID/SHA-256 của B được hiển thị cùng nhau.
+Bản xem trước tác vụ và tham chiếu run của gói A được xóa khỏi màn hình; các run
+đã lưu vẫn còn trong Workbench. Nếu đang có preview/run, ứng dụng hỏi trước khi đổi
+gói. Hủy hoặc tải lỗi giữ nguyên gói, lựa chọn, nội dung, preview và đích ghi trước
+đó. Không thể xác nhận preview của A trong khi B đang hiển thị.
+
+Ô đọc/duyệt được bỏ chọn khi sửa query, budget, artifact, ghi chú/phiếu hoặc khi
+phát hiện lựa chọn nguồn đã đổi. Preview mới có phiếu/evidence thay đổi từ cửa sổ
+khác cũng bỏ chọn ô này. Sau khi đổi gói thành công, ô được reset cho lần tạo gói
+kế tiếp. Cờ đã lưu bên trong gói cũ không thay đổi. Đọc lại evidence
+và đánh dấu rõ ràng trước khi lưu một gói đã duyệt lựa chọn mới.
 
 ![Gói ngữ cảnh bất biến](screenshots/phase10/intelligence-context.png)
 

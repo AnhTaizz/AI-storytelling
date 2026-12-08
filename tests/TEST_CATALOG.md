@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1684
+Suites: 14 — test files: 170 — test functions: 1687
 
 ## canonical_story
 
@@ -805,10 +805,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intellig
 - `IntelligenceTests.test_unverified_quarantine_and_raw_versus_prepared_hash_semantics`
 - `IntelligenceTests.test_identity_mapping_history_annotations_and_temporal_notes`
 
-### test_intelligence_context (4)
+### test_intelligence_context (7)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.intelligence_context`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
+- `ContextTests.test_current_and_historical_revision_conflicts_reject_without_package_or_run_writes`
+- `ContextTests.test_same_revision_original_and_prepared_layouts_have_qualified_locators_and_compatible_tasks`
 - `ContextTests.test_baseline_cutoff_before_indexing_rank_budget_and_advisory_signals`
+- `ContextTests.test_overlapping_document_identity_mismatch_fails_closed`
 - `ContextTests.test_exact_package_checksums_snapshots_staleness_and_optional_workbench_task`
 - `ContextTests.test_future_notes_and_characters_do_not_change_earlier_context_and_oversize_rolls_back`
 - `ContextTests.test_327_chapter_selection_has_no_future_terms_idf_alias_relation_or_event_leak`

@@ -115,6 +115,53 @@ default templates/prompts and previously prepared runs remain unchanged. Complet
 Workbench input/prompt/manifest size validation runs before saving. No provider is
 called and no script is automatically rewritten, promoted or pinned for production.
 
+### Review follow-up: overlapping revisions and package transitions
+
+Before episode-bound package preview/confirmation or new task preparation/confirmation,
+every selected memory binding overlapping a current **or historical** source-manifest
+document must agree on story, collection, chapter, canonical document ID and source
+revision ID. Its source-version hash is checked against that revision's **declared
+representation**: original SHA for original bindings, prepared SHA for prepared.
+Same revision with different original/prepared hashes is legitimate. Different
+revisions are conflicting even if their bytes happen to match. Failure identifies
+the chapter, both revisions/documents and source role, before any package/run insert.
+No Brief is rebound or regenerated. Standalone inspection and historical downloads
+remain available. Older inconsistent packages can be read/downloaded but cannot
+authorize a new episode task. Existing runs and archives are never changed.
+
+Public retrieval evidence/omissions use a qualified `source:<sha256>` locator ID;
+the numeric chapter/paragraph value is retained as a **label**, not an identity.
+Each locator binds story, collection, chapter, document, revision, representation,
+exact source-byte SHA and canonical passage reference. Result references use these
+qualified IDs. Current/historical source text remains the existing prepared form,
+with a separate `current_source_locators` inventory. Original and prepared passage
+labels can coincide while referring to different text/layouts; equality of labels
+never establishes passage equivalence. The baseline still receives its original
+positional IDs internally; ranking/statistics are unchanged. Older compatible v1
+packages are qualified only in the newly prepared task snapshot, leaving their saved
+payload/archive untouched. The format remains v1 with qualified IDs on new snapshots
+and readable legacy positional fields on historical snapshots; schema remains v8.
+
+The UI commits package ID/hash, full displayed payload and selector together after
+one successful read/create response. Create returns the saved payload, avoiding a
+fallible follow-up read between saving and display. Switching packages invalidates
+the task preview/prompt and clears the displayed run reference; existing runs stay
+in Workbench history. Cancellation or failed reads/creates retain the previous
+committed selector, payload, task preview and write target. A committed package
+remains an option even outside the latest catalogue page.
+
+Task preview/confirmation requires `committed_package: {id, sha256}`. The server
+checks it against the exact saved package before preparing/saving a run; the UI also
+checks the preview binding, displayed payload and selected control against the
+committed package. Re-enabling an old button or reusing A's token while displaying
+B cannot insert a run. Meaningful query/budget/artifact/note/review edits and observed
+saved-source-selection changes reset the owner-reviewed checkbox. A fresh preview
+whose evidence snapshot differs from the previous one also resets its flag/token
+to unreviewed, including changes made in another window. Successful package
+transitions reset it for the next prospective package. The flag stored in an existing
+package remains immutable and separate from this prospective-input control. Other
+workspace forms, selected files and drafts are not reconstructed.
+
 ## Schema v8 compatibility boundary
 
 Three append-only tables (`memory_artifacts`, `memory_reviews`, `memory_contexts`)

@@ -106,7 +106,9 @@ export async function studioWorkflow({js,ready,send,choose,python,output}) {
   await js("el('speed').value=180;el('speed').dispatchEvent(new Event('change'))");await ready("!document.querySelector('main').inert");
   assert.equal(await js("document.documentElement.dataset.theme==='dark' && document.body.classList.contains('compact-sidebar') && speed===180"),true);
   await shot("studio-settings-dark");
-  await send("Page.reload");await ready("studioInfo?.schema===8 && library.current");
+  // Page.reload returns before navigation: never satisfy readiness with the old page.
+  await js("window.studioReloadMarker=true");await send("Page.reload");
+  await ready("window.studioReloadMarker===undefined && document.readyState==='complete' && studioInfo?.schema===8 && library.current");
   assert.equal(await js("document.documentElement.dataset.theme==='dark' && document.body.classList.contains('compact-sidebar') && el('speed').value==='180'"),true);
   assert.equal(await js("studioInfo.database.endsWith('shared library.sqlite3')"),true);
   await js("el('theme').value='light';el('theme').dispatchEvent(new Event('change'))");await ready("!document.querySelector('main').inert");
