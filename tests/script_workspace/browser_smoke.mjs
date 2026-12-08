@@ -92,11 +92,15 @@ try {
   const pending=new Map();
   socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==="Runtime.exceptionThrown")console.error('Browser exception',m.params.exceptionDetails);if(m.method==="Page.javascriptDialogOpening")console.error('Browser dialog',m.params); if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
   async function send(method,params={}) {
+    // Reload acknowledgement precedes navigation. All callers must observe the new
+    // document, not satisfy their ready predicates with state from the old page.
+    if(method==="Page.reload")await js("window.browserReloadMarker=true");
     const id=++seq, done=new Promise(resolve=>pending.set(id,resolve));
     socket.send(JSON.stringify({id,method,params}));
     let timeout;
     const msg=await Promise.race([done,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("CDP timeout: "+method+" · "+JSON.stringify(params).slice(0,400))),20000);})]).finally(()=>clearTimeout(timeout));
     if(msg.error) throw Error(msg.error.message);
+    if(method==="Page.reload")await until(()=>js("window.browserReloadMarker===undefined && document.readyState==='complete'"));
     return msg.result;
   }
   async function js(expression) {
