@@ -14,7 +14,7 @@ class WorkspaceTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "library.sqlite3"
-        self.store = Workspace(self.path)
+        self.store = Workspace(self.path,create=True)
         self.store.execute("catalog", {"story_id": "vn:demo", "episodes": [{"episode": 3, "chapters": [4, 6]}]})
         self.ep = self.store.execute("library", {})[0]["id"]
 

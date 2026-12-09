@@ -19,7 +19,7 @@ class BatchSourcePlanTests(unittest.TestCase):
         batch_sources.PLANS.clear()
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
         self.path=Path(temp.name)/"library.sqlite3"
-        self.w=Workspace(self.path)
+        self.w=Workspace(self.path,create=True)
         self.w.execute("catalog",dict(story_id="book",episodes=[dict(episode=1,chapters=[1,3])]))
         self.collection=self.w.execute("source_collection",dict(story="book",title="Nguồn gốc",language="ja",reference="local",notes="Reviewed"))["collection"]
 
@@ -165,7 +165,7 @@ class BatchSourcePlanTests(unittest.TestCase):
         for changes in [dict(index=True),dict(index=99),dict(files=uploaded[:-1])]:
             with self.subTest(changes=changes),self.assertRaises(ValueError):self.w.execute("batch_sources_verify",self.chunk(plan,uploaded,0)|changes)
         with self.assertRaises(ValueError):self.w.execute("batch_sources_apply",dict(**self.chunk(plan,uploaded,0),confirm=False))
-        other=Workspace(self.path.parent/"other.sqlite3")
+        other=Workspace(self.path.parent/"other.sqlite3",create=True)
         with self.assertRaises(ValueError):other.execute("batch_sources_status",dict(plan=plan["id"]))
         for _ in range(batch_sources.MAX_PLANS):self.begin(request)
         with self.assertRaises(ValueError):self.w.execute("batch_sources_status",dict(plan=plan["id"]))

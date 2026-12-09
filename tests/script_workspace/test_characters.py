@@ -30,7 +30,7 @@ class CharacterTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "library.db"
-        self.store = Workspace(self.path)
+        self.store = Workspace(self.path,create=True)
         for story in ("book","other"):
             self.store.execute("story", dict(id=story,title=story))
         self.story = "book"

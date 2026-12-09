@@ -1,4 +1,6 @@
 import importlib.util
+import base64
+import json
 import sqlite3
 import subprocess
 import sys
@@ -7,9 +9,54 @@ from contextlib import closing
 
 from test_intelligence import MemoryFixture
 from tools.script_workspace.workspace import Workspace
+from release_verify import inventory
 
 
 class MigrationTests(unittest.TestCase):
+    def test_v8_consistent_backup_restore_preserves_all_histories_blobs_reviews_and_incomplete_tasks(self):
+        f=MemoryFixture(self);w=f.w;scope=dict(story='book',episode=1)
+        ids=[f.imported(n) for n in (1,2,3)]
+        w.execute('intelligence_review',dict(story='book',id=ids[0],cutoff=3,revision=0,items={},identities={}))
+        request=f.selection(ids,cutoff=3,query='Minh',strategy='entity_dossier',include_current=True,owner_reviewed=True,expected=1)
+        p=w.execute('intelligence_context_preview',request)
+        package=w.execute('intelligence_context_create',dict(**request,token=p['token'],confirm=True))
+        request=dict(**scope,collection=f.collection,cutoff=3,id=package['id'],expected=1,
+                     template='builtin-direct-v1',committed_package=dict(id=package['id'],sha256=package['sha256']))
+        p=w.execute('intelligence_task_preview',request)
+        run=w.execute('intelligence_task_create',dict(**request,token=p['token'],confirm=True))
+        saved=w.execute('read',dict(episode=1,version=f.pin))['script']
+        request=dict(**scope,run=run['id'],committed_run=run['id'],file=dict(filename='candidate.json',bytes=base64.b64encode(json.dumps(saved).encode()).decode()))
+        p=w.execute('workbench_output',request)
+        candidate=w.execute('workbench_output',dict(**request,token=p['token'],confirm=True))
+        request=dict(**scope,origin='historical_unknown')
+        p=w.execute('workbench_prepare_preview',request)
+        incomplete=w.execute('workbench_prepare',dict(**request,token=p['token'],confirm=True))
+        request=dict(**scope,target=dict(kind='editorial',id=f.pin),expected=1,use_saved_context=True,config={})
+        p=w.execute('quality_preview',request)
+        report=w.execute('quality_create',dict(**request,token=p['token'],confirm=True))
+        w.execute('quality_review',dict(**scope,report=report['id'],revision=0,issues={},semantic={}))
+        request=dict(**scope,mode='selected_references')
+        p=w.execute('handoff_preview',request);w.execute('handoff_create',dict(**request,token=p['token'],confirm=True))
+        child=w.execute('edit',dict(episode=1,parent=f.pin,texts=['Changed narration','Another section']))['version']
+        restored=w.execute('restore',dict(episode=1,parent=child,version=f.pin))['version']
+        backup=f.path.with_suffix('.backup');copy=f.path.with_suffix('.restored')
+        with closing(sqlite3.connect(f.path.resolve().as_uri()+'?mode=ro',uri=True)) as db,closing(sqlite3.connect(backup)) as target:
+            before=inventory(db);db.backup(target)
+        copy.write_bytes(backup.read_bytes())
+        for path in (backup,copy):
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute('PRAGMA integrity_check').fetchone(),('ok',))
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
+                self.assertEqual(inventory(db),before)
+            reopened=Workspace(path)
+            self.assertEqual(reopened.execute('history',dict(episode=1))[0]['id'],restored)
+            self.assertEqual(json.loads(reopened.execute('library',{})[0]['production'])['version'],f.pin)
+            self.assertEqual(reopened.execute('workbench_read',dict(**scope,id=candidate['id']))['sha256'],candidate['sha256'])
+            self.assertEqual(reopened.execute('workbench_read',dict(**scope,id=run['id']))['review']['status'],'imported')
+            self.assertEqual(reopened.execute('workbench_read',dict(**scope,id=incomplete['id']))['review']['status'],'prepared')
+            self.assertEqual(reopened.execute('quality_read',dict(**scope,report=report['id']))['payload'],report['payload'])
+            self.assertEqual(reopened.execute('intelligence_context_read',dict(story='book',collection=f.collection,cutoff=3,id=package['id']))['sha256'],package['sha256'])
+
     def test_v7_consent_backup_interruption_all_records_and_old_loader(self):
         f=MemoryFixture(self);w=f.w;path=f.path
         scope=dict(story="book",episode=1)

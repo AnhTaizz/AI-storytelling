@@ -5,6 +5,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
 import test_handoff as handoff_fixtures
 from contextlib import closing
 from pathlib import Path
@@ -14,6 +17,94 @@ from tools.script_workspace.workspace import Workspace
 
 
 class SchemaTests(unittest.TestCase):
+    def test_explicit_creation_is_exclusive_and_ordinary_open_never_creates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'new parent'/'library.sqlite3'
+            for kwargs in ({},{'migrate':True}):
+                with self.subTest(kwargs=kwargs),self.assertRaises(sqlite3.OperationalError):
+                    Workspace(path,**kwargs)
+                self.assertFalse(path.parent.exists())
+            with self.assertRaises(ValueError):Workspace(path,create=True,migrate=True)
+            self.assertFalse(path.parent.exists())
+            barrier=Barrier(2)
+            def create():
+                barrier.wait()
+                try:
+                    w=Workspace(path,create=True)
+                    w.execute('story',dict(id='winner',title='First creator'))
+                    return 'created'
+                except FileExistsError:
+                    return 'refused'
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(lambda _:create(),range(2)))
+            self.assertCountEqual(results,['created','refused'])
+            original=path.read_bytes()
+            for kwargs in ({},{'migrate':True}):
+                self.assertEqual(Workspace(path,**kwargs).execute('stories',{})[0]['id'],'winner')
+                self.assertEqual(path.read_bytes(),original)
+            with self.assertRaises(FileExistsError):Workspace(path,create=True)
+            self.assertEqual(path.read_bytes(),original)
+            self.assertEqual(list(path.parent.glob('*.bak')),[])
+            # A writer which ignores the exclusive claim must not have its data
+            # treated as an empty newly owned schema either.
+            contested=path.with_name('contested.sqlite3');connect=sqlite3.connect;winner=[]
+            def write_before_schema(database,*args,**kwargs):
+                with closing(connect(database,*args,**kwargs)) as db,db:
+                    db.execute('CREATE TABLE retained(payload BLOB)')
+                    db.execute('INSERT INTO retained VALUES(?)',(b'unchanged competing payload',))
+                winner.append(contested.read_bytes())
+                return connect(database,*args,**kwargs)
+            with patch.object(schema.sqlite3,'connect',side_effect=write_before_schema), \
+                 self.assertRaisesRegex(sqlite3.DatabaseError,'Đích tạo mới đã có dữ liệu'):
+                Workspace(contested,create=True)
+            self.assertEqual(contested.read_bytes(),winner[0])
+            self.assertEqual(list(path.parent.glob('*.bak')),[])
+
+    def test_disappearing_migration_connections_do_not_create_replacements_or_backups(self):
+        for stage in ('writer','backup_reader'):
+            with self.subTest(stage=stage),tempfile.TemporaryDirectory() as temp:
+                path=Path(temp)/'legacy.sqlite3';saved=path.with_suffix('.retained')
+                with closing(sqlite3.connect(path)) as db,db:
+                    db.execute(schema.LEGACY_EPISODES);db.execute(schema.VERSIONS)
+                original=path.read_bytes();connect=sqlite3.connect;reads=0
+                def raced(database,*args,**kwargs):
+                    nonlocal reads
+                    if database==path.resolve().as_uri()+'?mode=ro':reads+=1
+                    if stage=='writer' and database==path.resolve().as_uri()+'?mode=rw':
+                        path.rename(saved)
+                    if stage=='backup_reader' and reads==2:
+                        raise sqlite3.OperationalError('Source disappeared before backup')
+                    return connect(database,*args,**kwargs)
+                with patch.object(schema.sqlite3,'connect',side_effect=raced),self.assertRaises(sqlite3.OperationalError):
+                    Workspace(path,migrate=True)
+                self.assertEqual(list(path.parent.glob('*.bak')),[])
+                if stage=='writer':
+                    self.assertFalse(path.exists());self.assertEqual(saved.read_bytes(),original)
+                else:
+                    self.assertEqual(path.read_bytes(),original)
+
+    def test_broken_foreign_keys_refused_before_open_or_migration_without_modification(self):
+        for version in (0,7,8):
+            with self.subTest(version=version),tempfile.TemporaryDirectory() as temp:
+                path=Path(temp)/'broken.sqlite3'
+                if version:
+                    Workspace(path,create=True)
+                with closing(sqlite3.connect(path)) as db,db:
+                    if not version:
+                        db.execute(schema.LEGACY_EPISODES);db.execute(schema.VERSIONS)
+                    if version==7:
+                        for table in ('memory_reviews','memory_contexts','memory_artifacts'):
+                            db.execute('DROP TABLE '+table)
+                    db.execute('INSERT INTO versions(episode,kind,original,script) VALUES(999,?,?,?)',
+                               ('external',b'original payload','{}'))
+                    db.execute(f'PRAGMA user_version={version}')
+                before=path.read_bytes()
+                for migrate in (False,True):
+                    with self.assertRaisesRegex(sqlite3.DatabaseError,'Liên kết dữ liệu'):
+                        Workspace(path,migrate=migrate)
+                    self.assertEqual(path.read_bytes(),before)
+                    self.assertEqual(list(Path(temp).glob('*.bak')),[])
+
     def test_phase8_v6_backup_recovery_all_artifacts_and_old_loader_refusal(self):
         import test_workbench as workbench_fixtures
         fixture=workbench_fixtures.WorkbenchTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
@@ -154,7 +245,7 @@ sys.exit(1)
                     db.execute("SELECT * FROM versions ORDER BY id").fetchall())
 
     def phase2(self):
-        workspace = Workspace(self.path)
+        workspace = Workspace(self.path,create=True)
         workspace.execute("catalog",dict(story_id="book",episodes=[dict(episode=1,chapters=[1,3])]))
         first = workspace.execute("import",dict(episode=1,parent=None,kind="external",filename="Đêm.txt",
             bytes=base64.b64encode("\ufeffĐèn sáng.\r\n".encode()).decode()))["version"]

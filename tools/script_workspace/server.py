@@ -50,8 +50,11 @@ def server(workspace, port):
                 name, mime = ASSETS[url.path]
                 return self.respond((STATIC / name).read_bytes(), mime)
             if url.path == "/cover":
-                with closing(sqlite3.connect(workspace.path)) as db:
-                    row = db.execute("SELECT cover,cover_type FROM stories WHERE id=?", (parse_qs(url.query).get("story", [""])[0],)).fetchone()
+                try:
+                    with closing(sqlite3.connect(self.server.workspace.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                        row = db.execute("SELECT cover,cover_type FROM stories WHERE id=?", (parse_qs(url.query).get("story", [""])[0],)).fetchone()
+                except sqlite3.OperationalError:
+                    return self.unavailable()
                 if not row or not row[0]:
                     return self.send_error(404)
                 return self.respond(row[0], row[1])
@@ -60,9 +63,11 @@ def server(workspace, port):
             try:
                 params = parse_qs(url.query)
                 episode, version = (int(params[key][0]) for key in ("episode", "version"))
-                script = workspace.execute("read", dict(episode=episode, version=version))["script"]
+                script = self.server.workspace.execute("read", dict(episode=episode, version=version))["script"]
             except (KeyError, ValueError):
                 return self.send_error(404)
+            except sqlite3.OperationalError:
+                return self.unavailable()
             txt = url.path.endswith(".txt")
             body = (script_text(script) + "\n").encode() if txt else encode(script)
             self.respond(body, "text/plain" if txt else "application/json",
@@ -79,7 +84,7 @@ def server(workspace, port):
                 if not 0 < length <= maximum:
                     raise ValueError("Dữ liệu quá lớn hoặc trống.")
                 data = json.loads(self.rfile.read(length).decode())
-                result = workspace.execute(self.path[5:], data)
+                result = self.server.workspace.execute(self.path[5:], data)
             except (UnicodeError, json.JSONDecodeError, RecursionError):
                 return self.respond(encode({"error": "Kiểm tra mã hóa UTF-8 và cú pháp JSON."}), "application/json", 400)
             except (KeyError, TypeError, OverflowError, sqlite3.InterfaceError, sqlite3.ProgrammingError):
@@ -87,10 +92,15 @@ def server(workspace, port):
             except (ValueError, sqlite3.IntegrityError) as exc:
                 return self.respond(encode({"error": str(exc)}), "application/json", 400)
             except sqlite3.OperationalError:
-                return self.respond(encode({"error": "Không thể truy cập thư viện. Hãy thử lại."}), "application/json", 503)
+                return self.unavailable()
             self.respond(encode(result), "application/json")
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        def unavailable(self):
+            return self.respond(encode({"error": "Không thể truy cập thư viện. Kiểm tra đường dẫn và bản sao lưu rồi thử lại."}), "application/json", 503)
+
+    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    http.workspace = workspace
+    return http
 
 
 def main():
@@ -102,18 +112,28 @@ def main():
     mode.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v8")
     mode.add_argument("--create", action="store_true", help="Tạo thư viện mới ở đường dẫn chưa tồn tại")
     args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error("Cổng phải nằm trong khoảng 0–65535 (0 để chọn cổng trống).")
     args.database = args.database.expanduser()
     if args.create and args.database.exists():
         parser.error("Thư viện đã tồn tại; bỏ --create để mở. Không ghi đè dữ liệu.")
     if not args.create and not args.database.is_file():
         parser.error("Không tìm thấy thư viện. Kiểm tra --database; chỉ dùng --create khi chủ động tạo thư viện mới.")
+    # Reserve the port before creating a library or performing an approved migration.
     try:
-        workspace = Workspace(args.database.expanduser(), migrate=args.migrate)
-    except (OSError, sqlite3.Error, ValueError) as exc:
-        parser.error(f"Không thể mở thư viện {args.database}: {exc}")
-    with server(workspace, args.port) as http:
+        http = server(None, args.port)
+    except OSError as exc:
+        parser.error(f"Không thể mở cổng {args.port}. Hãy dừng Studio cũ hoặc chọn --port khác: {exc}")
+    with http:
+        try:
+            http.workspace = Workspace(args.database, migrate=args.migrate, create=args.create)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            parser.error(f"Không thể mở thư viện {args.database}: {exc}")
         print(f"Mở http://127.0.0.1:{http.server_port}/", flush=True)
-        http.serve_forever()
+        try:
+            http.serve_forever()
+        except KeyboardInterrupt:
+            print("\nĐã dừng Studio.", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,95 @@
+{
+  "serialization": "Actual canonical UTF-8 (sorted keys, indent=2, LF); component rows overlap, not additive.",
+  "prompt": {
+    "utf8_bytes": 43664,
+    "characters": 42862
+  },
+  "input_snapshot": {
+    "utf8_bytes": 104060,
+    "characters": 102461
+  },
+  "evidence_payload": {
+    "utf8_bytes": 51702,
+    "characters": 51198
+  },
+  "current_full_source_text": {
+    "utf8_bytes": 395,
+    "characters": 329
+  },
+  "historical_full_source_text": {
+    "utf8_bytes": 197,
+    "characters": 164
+  },
+  "current_source_with_manifest": {
+    "utf8_bytes": 11265,
+    "characters": 11154
+  },
+  "historical_recap": {
+    "utf8_bytes": 285,
+    "characters": 265
+  },
+  "retrieved_evidence_and_results": {
+    "utf8_bytes": 16159,
+    "characters": 16018
+  },
+  "glossary": {
+    "utf8_bytes": 465,
+    "characters": 463
+  },
+  "editorial_instructions": {
+    "utf8_bytes": 827,
+    "characters": 624
+  },
+  "audit_observed_including_complete_memory_records": {
+    "utf8_bytes": 12914,
+    "characters": 12684
+  },
+  "locator_metadata": {
+    "utf8_bytes": 7725,
+    "characters": 7725
+  },
+  "owner_notes": {
+    "utf8_bytes": 0,
+    "characters": 0
+  },
+  "base_prompt": {
+    "utf8_bytes": 3821,
+    "characters": 3436
+  },
+  "supplement_separator": {
+    "utf8_bytes": 113,
+    "characters": 87
+  },
+  "supplement_json_and_newline": {
+    "utf8_bytes": 39730,
+    "characters": 39339
+  },
+  "complete_memory_records": {
+    "utf8_bytes": 9930,
+    "characters": 9708
+  },
+  "exported_members": {
+    "input.json": {
+      "utf8_bytes": 104060,
+      "characters": 102461,
+      "sha256": "9c368ed56618b67b7ffa1e7e27c952dfb821e9746447658d7cdc5a2082630ac3"
+    },
+    "prompt.txt": {
+      "utf8_bytes": 43664,
+      "characters": 42862,
+      "sha256": "157c9a6678186e8062ef7186a3400b05032520cd9f758d3f95b25867bb9b5d4f"
+    },
+    "manifest.json": {
+      "utf8_bytes": 732,
+      "characters": 718,
+      "sha256": "f5baafb64e3c811d6371d055b2ff9869908dd3c2b9f00b1051fcb32d2e6ddb07"
+    }
+  },
+  "export_uncompressed_bytes": 148456,
+  "duplicated_summary_occurrences": {
+    "40d5be55bc70469587e7d414720ca89d": 2,
+    "015b1b64939d49dfae2845d7cc2d19c3": 1,
+    "5aa908f2a43843779c974abd3f47ec77": 1
+  },
+  "token_estimate": null
+}

@@ -24,7 +24,7 @@ class BatchTests(unittest.TestCase):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path=Path(temp.name)/"batch.sqlite3"
-        self.w=Workspace(self.path)
+        self.w=Workspace(self.path,create=True)
         self.target=self.bootstrap("book")
         self.other=self.bootstrap("other")
         self.plan=[dict(number=1,chapters="1–2",title="Đầu 😀"),dict(number=2,chapters="3",title="Sau")]
