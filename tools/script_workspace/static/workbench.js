@@ -4,6 +4,7 @@ const wb={scope:null,state:null,run:null,preview:null,output:null,promotion:null
 const wbDraftIds=["wbConfig","wbTemplateForm","wbRunForm","wbImportForm","wbReviewForm"];
 const wbStatuses={prepared:"Đã chuẩn bị",waiting:"Chờ phản hồi ngoài",imported:"Đã nhập phản hồi",invalid:"Phản hồi không hợp lệ",ready:"Sẵn sàng đọc",reviewed:"Đã duyệt thủ công",archived:"Lưu trữ"};
 const wbCriteria={grounding:"Căn cứ và trung thành",details:"Giữ chi tiết quan trọng",flow:"Mạch kể",vietnamese:"Tiếng Việt tự nhiên",emotion:"Cảm xúc",concision:"Độ gọn",engagement:"Tò mò và sức hút"};
+function wbArtifactLabel(item){const filename=item.filename||item.payload?.filename;return (filename ? filename+" · " : "")+item.id;}
 const wbPage=node("section");wbPage.id="page-workbench";wbPage.hidden=true;wbPage.className="workspace";
 wbPage.innerHTML=`<p class="intro">Chuẩn bị tại đây → tự dùng trên ChatGPT / Gemini / Claude Web → nhập phản hồi. Không gửi dữ liệu hay chạy AI tự động. Mẫu biên tập, không phải baseline nghiên cứu. Duyệt thủ công không phải M1/M9.</p>
 <button id="wbLoad">Mở / tải lại Workbench của tập</button><p id="wbContext" role="status">Chọn tập có phạm vi chương đã khai báo rồi mở Workbench.</p>
@@ -45,10 +46,10 @@ function wbRenderList(state){
   const runs=state.items.filter(i=>i.kind==="run");el("wbRuns").replaceChildren(option("Chọn phiên…",""),...runs.map(r=>option(r.payload.strategy+" · "+r.id+" · "+(wbStatuses[r.review.status]||r.review.status),r.id)));
   if(wb.run && runs.some(r=>r.id===wb.run.id))el("wbRuns").value=wb.run.id;
   const artifacts=state.items.filter(i=>["candidate","plan","assessment"].includes(i.kind));
-  el("wbDependency").replaceChildren(option("Không dùng",""),...artifacts.filter(i=>i.payload.valid && i.kind!=="assessment").map(i=>option(i.kind+" · "+i.id+" · "+wbStatuses[i.review.status],i.id)));
-  el("wbReviewItem").replaceChildren(option("Chọn bản ghi…",""),...artifacts.map(i=>option(i.kind+" · "+i.id,i.id)));
+  el("wbDependency").replaceChildren(option("Không dùng",""),...artifacts.filter(i=>i.payload.valid && i.kind!=="assessment").map(i=>option(i.kind+" · "+wbArtifactLabel(i)+" · "+wbStatuses[i.review.status],i.id)));
+  el("wbReviewItem").replaceChildren(option("Chọn bản ghi…",""),...artifacts.map(i=>option(i.kind+" · "+wbArtifactLabel(i),i.id)));
   el("wbCandidates").replaceChildren(...artifacts.map(i=>{
-    const card=node("section",undefined,"card"),label=node("label"),check=node("input");check.type="checkbox";check.dataset.wbCandidate=i.id;check.disabled=i.kind!=="candidate" || !i.payload.valid;label.append(check,node("strong",i.kind+" · "+i.id));
+    const card=node("section",undefined,"card"),label=node("label"),check=node("input");check.type="checkbox";check.dataset.wbCandidate=i.id;check.disabled=i.kind!=="candidate" || !i.payload.valid;label.append(check,node("strong",i.kind+" · "+wbArtifactLabel(i)));
     card.append(label,node("p",wbContractLabel(i.payload)+" · SHA256 "+i.sha256),node("p",i.input_provenance?.label),node("p","Run "+i.parent+" · "+wbStatuses[i.review.status]+" · "+(i.payload.narration_units ?? "—")+" đơn vị · "+(i.payload.seconds_estimate ?? "—")+" giây (ước tính)"));
     card.append(action("Đọc phản hồi đã lưu",()=>wbReadArtifact(i.id)));
     if(i.kind==="plan" && i.payload.valid)card.append(action("Chọn plan để duyệt",async()=>{await wbReadArtifact(i.id);el("wbReviewItem").value=i.id;await wbReadReview();}));
@@ -85,7 +86,7 @@ bind("wbCompare","click",async()=>{
   const cards=result.map(({candidate:c,run:r})=>{
     const card=node("section",undefined,"card"),p=c.payload;
     const length=p.length_compliant===null?"Không biết mục tiêu gốc":(p.length_compliant?"Trong":"Ngoài")+" mục tiêu";
-    card.append(node("h2",c.id),node("p",r.payload.strategy+" · provider/model tự khai: "+(r.review.provider||"không biết")+" / "+(r.review.model||"không biết")),node("p",r.input_provenance?.label),node("p",wbContractLabel(p)),node("p",p.narration_units+" đơn vị · "+p.seconds_estimate+" giây (ước tính) · "+p.sections+" đoạn · "+length));
+    card.append(node("h2",wbArtifactLabel(c)),node("p",r.payload.strategy+" · provider/model tự khai: "+(r.review.provider||"không biết")+" / "+(r.review.model||"không biết")),node("p",r.input_provenance?.label),node("p",wbContractLabel(p)),node("p",p.narration_units+" đơn vị · "+p.seconds_estimate+" giây (ước tính) · "+p.sections+" đoạn · "+length));
     const provenance=node("details"),summary=node("summary","Xuất xứ input / ghi chú");
     provenance.append(summary,node("pre",JSON.stringify({run:r.id,snapshot_sha256:r.sha256,template:r.payload.template?.id,input_provenance:r.input_provenance,context:r.payload.context?.manifest,review:c.review},null,2)));
     card.append(provenance,...p.script.sections.map(s=>node("p",s.text,"wb-narration")));return card;

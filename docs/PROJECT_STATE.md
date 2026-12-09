@@ -2,7 +2,15 @@
 
 ## Current Milestone
 
-Product priority: **Phase 11A — Release Candidate Readiness**, following the owner's
+Product priority: **Phase 11B-A — delegated usability and storytelling discovery**,
+authorized 2026-12-09 with a $0 budget and existing chapters 1–4/artifacts only.
+Phase 11A is technically integrated at `c7bbb98c1ca379f579a621c44b9868e2f6d10326`;
+accepted HEAD `3712189` and successful post-merge CI `48231627313` were verified.
+See the [bounded discovery scope](engineering/STUDIO_PHASE11BA_DISCOVERY_V1.md).
+Advisory agent assessment does not replace personal owner acceptance or formal M9.
+Both pinned RCs and the Phase 6 environment remain preserved. No provider/research run.
+
+Previous technical milestone: **Phase 11A — Release Candidate Readiness**, following the owner's
 [specification](engineering/STUDIO_PHASE11A_RELEASE_READINESS_V1.md) and [DEC-048](DECISIONS.md).
 Phases 1–10 are integrated. PR #73 was merged normally at
 `12b95d36eddcfb17cfcd6b7056edd3a3f0906996`: both authorized parents, reviewed-tree

@@ -65,6 +65,15 @@ export async function workbenchReviewWorkflow({js,ready,choose,send,output}) {
   await click('wbCompare',"wb.compare?.length===2");assert.deepEqual(await js("wb.compare.map(r=>r.run.input_provenance.origin).sort()"),['historical_exact','historical_unknown']);
   assert.equal(await js("el('wbComparison').textContent.includes('không biết input gốc') && el('wbComparison').textContent.includes('tự xác nhận')"),true);
   assert.equal(await js("el('wbComparison').textContent.includes('Không biết mục tiêu gốc') && !el('wbComparison').textContent.includes('Ngoài mục tiêu')"),true);
+  assert.deepEqual(await js("[...el('wbComparison').querySelectorAll('h2')].map(h=>h.textContent)"),[
+    `historical-exact.txt · ${he.id}`,`historical-unknown.txt · ${hu.id}`]);
+  for(const [item,filename] of [[hu,'historical-unknown.txt'],[he,'historical-exact.txt']]) {
+    assert.equal(await js(`el('wbCandidates').querySelector('input[data-wb-candidate="${item.id}"]').parentElement.textContent.includes(${q(filename)})`),true);
+    assert.equal(await js(`[...el('wbReviewItem').options].find(o=>o.value===${q(item.id)}).text.includes(${q(filename)})`),true);
+  }
+  await js("el('qcLoad').click()");await ready("qc.catalog.candidates.some(c=>c.id==='"+hu.id+"')");
+  assert.equal(await js(`[...el('qcTarget').options].find(o=>o.value==='candidate:${hu.id}').text`),`Candidate historical-unknown.txt · ${hu.id}`);
+  assert.deepEqual(await js("wb.compare.map(r=>r.candidate.id)"),[he.id,hu.id]);
   const hp=await js(`api('workbench_promote_preview',wbData({id:${q(hu.id)}}))`);assert.equal(hp.report.provenance.input_provenance.origin,'historical_unknown');
   // Exact reviewed plan identifiers/order are checked separately from schema validity.
   await fill('wbOrigin','studio_prepared');

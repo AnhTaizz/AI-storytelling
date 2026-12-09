@@ -166,6 +166,12 @@ Thanh chọn trên cùng luôn cho biết tác phẩm, mùa và tập. Nhãn bê
 | **Chất lượng** | Kiểm tra version/candidate chính xác, đọc phát hiện và nguồn, ghi phiếu thủ công, giữ lịch sử, chuẩn bị critic tham khảo và xuất JSON/TXT. |
 | **Trí nhớ truyện** | Nhập Brief có binding rõ ràng, đọc timeline/quan hệ và nguồn theo cutoff, ghi quan sát thủ công, truy xuất lexical và lưu gói evidence bất biến. |
 
+Trong **Nhân vật**, nếu đang sửa mà chọn lọc rồi hủy bỏ thao tác, cả bốn ô lọc trở về phạm vi đã áp dụng; nhân vật đang mở, ghi chú, cách đọc và lời dẫn chưa lưu được giữ nguyên. Xác nhận bỏ thay đổi mới áp dụng bộ lọc mới.
+
+Candidate trong **AI Workbench**, danh sách phụ thuộc/đánh giá và **Chất lượng** hiện tên tệp bên cạnh ID đầy đủ. Tên tệp chỉ là nhãn giúp nhận ra bản; ID, SHA256, provenance và đích ghi vẫn xác định bản chính xác. Hai tệp trùng tên vẫn là hai candidate riêng.
+
+Khi tự chuẩn bị tác vụ ngoài ứng dụng, **Tải prompt TXT** chứa prompt đã ghim. **Tải gói input có checksum** còn chứa snapshot và hồ sơ kiểm toán để lưu trữ, nên kích thước ZIP giải nén không phải lượng ngữ cảnh của prompt. Không cộng snapshot, prompt lặp và metadata kiểm toán thành token sử dụng thực tế; thông tin provider chưa biết phải để trống. Giữ gói đầy đủ để truy nguyên. Prompt mới dựng từ nguồn hiện tại không phải input gốc của phản hồi lịch sử.
+
 Chuyển không gian trong **cùng tập** giữ lời dẫn, metadata, biểu mẫu nguồn/nhân vật, tệp đã chọn và bản xem trước. Đổi tác phẩm/mùa/tập vẫn hỏi trước khi bỏ bản nháp. Nếu hủy hoặc tải lỗi, lựa chọn đã mở và mọi bản nháp vẫn ở đúng đích ghi. Những thao tác lưu hoặc thay dữ liệu có cảnh báo riêng tiếp tục dùng xác nhận cũ; chuyển trang không tự lưu.
 
 Sau khi tạo gói bàn giao, số liệu Tổng quan được cập nhật riêng. Khi lưu bộ nguồn của tập, phần tóm tắt Sản xuất cập nhật đúng revision đã lưu. Các lần đọc này không tải lại tập, không dựng lại biểu mẫu và không bỏ bản nháp/tệp/bản xem trước ở không gian khác. Nếu không tải được, phần tóm tắt ghi rõ **chưa cập nhật / đã cũ**; mở lại Tổng quan hoặc Sản xuất để thử đọc lại. Một lần đọc tóm tắt lỗi không hoàn tác dữ liệu đã lưu.

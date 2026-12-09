@@ -2,6 +2,11 @@
 const characterFields=["display","pronoun","first_chapter","known_through","notes"];
 const characterLists=["original_names","romanized_names","aliases","nicknames","references"];
 let characterState={revision:0,characters:[]}, selectedCharacter=null, importRequest=null;
+let committedCharacterFilters={};
+const characterFilterIds=["characterSearch","characterCutoff","characterStatus","characterArchived"];
+function characterFilterValues() {
+  return Object.fromEntries(characterFilterIds.map(id=>[id,el(id).type==="checkbox" ? el(id).checked : el(id).value]));
+}
 const lines=value=>value.split("\n").map(s=>s.trim()).filter(Boolean);
 function characterData(extra={}) {
   return {story:library.story,revision:characterState.revision,...extra};
@@ -43,6 +48,7 @@ function filterCharacters() {
   el("characterSelect").replaceChildren(option("Chọn nhân vật",""),...rows.map(c=>option(c.display+(c.archived ? " · lưu trữ" : ""),c.id)));
   el("characterCount").textContent=rows.length+" nhân vật trong phạm vi. Thông tin chưa rõ chương được ẩn khi lọc theo chương.";
   editCharacter(null);
+  committedCharacterFilters=characterFilterValues();
 }
 function editCharacter(character) {
   clearCharacterDraft();
@@ -78,7 +84,16 @@ async function refreshCharacters(preferredId=null) {
     editCharacter(state.characters.find(c=>c.id===preferredId));
   }
 }
-bind("characterFilters","submit",async()=>{if(leaveCharacter()) filterCharacters();});
+bind("characterFilters","submit",async()=>{
+  if(!leaveCharacter()) {
+    for(const [id,value] of Object.entries(committedCharacterFilters)) {
+      if(el(id).type==="checkbox") el(id).checked=value;
+      else el(id).value=value;
+    }
+    return;
+  }
+  filterCharacters();
+});
 bind("characterSelect","change",async()=>{
   const id=el("characterSelect").value;
   el("characterSelect").value=selectedCharacter?.id || "";
