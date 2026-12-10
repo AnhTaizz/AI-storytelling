@@ -1,5 +1,10 @@
 # AI Workbench · làm việc với AI ngoài Studio
 
+Giao diện mới nằm ở **Viết với AI**, theo ba bước **Chuẩn bị → Nhận phản hồi →
+Đọc & so sánh**. Xem [luồng Studio và bảng ngữ cảnh](VIET_VOI_STUDIO.md).
+Danh tính, JSON và prompt đầy đủ vẫn có trong phần nâng cao; các quy tắc dưới đây
+về input lịch sử, phiên độc lập, kiểm tra và xác nhận vẫn áp dụng.
+
 Workbench chuẩn bị và lưu dữ liệu cục bộ. Bạn tự chọn website, dán prompt và gửi;
 Studio không đăng nhập, mở browser của nhà cung cấp, gọi API hay tạo âm thanh.
 Mẫu là hướng dẫn biên tập, **không phải baseline nghiên cứu đã được phê duyệt**.

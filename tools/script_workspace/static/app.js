@@ -18,10 +18,21 @@ async function perform(task) {
   const main = document.querySelector("main");
   if (main.inert) return;
   main.inert = true;
+  main.setAttribute("aria-busy","true");
+  if(el("activityStatus"))el("activityStatus").textContent="Đang xử lý…";
   el("message").textContent = "";
+  el("message").setAttribute("role","status");
+  if(el("errorDetails"))el("errorDetails").replaceChildren();
   try { await task(); }
-  catch (err) { el("message").textContent = err.message; }
-  finally { main.inert = false; if(typeof updateStudioIndicators==="function")updateStudioIndicators(); }
+  catch (err) {
+    el("message").textContent = /Failed to fetch|NetworkError|Load failed/i.test(err.message) ?
+      "Mất kết nối Studio. Kiểm tra cửa sổ máy chủ rồi kiểm tra lịch sử đã lưu trước khi làm lại; bản nháp vẫn được giữ." :
+      err instanceof SyntaxError ? "Không đọc được JSON. Kiểm tra cú pháp và tệp UTF-8 trong biểu mẫu đang mở; bản nháp vẫn được giữ." :
+      err instanceof TypeError ? "Giao diện chưa hoàn tất thao tác. Mở Chi tiết lỗi để kiểm tra; giữ bản nháp trước khi tải lại." : err.message;
+    el("message").setAttribute("role","alert");
+    if(el("errorDetails"))el("errorDetails").replaceChildren(uxDetails("Chi tiết lỗi",err.message));
+  }
+  finally { main.inert = false;main.setAttribute("aria-busy","false");if(el("activityStatus"))el("activityStatus").textContent=""; if(typeof updateStudioIndicators==="function")updateStudioIndicators();if(typeof uxSync==="function")uxSync(); }
 }
 function bind(id, event, task) {
   el(id).addEventListener(event, e => { e.preventDefault(); perform(task); });
@@ -81,7 +92,8 @@ async function openEpisode(row, rows=library.rows, context=library) {
   el("sections").replaceChildren(...current.script.sections.map((s,i) => {
     const label = document.createElement("label"), name = document.createElement("span"), box = document.createElement("textarea");
     label.className = "section";
-    name.textContent = "Đoạn " + (i+1) + " · " + s.beat_id;
+    name.textContent = "Đoạn " + (i+1);
+    name.title = "Mã đoạn đã lưu: " + s.beat_id;
     box.value = s.text;
     box.addEventListener("input", () => {
       library.dirty = true;

@@ -3,7 +3,9 @@
 [Bắt đầu nhanh · cài đặt, mở/dừng, backup và phục hồi](QUICK_START.md) ·
 [Ứng viên RC 11A và checklist owner còn chờ](RELEASE_CANDIDATE.md).
 
-Ứng dụng biên tập tiếng Việt chạy cục bộ, gồm mười không gian làm việc trên thanh bên, bao gồm [AI Workbench](WORKBENCH.md), [Trung tâm chất lượng kịch bản](QUALITY_CENTER.md) và [Trí nhớ truyện](INTELLIGENCE_CENTER.md). Dùng Python 3.13 trở lên và môi trường hiện có của repo. Không cần khóa API.
+[Hướng dẫn trải nghiệm mới · Bản thảo, Viết với AI và kiểm tra ngữ cảnh](VIET_VOI_STUDIO.md).
+
+Ứng dụng biên tập tiếng Việt chạy cục bộ, mở ở **Bản thảo**. Thanh bên gom bảy mục theo công việc: Thư viện truyện, Nguyên tác, Thế giới truyện, Viết với AI, Bản thảo, Duyệt chất lượng và Xuất bản thảo. Tổng quan/Cài đặt là tiện ích riêng. [Workbench](WORKBENCH.md), [chất lượng](QUALITY_CENTER.md) và [dữ liệu truyện](INTELLIGENCE_CENTER.md) giữ các quy tắc kiểm tra hiện có. Dùng Python 3.13 trở lên; không cần khóa API.
 
 ```sh
 python -m pip install -r requirements-canonical-story.txt -r requirements-media-ingest.txt
@@ -44,7 +46,7 @@ Không có `--create`, máy chủ từ chối đường dẫn không tồn tại
 
 ### Khởi tạo và thao tác hàng loạt · Phase 7
 
-Trong **Tác phẩm**, mở **Khởi tạo truyện và thao tác hàng loạt** (hoặc nút ở Tổng quan).
+Trong **Thư viện truyện**, mở **Tạo truyện có hướng dẫn** hoặc **Khởi tạo truyện và thao tác hàng loạt**.
 Trình khởi tạo hướng dẫn nhập mã nguồn cố định, tên hiển thị, ngôn ngữ, tham chiếu,
 mùa và bộ nguồn đầu tiên; xem lại rồi xác nhận tạo mới. Mã đã có bị từ chối, không ghi đè.
 Owner đã hoãn nghiệm thu MVP; các chức năng mới vẫn chờ review/nghiệm thu riêng.

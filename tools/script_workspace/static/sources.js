@@ -40,8 +40,9 @@ function renderSourceNavigation() {
   const orders=[...new Set(collectionRevisions().map(r=>r.chapter))].sort((a,b)=>a-b);
   el("sourceChapter").replaceChildren(option("Chọn chương",""),...orders.map(n=>option("Chương "+n,n)));
   el("sourceChapter").value=sourceChapter ?? "";
-  el("sourceRevision").replaceChildren(option("Chọn phiên bản nguồn",""),...collectionRevisions().filter(r=>r.chapter===sourceChapter)
-    .map(r=>option("Nguồn #"+r.id+" · "+r.prepared_sha256.slice(0,12)+" · "+r.created,r.id)));
+  const revisions=collectionRevisions().filter(r=>r.chapter===sourceChapter);
+  el("sourceRevision").replaceChildren(option("Chọn phiên bản nguồn",""),...revisions
+    .map((r,index)=>option("Bản nguồn "+(revisions.length-index)+" · "+r.created,r.id)));
   el("sourceRevision").value=sourceRevision ?? "";
   el("sourceOriginal").disabled=!sourceRevision;
 }
@@ -62,7 +63,7 @@ function renderSourceContext() {
     check.disabled=!past;label.append(check,"Chương "+n+(current ? " · thuộc tập" : past ? " · lịch sử tùy chọn" : " · ngoài phạm vi"));
     select.dataset.chapter=n;select.disabled=!current && !past;
     const revisions=collectionRevisions().filter(r=>r.chapter===n);
-    select.replaceChildren(option(revisions.length ? "Chọn chính xác một phiên bản" : "Thiếu chương",""),...revisions.map(r=>option("#"+r.id+" · "+r.prepared_sha256.slice(0,12),r.id)));
+    select.replaceChildren(option(revisions.length ? "Chọn chính xác một phiên bản" : "Thiếu chương",""),...revisions.map((r,index)=>option("Bản nguồn "+(revisions.length-index)+" · "+r.created,r.id)));
     const pinned=saved?.collection===sourceCollection ? [...saved.current,...saved.history].find(id=>revisions.some(r=>r.id===id)) : null;
     select.value=pinned ?? "";label.append(select);return label;
   }));

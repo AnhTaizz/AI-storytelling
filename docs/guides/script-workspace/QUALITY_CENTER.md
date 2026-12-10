@@ -1,10 +1,14 @@
 # Trung tâm chất lượng kịch bản · Phase 9
 
 Mở Studio bằng [hướng dẫn khởi động](README.md), chọn đúng truyện/mùa/tập rồi chọn
-**Chất lượng** ở thanh bên. Đây là công cụ kiểm tra và ghi nhận biên tập thủ công;
+**Duyệt chất lượng** ở thanh bên. Đây là công cụ kiểm tra và ghi nhận biên tập thủ công;
 không tự viết lại lời dẫn, không chấm điểm AI, không phê duyệt M1/M9.
 AI-storytelling dừng ở kịch bản lời dẫn. Voice Studio và ứng dụng video là những
 ứng dụng độc lập; bàn giao `STORYTELLING_HANDOFF/v1` hiện có vẫn được giữ nguyên.
+
+Ngưỡng và cấu hình ít dùng được thu gọn. Nút **Nguồn đúng báo cáo đang mở** đọc
+snapshot của báo cáo, giữ nhãn cũ/thiếu bằng chứng; không thay bằng nguồn hiện tại.
+Xem [hướng dẫn Studio mới](VIET_VOI_STUDIO.md).
 
 ## Kiểm tra một input chính xác
 

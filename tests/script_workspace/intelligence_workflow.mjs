@@ -49,10 +49,17 @@ export async function intelligenceWorkflow({js,ready,send,choose,tmp,python,outp
   await js("el('miChapter').value=2");await click('miViews',"el('miItems').children.length===3");assert.equal(await js("el('miItems').textContent.includes('c1.')"),false);await js("el('miChapter').value=''");await click('miViews',"el('miItems').children.length===9");
   await shot('intelligence-timeline','miTimelinePanel');
   await fill('miQueryText','Minh');await click('miSearch',"el('miSearchResults').children.length>0");assert.equal(await js("el('miSearchResults').textContent.includes('BM25')"),true);
+  await js("uxOpenInspector('retrieved')");await ready("ux.active?.stage==='retrieved'");
+  assert.equal(await js('ux.active.value.configuration.strategy'),'brief_bm25_v1');
+  assert.equal(await js('ux.active.value.evidence.every(p=>p.binding.chapter<=mi.scope.cutoff)'),true);
+  assert.equal(await js("el('uxContextBody').innerText.includes('Engine thực: BM25')"),true);
+  assert.deepEqual(await js(held),before);
   await shot('intelligence-retrieval','miQuery');
   await js("el('miIncludeCurrent').checked=true;el('miOwnerReviewed').checked=true");await click('miContextPreview','mi.contextPreview');assert.deepEqual(await js(held),before);
   const token=await js('mi.contextPreview.token');await click('miLoad','mi.catalog.total===3');assert.equal(await js('mi.contextPreview.token'),token);
   await click('miContextCreate','mi.package?.id');await click('miOpenPackage','mi.package?.payload');
+  await js("uxOpenInspector('evidence')");await ready("ux.active?.binding?.package===mi.package.id");
+  assert.equal(await js('ux.active.binding.sha256'),await js('mi.package.sha256'));
   assert.equal(await js("JSON.stringify(mi.package.payload).includes('SOURCE ONLY SECRET 4')"),false);
   await shot('intelligence-context','miPackageStatus');
   await js("window.miDownloads=[];window.miDownload=wbDownload;wbDownload=(bytes,filename)=>miDownloads.push({bytes,filename});el('miDownloadPackage').click()");await ready('miDownloads.length===1');
@@ -88,6 +95,7 @@ async function packageTransitions({js,ready,click,held,before}) {
   assert.equal(await js(state),a);assert.deepEqual(await counts(),[1,1]);
   await js('window.confirm=()=>true');await click('miContextCreate',`mi.package.id!==${q(identity.id)}`);
   const b=await js('({id:mi.package.id,sha256:mi.package.sha256})');
+  assert.deepEqual(await js('ux.active.binding'),{package:b.id,sha256:b.sha256});
   assert.notEqual(b.sha256,identity.sha256);assert.equal(await js('mi.taskPreview'),null);assert.equal(await js('mi.task'),null);
   assert.equal(await js("el('miTaskCreate').disabled&&el('miTaskPrompt').textContent===''"),true);
   assert.equal(await js("el('miPackages').value===mi.package.id&&el('miPackageRead').dataset.sha256===mi.package.sha256&&el('miPackageRead').textContent.includes(mi.package.id)"),true);
@@ -102,6 +110,7 @@ async function packageTransitions({js,ready,click,held,before}) {
   assert.equal(await js(state),committed);
   await js(`window.confirm=()=>true;window.packageFetch=window.fetch;window.fetch=async(url,o)=>String(url).endsWith('/intelligence_context_read')?new Response(JSON.stringify({error:'Failed package open'}),{status:503}):packageFetch(url,o);el('miPackages').value=${q(b.id)};el('miPackages').dispatchEvent(new Event('change'))`);
   await ready("el('message').textContent.includes('Failed package open')");assert.equal(await js(state),committed);assert.deepEqual(await counts(),[2,1]);
+  assert.equal(await js('ux.active.binding.package'),identity.id);
   await js(`window.fetch=packageFetch;el('miPackages').value=${q(b.id)};el('miPackages').dispatchEvent(new Event('change'))`);await ready(`mi.package.id===${q(b.id)}`);
   assert.equal(await js('mi.taskPreview'),null);assert.equal(await js('mi.task'),null);
   const rejection=await js(`api('intelligence_task_create',{...previewA.request,committed_package:${q(b)},token:previewA.token,confirm:true}).then(()=>false,e=>e.message)`);

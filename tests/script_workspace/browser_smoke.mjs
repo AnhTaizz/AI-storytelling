@@ -18,6 +18,7 @@ import {workbenchReviewWorkflow} from "./workbench_review_workflow.mjs";
 import {intelligenceWorkflow} from "./intelligence_workflow.mjs";
 import {qualityWorkflow,qualityReviewWorkflow} from "./quality_workflow.mjs";
 import {releaseWorkflow} from "./release_workflow.mjs";
+import {experienceWorkflow} from "./experience_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
@@ -141,6 +142,18 @@ try {
   await send("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await send("Page.navigate",{url:"http://127.0.0.1:"+port+"/"});
   await ready("Array.isArray(library.stories)");
+  if(!releaseRoot&&!migrating){
+    // A failed cold-load asset must be actionable, never a half-ready UX shell.
+    await send('Network.enable');
+    await send('Network.setBlockedURLs',{urls:['*/quality.js']});
+    await send('Page.reload');
+    await ready("el('message').textContent.includes('Studio chưa tải đủ các màn hình')");
+    assert.equal(await js("el('message').getAttribute('role')"),'alert');
+    assert.equal(await js("!!el('uxInspectButton')"),false);
+    await send('Network.setBlockedURLs',{urls:[]});
+    await send('Page.reload');
+    await ready("!!el('uxInspectButton')&&typeof qc==='object'&&Array.isArray(library.stories)");
+  }
   if (releaseRoot) {
     await releaseWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2],root:releaseRoot,database,host});
   } else if (migrating) {
@@ -399,9 +412,11 @@ try {
     await qualityWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
     await qualityReviewWorkflow({js,ready,send,tmp,python});
     await intelligenceWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
+    await experienceWorkflow({js,ready,send,choose,output:process.argv[2]});
   }
   catch(error) {
     console.error('Studio workflow failure',error);
+    console.error('Workbench target state',await js("({scope:wb.scope,run:wb.run?.id,reviewItem:wb.reviewItem?.id,reviewRevision:wb.reviewItem?.review.revision,reviewStatus:wb.reviewItem?.review.status,selectedReview:el('wbReviewItem').value,formStatus:el('wbReviewStatus').value,saveDisabled:el('wbSaveReview').disabled,inert:document.querySelector('main').inert,step:ux.step})"));
     console.error('Studio state',await js("({page:studioPage,message:el('message').textContent,sourceHidden:el('sourceContent').hidden,sourcePreview:sourcePreviewRequest,batchStatus:el('batchChapterStatus').textContent,batchPrefix:el('batchPathPrefix').value,batchManifest:[...el('batchChapterManifest').files].map(f=>f.name),invalid:[...document.querySelectorAll(':invalid')].map(n=>n.id)})"));
     if(process.argv[2]) {const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(process.argv[2],'studio-failure.png'),Buffer.from(data,'base64'));}
     throw error;

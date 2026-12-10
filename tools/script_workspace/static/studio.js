@@ -1,5 +1,6 @@
 /* Shell navigation moves existing nodes; it never reloads or clones editorial drafts. */
 const studioPages={overview:"Tổng quan",library:"Tác phẩm",script:"Kịch bản",sources:"Nguyên tác",characters:"Nhân vật",production:"Sản xuất",settings:"Cài đặt"};
+const requestedStudioPage=location.hash.slice(1);
 let studioPage="overview",studioSummary=null,studioInfo=null;
 const workspaceScroll=new Map();
 let studioOverviewStale=false,studioSourceStale=false;
@@ -94,7 +95,7 @@ showSourceRead=function(read) {
   else el("sourceReader").querySelectorAll("strong").forEach((n,i)=>{n.textContent="Đoạn ["+read.passages[i].label+"]";});
 };
 function showWorkspace(page,focus=true) {
-  if(!studioPages[page]) page="overview";
+  if(!studioPages[page]) page="script";
   const changed=studioPage!==page;
   if(changed)workspaceScroll.set(studioPage,window.scrollY);
   studioPage=page;
@@ -142,19 +143,19 @@ function renderOutline() {
   el("sectionOutline").replaceChildren(node("h2","Mục lục"),...Array.from(el("sections").children).map((label,i)=>{
     label.id="narration-"+i;const box=label.querySelector("textarea");
     box.setAttribute("aria-label",label.querySelector("span").textContent);
-    const button=action((i+1)+" · "+library.current.script.sections[i].beat_id,()=>{
+    const button=action("Đoạn "+(i+1),()=>{
       tab(false);const scroller=el("scriptScroller");scroller.scrollTop+=label.getBoundingClientRect().top-scroller.getBoundingClientRect().top-12;box.focus({preventScroll:true});
     },true);button.dataset.section=i;return button;
   }));
   sizeEditors();
 }
-function sizeEditors() {if(studioPage!=="script")return;el("sections").querySelectorAll("textarea").forEach(box=>{box.style.height="auto";box.style.height=Math.max(140,box.scrollHeight+2)+"px";});}
+function sizeEditors() {if(studioPage!=="script")return;el("sections").querySelectorAll("textarea").forEach(box=>{box.style.height="auto";box.style.height=Math.max(84,box.scrollHeight+2)+"px";});}
 async function goStudioEpisode(story,season,episode,page="script") {
   if(story===library.story && (episode===library.episode || (episode===null && page==="library"))) {
-    showWorkspace(page);if(page==="library")el("storyDetails").open=true;return;
+    await showWorkspace(page);if(page==="library")el("storyDetails").open=true;return;
   }
   if(!leaveDraft())return;
-  await reloadLibrary(story,season,episode,{search:"",archived:false,filter:""});showWorkspace(page);
+  await reloadLibrary(story,season,episode,{search:"",archived:false,filter:""});await showWorkspace(page);
   if(page==="library")el("storyDetails").open=true;
 }
 function renderStudio(summary,info) {
