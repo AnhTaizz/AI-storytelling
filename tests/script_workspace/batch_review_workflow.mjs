@@ -58,7 +58,8 @@ export async function batchReviewWorkflow({js,ready,send,tmp,screenshot}) {
   await upload('#batchChapterFolder',[correctDir]);await js("el('batchPathPrefix').value=batchState.chapters[0].file.webkitRelativePath.split('/')[0]+'/'");
   await js("el('batchChapterPreview').click()");await ready("batchState.chunks.length===14");
   assert.equal(await js("batchState.chunks[0].report.documents[0].document_id"),'review-canonical-1');
-  assert.equal(await js("el('batchChapterStatus').textContent.includes('review-manifest-stream') && el('batchChapterStatus').textContent.includes('Manifest SHA256')"),true);
+  const manifestHash=createHash('sha256').update(await readFile(manifestPath)).digest('hex');
+  assert.equal(await js("el('batchChapterStatus').textContent.includes('review-manifest-stream') && !el('batchChapterStatus').textContent.includes("+JSON.stringify(manifestHash)+") && JSON.parse(el('batchSourcePlanReport').textContent).manifest_sha256==="+JSON.stringify(manifestHash)),true);
   for(let n=1;n<=14;n++){await js("el('batchChapterApply').click()");await ready("batchState.next==="+n);}
   assert.equal(await js("api('source_state',{story:"+JSON.stringify(target.story)+"}).then(s=>s.revisions.filter(r=>r.collection==="+JSON.stringify(manifestCollection)+").length)"),327);
   await js("el('batchChapterPreview').click()");await ready("batchState.chunks.length===14 && batchState.next===0");

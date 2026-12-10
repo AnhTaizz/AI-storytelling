@@ -25,7 +25,7 @@ export async function batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor
   try {
     await ready("el('message').textContent==='Lỗi thử lô'");assert.deepEqual(await js(snapshot),held);
     await js("batchFail=null");await click('bootApply');await ready("el('batchStory').value==='batch-327'");
-    assert.equal(await js("[...document.querySelectorAll('.batch-target')].every(p=>p.textContent.includes('batch-327'))"),true);
+    assert.equal(await js("[...document.querySelectorAll('.batch-target')].every(p=>p.textContent.includes('Truyện 327 chương'))&&JSON.parse(el('batchStoryTechnical').querySelector('pre').textContent).story==='batch-327'"),true);
     assert.deepEqual(await js(snapshot),held);
     await js("el('bootstrapSteps').scrollIntoView()");await screenshot("phase7-bootstrap");
     const sourceDir=path.join(tmp,"327 synthetic chapters");await mkdir(sourceDir);
@@ -35,6 +35,8 @@ export async function batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor
     await js("batchState.chapters[1].order.value=1;el('batchChapterPreview').click()");await ready("el('message').textContent.toLowerCase().includes('trùng')");
     assert.equal(await js("batchState.chunks.length"),0);
     await js("batchState.chapters[1].order.value=2;el('batchChapterPreview').click()");await ready("batchState.chunks.length===14");
+    assert.doesNotMatch(await js("el('batchChapterStatus').textContent"),/[a-f\d]{32}/i);
+    assert.ok((await js("JSON.parse(el('batchSourcePlanReport').textContent).approved_stream")).includes(await js("el('batchCollection').value")));
     assert.equal(await js("batchState.chunks.every(c=>c.request.files.length<=25)"),true);
     await js("el('batchChapterApply').click()");await ready("batchState.next===1");
     await js("batchFail='batch_sources_apply';el('batchChapterApply').click()");await ready("el('message').textContent==='Lỗi thử lô'");
@@ -78,6 +80,8 @@ export async function batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor
       await api('production',{episode:rows[0].id,version:importedVersions[0],review:'done'});
     }).toString().replace('importedVersions',JSON.stringify(imported))+ ")()");
     await js("el('batchExportPanel').open=true;el('batchExportList').click()");await ready("batchState.exports?.length===2");
+    assert.equal(await js("[...el('batchExportRows').querySelectorAll('label')].every(l=>l.textContent==='Kèm bộ nguồn đã ghim')"),true);
+    assert.deepEqual(await js("[...el('batchExportRows').querySelectorAll('details')].map(d=>{const s=JSON.parse(d.querySelector('pre').textContent);return {open:d.open,episode:s.episode,revision:s.selection_revision,collection:s.selection.collection};})"),await js("batchState.exports.map(r=>({open:false,episode:r.row.id,revision:r.expected,collection:el('batchCollection').value}))"));
     await js("batchState.exports.forEach(r=>{r.check.checked=true;r.context.checked=true;});batchState.exports[0].version.value='production:'+"+imported[0]+";el('batchExportPreview').click()");await ready("!el('batchExportApply').disabled");
     await js("api('source_state',{story:'batch-327',episode:batchState.exports[0].row.id}).then(s=>api('source_select',{story:'batch-327',episode:batchState.exports[0].row.id,expected:s.selection_revision,selection:s.selection}))");
     await js("el('batchExportApply').click()");await ready("el('message').textContent.includes('Lựa chọn nguồn đã đổi')");

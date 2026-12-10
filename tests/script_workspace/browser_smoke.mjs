@@ -18,7 +18,7 @@ import {workbenchReviewWorkflow} from "./workbench_review_workflow.mjs";
 import {intelligenceWorkflow} from "./intelligence_workflow.mjs";
 import {qualityWorkflow,qualityReviewWorkflow} from "./quality_workflow.mjs";
 import {releaseWorkflow} from "./release_workflow.mjs";
-import {experienceWorkflow} from "./experience_workflow.mjs";
+import {experienceWorkflow,identityWorkflow} from "./experience_workflow.mjs";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "script-desk-"));
 const python = process.env.WORKSPACE_PYTHON || "python";
@@ -211,21 +211,21 @@ try {
   await js("document.querySelector('#kind').value='generated'; document.querySelector('#upload button').click()");
   await ready("document.querySelectorAll('#sections textarea').length === 2");
   await js("const b=document.querySelector('#sections textarea'); b.value='Chiều hôm ấy, An trở lại bến sông. Chiếc đò của bà ngoại vẫn neo dưới gốc bàng.'; b.dispatchEvent(new Event('input')); document.querySelector('#save').click()");
-  await ready("document.querySelector('#meta').textContent.includes('#2')");
+  await ready("JSON.parse(el('metaTechnical').querySelector('pre').textContent).version===2&&el('meta').textContent.includes('Bản lưu 2')");
   await screenshot("editor");
   await js("document.querySelector('#versions').click()");
   await ready("!document.querySelector('#history').hidden");
   assert.equal(await js("document.querySelectorAll('.changed').length"),2);
   await screenshot("history");
   await js("document.querySelector('#restore').click()");
-  await ready("document.querySelector('#meta').textContent.includes('#3')");
+  await ready("JSON.parse(el('metaTechnical').querySelector('pre').textContent).version===3&&el('meta').textContent.includes('Bản lưu 3')");
   assert.equal(await js("document.querySelector('#sections textarea').value"),script.sections[0].text);
   assert.deepEqual(await js("fetch(document.querySelector('#json').href).then(r=>r.json())"),script);
   assert.equal(await js("fetch(document.querySelector('#txt').href).then(r=>r.text())"),script.sections.map(s=>s.text).join("\n\n")+"\n");
   await js("document.querySelector('#versions').click()");
   await ready("!document.querySelector('#history').hidden");
   await js("const rhs=document.querySelector('#against'); rhs.value=1; rhs.dispatchEvent(new Event('change'))");
-  await ready("document.querySelector('.pair strong')?.textContent.includes('#2') && document.querySelectorAll('#diff strong')[1]?.textContent.includes('#1')");
+  await ready("comparison?.version===2&&comparison.target===1&&document.querySelector('.pair strong')?.textContent.includes('Bản lưu 2')&&document.querySelectorAll('#diff strong')[1]?.textContent.includes('Bản lưu 1')");
   await js("const select=document.querySelector('#episodes'); select.selectedIndex=1; select.dispatchEvent(new Event('change'))");
   await ready("document.querySelector('#desk').hidden");
   assert.deepEqual(await js("[el('sections').children.length,el('save').disabled]"),[0,true]);
@@ -413,6 +413,7 @@ try {
     await qualityReviewWorkflow({js,ready,send,tmp,python});
     await intelligenceWorkflow({js,ready,send,choose,tmp,python,output:process.argv[2]});
     await experienceWorkflow({js,ready,send,choose,output:process.argv[2]});
+    await identityWorkflow({js,ready,send,python,output:process.argv[2]});
   }
   catch(error) {
     console.error('Studio workflow failure',error);

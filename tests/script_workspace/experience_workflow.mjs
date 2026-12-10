@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 
 export async function experienceWorkflow({js,ready,send,choose,output}) {
   const q=JSON.stringify,nfd='Tiếng Việt: người kể ở bến, những chuyện cũ. Ắ ễ ộ ữ ờ 😀'.normalize('NFD');
@@ -92,4 +94,97 @@ export async function experienceWorkflow({js,ready,send,choose,output}) {
   assert.ok(contrast>=4.5,'Normal text contrast');
   assert.deepEqual(await js(heldExpr),held);
   console.log('UX acceptance passed: exact selected/prepared context, atomic failed reads, stale expected revision, UTF-8 NFD exports, source/response files and tokens, pin isolation, keyboard/focus and 390/768/1440/1920 reflow.');
+}
+
+export async function identityWorkflow({js,ready,send,python,output}) {
+  const q=JSON.stringify;
+  const factory=spawnSync(python,['-c',"import sys,json;sys.path.insert(0,'tests/script_workspace');from test_intelligence import brief;print(json.dumps([brief(1),brief(2)]))"],{windowsHide:true});
+  assert.equal(factory.status,0,factory.stderr.toString());
+  const brief=JSON.parse(factory.stdout);
+  const fixture=await js(`(async()=>{
+    window.confirm=()=>true;
+    const enc=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+    await api('catalog',{story_id:'identity-review',episodes:[{episode:1,chapters:[2,2],title:'Chiếc ô'}]});
+    await api('story',{id:'identity-review',title:'Bến mưa · kiểm thử nhãn',language:'vi'});await reloadLibrary('identity-review');
+    const scope={story:library.story,episode:library.episode};
+    const base=await api('import',{episode:library.episode,parent:null,filename:'ban-goc.txt',kind:'external',bytes:enc('Bản gốc được giữ nguyên.')});
+    await api('production',{episode:library.episode,version:base.version,review:'todo'});
+    const collection=(await api('source_collection',{story:library.story,title:'Nguyên tác · bản kiểm thử',language:'vi'})).collection;
+    const request={story:library.story,collection,layout:'keep',files:[1,2].map(n=>({path:'chapter_'+n+'.txt',order:n,bytes:enc('Chapter '+n+String.fromCharCode(10,10)+'SOURCE ONLY SECRET '+n)}))};
+    let p=await api('source_preview',request);const originals=(await api('source_apply',{...request,token:p.token})).revisions;
+    const updated={...request,files:[{...request.files[1],bytes:enc('Chapter 2 revised'+String.fromCharCode(10,10)+'SOURCE ONLY SECRET 2')}]};
+    p=await api('source_preview',updated);const latest=(await api('source_apply',{...updated,token:p.token})).revisions[0];
+    await api('source_select',{...scope,expected:0,selection:{collection,current:[latest],history:[originals[0]]}});
+    for(let n=0;n<2;n++){const c=await api('characters',{story:library.story});await api('character_save',{story:library.story,revision:c.revision,character:{display:'Minh',original_names:['Minh '+n],first_chapter:1,known_through:1}});}
+    const candidates=[],runs=[],reports=[];
+    for(let n=0;n<2;n++){
+      const req={...scope,origin:'historical_unknown'};p=await api('workbench_prepare_preview',req);const run=await api('workbench_prepare',{...req,token:p.token,confirm:true});runs.push(run);
+      const request={...scope,run:run.id,committed_run:run.id,file:{filename:'trung-ten.json',bytes:enc(JSON.stringify({title_idea:'Chiếc ô '+n,sections:[{beat_id:'B'+(777+n),text:'Minh giữ chiếc ô bản '+n+'.'}]}))}};
+      p=await api('workbench_output',request);const candidate=await api('workbench_output',{...request,token:p.token,confirm:true});candidates.push(await api('workbench_read',{...scope,id:candidate.id}));
+      const review={...scope,target:{kind:'candidate',id:candidate.id},expected:1,use_saved_context:true,config:{}};
+      p=await api('quality_preview',review);reports.push(await api('quality_create',{...review,token:p.token,confirm:true}));
+    }
+    const state=await api('source_state',scope),revision=state.revisions.find(r=>r.id===latest);
+    const memory={...scope,collection,cutoff:2,files:${q(brief)}.map((brief,index)=>{const row=state.revisions.find(r=>r.id===(index===0?originals[0]:latest));return {filename:'ghi-nho-'+(index+1)+'.json',revision:row.id,representation:'original',bytes:enc(JSON.stringify({format:'story_memory/v0',chapter_order:index+1,source_version:row.original_sha256,brief_fingerprint:'synthetic-only',producer:'synthetic-only',brief}))};})};
+    p=await api('intelligence_import_preview',memory);const artifacts=(await api('intelligence_import_apply',{...memory,token:p.token,confirm:true})).artifacts,artifact=artifacts[1];
+    const packages=[];
+    for(const notes of ['Gói tham khảo A','Gói tham khảo B']){const request={...scope,collection,cutoff:2,artifacts,query:'Minh',strategy:'brief_bm25_v1',brief_language:'vi',k:10,max_passages:10,characters:10000,expected:1,include_current:true,owner_reviewed:true,notes};p=await api('intelligence_context_preview',request);packages.push(await api('intelligence_context_create',{...request,token:p.token,confirm:true}));}
+    await reloadLibrary();
+    return {scope,collection,originals,latest,candidates,runs,reports,packages,artifact,base:await api('read',{episode:library.episode,version:base.version}),pin:JSON.parse(library.rows.find(r=>r.id===library.episode).production),source:state};
+  })()`);
+  const secrets=[fixture.scope.story,fixture.collection,fixture.artifact,...fixture.candidates.flatMap(c=>[c.id,c.sha256]),...fixture.runs.flatMap(r=>[r.id,r.sha256]),...fixture.reports.flatMap(r=>[r.id,r.sha256]),...fixture.packages.flatMap(p=>[p.id,p.sha256]),...fixture.source.revisions.flatMap(r=>[r.canonical_id,r.document,r.original_sha256,r.prepared_sha256])].filter(v=>typeof v==='string'&&v.length>6);
+  async function click(id,condition='true'){await ready('true');await js(`el(${q(id)}).click()`);await ready(condition);}
+  async function clean(selector='body'){
+    const text=await js(`(()=>{const root=document.querySelector(${q(selector)});const visible=e=>{if(!e.getClientRects().length)return false;for(let p=e.parentElement;p;p=p.parentElement){if(p.hidden)return false;if(p.tagName==='DETAILS'&&!p.open&&!p.querySelector(':scope > summary')?.contains(e))return false;}return getComputedStyle(e).visibility!=='hidden';};const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const parts=[];while(walk.nextNode())if(visible(walk.currentNode.parentElement))parts.push(walk.currentNode.data);for(const e of root.querySelectorAll('input,textarea,select,[title]'))if(visible(e)){if(e.tagName==='SELECT')parts.push(...[...e.options].map(o=>o.text));else if(e.matches('input,textarea'))parts.push(e.value);parts.push(e.title||'');}return parts.join(String.fromCharCode(10));})()`);
+    for(const value of secrets)assert.equal(text.includes(value),false,'No normal identifier '+value+' at '+selector);
+    assert.doesNotMatch(text,/\b(?:[a-f\d]{32,64}|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\b/i);
+    assert.doesNotMatch(text,/(?:nguồn|revision|bản|lựa chọn|mùa|tập|kịch bản)\s*#\d+/iu);
+    assert.doesNotMatch(text,/\bB77[78]\b/);
+  }
+  async function advanced(id,values){
+    assert.equal(await js(`(()=>{const e=el(${q(id)});return !!e?.closest('details')&&!e.closest('details').open;})()`),true,'Collapsed '+id);
+    await js(`{const e=el(${q(id)});for(let p=e.closest('details');p;p=p.parentElement?.closest('details'))p.open=true;}`);
+    const text=await js(`el(${q(id)}).textContent`);for(const value of values)assert.ok(text.includes(String(value)),'Exact technical value '+value);
+    await js(`el(${q(id)}).closest('details').open=false`);
+  }
+  async function shot(name,target){if(!output)return;await mkdir(output,{recursive:true});await js(`el(${q(target)}).scrollIntoView({block:'start'});window.scrollBy(0,-160)`);const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(output,name+'.png'),Buffer.from(data,'base64'));}
+  await js('window.identityDownloads=[];window.identityDownloadOriginal=wbDownload;wbDownload=(bytes,filename)=>identityDownloads.push({bytes,filename})');
+  assert.ok(fixture.candidates.every(c=>c.payload.valid),'Valid synthetic independent candidates');
+  await js("showWorkspace('workbench').then(()=>uxStep('compare'))");await ready('wb.state!==null');
+  const labels=await js("[...el('wbCandidates').querySelectorAll('label strong')].map(e=>e.textContent)");assert.equal(new Set(labels).size,2);assert.ok(labels.every(s=>s.includes('trung-ten.json')));
+  await clean();
+  const technical=await js("[...el('wbCandidates').querySelectorAll('details')].map(d=>({open:d.open,text:d.textContent}))");
+  for(const c of fixture.candidates)assert.ok(technical.some(d=>!d.open&&d.text.includes(c.id)&&d.text.includes(c.sha256)));
+  await js(`{for(const e of el('wbCandidates').querySelectorAll('input'))e.checked=true;}`);await click('wbCompare','wb.compare?.length===2');assert.deepEqual((await js('wb.compare.map(c=>c.candidate.id)')).sort(),fixture.candidates.map(c=>c.id).sort());await clean();await shot('identity-candidates','wbComparison');
+  const chosen=fixture.candidates[1];await js(`el('wbReviewItem').value=${q(chosen.id)}`);await click('wbReadReview',`wb.reviewItem?.id===${q(chosen.id)}`);
+  await js("el('wbReviewStatus').value='reviewed';el('wbReviewNotes').value='Phiếu đúng bản thứ hai'");await click('wbSaveReview',"wb.reviewItem.review.notes==='Phiếu đúng bản thứ hai'");
+  assert.equal(await js(`api('workbench_read',wbData({id:${q(fixture.candidates[0].id)}})).then(c=>c.review.notes)`),'');
+  const run=fixture.runs[1];await js(`uxStep('response');el('wbRuns').value=${q(run.id)}`);await click('wbOpenRun',`wb.run?.id===${q(run.id)}`);await click('wbPackage',"identityDownloads.length===1");await clean();
+  await advanced('wbPackageStatusTechnical',[run.id]);
+  const exported=await js('identityDownloads[0]'),expected=await js(`api('workbench_export',wbData({id:${q(run.id)}}))`);assert.equal(createHash('sha256').update(Buffer.from(exported.bytes,'base64')).digest('hex'),expected.sha256);
+  await advanced('wbPackageStatusTechnical',[expected.sha256]);
+  await js("showWorkspace('quality')");await click('qcLoad','qc.catalog?.reports.length===2');
+  const reportLabels=await js("[...el('qcReports').options].slice(1).map(o=>o.text)");assert.equal(new Set(reportLabels).size,2);await clean();
+  await js(`el('qcReports').value=${q(fixture.reports[0].id)}`);await click('qcOpen',`qc.report?.id===${q(fixture.reports[0].id)}`);await clean();await advanced('qcDetails',[fixture.reports[0].id,fixture.reports[0].sha256,fixture.candidates[0].id]);await shot('identity-quality','qcIdentity');
+  await click('qcExportJson','identityDownloads.length===2');assert.equal(JSON.parse(Buffer.from((await js('identityDownloads[1]')).bytes,'base64').toString()).id,fixture.reports[0].id);
+  await click('qcCriticPreview','qc.critic');await click('qcCriticCreate','qc.criticRun');await clean();await advanced('qcStatusTechnical',[await js('qc.criticRun'),fixture.reports[0].id]);
+  await js("showWorkspace('sources')");await js(`el('sourceChapter').value=2;el('sourceChapter').dispatchEvent(new Event('change'))`);await ready('sourceRead?.chapter===2');await clean();const source=fixture.source.revisions.find(r=>r.id===fixture.latest);await advanced('sourceStatsTechnical',[fixture.latest,source.original_sha256,source.prepared_sha256]);
+  await js("el('sourceQuery').value='SOURCE ONLY'");
+  await js("el('sourceSearchForm').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))");await ready("el('sourceSearchResults').querySelector('button')!==null");await clean();await shot('identity-source','sourceReader');
+  await js("showWorkspace('intelligence')");await click('miLoad','mi.meta');await js(`el('miCollection').value=${q(fixture.collection)};el('miCutoff').value=2`);await click('miApplyScope','mi.catalog?.total===2');
+  await click('miSelectPage','mi.selected.size===2');await click('miViews',"el('miItems').children.length>0");await js("[...el('miItems').children].filter(c=>c.querySelector('h3').textContent.includes('Chương 2'))[0].querySelectorAll('button')[1].click()");await ready(`mi.review?.id===${q(fixture.artifact)}`);
+  const mappings=await js("[...el('miIdentityMappings').querySelector('select').options].map(o=>({value:o.value,label:o.text}))");assert.notEqual(mappings[1].label,mappings[2].label);assert.ok(mappings.slice(1).every(o=>o.label.includes('Minh')));await clean();await advanced('miReviewIdentityTechnical',[fixture.artifact]);await shot('identity-mapping','miReviewIdentity');
+  await js("el('miQueryText').value='Minh'");await click('miSearch','mi.searchResult?.results.length>0');await js("uxOpenInspector('retrieved')");assert.equal(await js('ux.active.value.configuration.strategy'),'brief_bm25_v1');assert.ok((await js('ux.active.value.evidence.length'))>0);await clean();await click('uxInspectorClose');
+  const packageLabels=await js("[...el('miPackages').options].slice(1).map(o=>o.text)");assert.equal(new Set(packageLabels).size,2);
+  for(const pack of fixture.packages){await js(`el('miPackages').value=${q(pack.id)}`);await click('miOpenPackage',`mi.package?.id===${q(pack.id)}`);await clean();await advanced('miPackageStatusTechnical',[pack.id,pack.sha256]);}
+  await click('miDownloadPackage','identityDownloads.length===3');const packageDownload=await js('identityDownloads[2]');assert.equal(createHash('sha256').update(Buffer.from(packageDownload.bytes,'base64')).digest('hex'),fixture.packages[1].sha256);
+  await click('miTaskPreview','mi.taskPreview');await click('miTaskCreate','mi.task');await clean();await advanced('miPackageStatusTechnical',[fixture.packages[1].id,await js('mi.task')]);await shot('identity-package','miPackageStatus');
+  await js("showWorkspace('workbench').then(()=>uxStep('compare'))");await ready('wb.state');await js(`{const c=[...el('wbCandidates').children].find(c=>c.querySelector('input')?.dataset.wbCandidate===${q(chosen.id)});[...c.querySelectorAll('button')].find(b=>b.textContent.includes('Đưa vào biên tập')).click();}`);await ready(`wb.promotion?.id===${q(chosen.id)}`);await click('wbPromote',"el('wbPromotionTarget').textContent.includes('Đã tạo bản biên tập mới')");await clean();
+  for(const page of ['library','characters','overview','settings','production']){await js(`showWorkspace(${q(page)})`);await clean();}
+  await js("el('handoffPanel').open=true;el('handoffForm').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))");await ready('handoffPreviewRequest!==null');await clean();await click('handoffCreate',"el('handoffStatus').textContent.includes('Đã lưu gói bàn giao')");await clean();await shot('identity-handoff','handoffHistory');
+  const after=await js(`(async()=>{const history=await api('history',{episode:library.episode});return {pin:JSON.parse((await api('library')).find(r=>r.id===library.episode).production),base:await api('read',{episode:library.episode,version:${fixture.pin.version}}),head:await api('read',{episode:library.episode,version:history[0].id}),originals:await Promise.all(${q(fixture.candidates.map(c=>c.id))}.map(id=>api('workbench_read',wbData({id}))))};})()`);
+  assert.deepEqual(after.pin,fixture.pin);assert.deepEqual(after.base,fixture.base);assert.deepEqual(after.head.script,chosen.payload.script);assert.deepEqual(after.originals.map(c=>[c.sha256,c.original_bytes]),fixture.candidates.map(c=>[c.sha256,c.original_bytes]));
+  for(const report of fixture.reports){const current=await js(`api('quality_read',{...qcData(),report:${q(report.id)}})`);assert.equal(current.sha256,report.sha256);assert.deepEqual(current.payload,report.payload);}
+  await js('wbDownload=identityDownloadOriginal');
+  console.log('PR76 F1 passed: duplicate filenames, independent runs/reports/source copies/memory packages; readable normal labels, exact collapsed IDs/hashes, exact compare/review/export/promotion targets, retained originals/pin and real retrieved scope/evidence.');
 }

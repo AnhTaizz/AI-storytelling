@@ -12,7 +12,8 @@ function uxTechnicalView(id,title="Kiểm tra dữ liệu kỹ thuật"){
 function uxSetSummary(id,value){const raw=el(id);if(!raw)return;let summary=el(id+"Readable");if(!summary){summary=node("div",undefined,"ux-summary");summary.id=id+"Readable";raw.closest("details")?.before(summary);}const signature=JSON.stringify(value);if(summary.dataset.signature===signature)return;summary.dataset.signature=signature;summary.replaceChildren();if(value!==null&&value!==undefined)summary.append(uxReadable(value));}
 function uxParseSummary(id){const raw=el(id);if(!raw||raw.dataset.uxContent===raw.textContent)return;raw.dataset.uxContent=raw.textContent;let value;try{value=JSON.parse(raw.textContent);}catch{value=raw.textContent||null;}
   if(id==="wbOutputReport"&&value&&typeof value==="object")value=Object.fromEntries(["filename","valid","error","narration_units","sections","length_compliant","contract"].filter(k=>value[k]!==undefined).map(k=>[k,value[k]]));
-  if(id==="wbPromotionReport"&&value&&typeof value==="object")value={candidate:uxArtifactName(wb.state.items.find(i=>i.id===value.candidate)||{}),scope:uxScopeLabel(value.scope),parent:value.parent?"Tạo bản mới theo bản biên tập đã lưu; pin sản xuất giữ nguyên":"Tạo bản biên tập đầu tiên",contract:value.contract,provenance:value.provenance?.input_provenance?.label};
+  if(id==="wbPromotionReport"&&value&&typeof value==="object")value={candidate:wbArtifactLabel(wb.state.items.find(i=>i.id===value.candidate)||{}),scope:uxScopeLabel(value.scope),parent:value.parent?"Tạo bản mới theo bản biên tập đã lưu; pin sản xuất giữ nguyên":"Tạo bản biên tập đầu tiên",contract:value.contract,provenance:value.provenance?.input_provenance?.label};
+  if(id==="qcComparison"&&value&&typeof value==="object"){const report=id=>qc.catalog.reports.find(r=>r.id===id);value={previous_report:report(value.previous)?uxReportLabel(report(value.previous)):"Báo cáo trước",current_report:report(value.current)?uxReportLabel(report(value.current)):"Báo cáo đang đối chiếu",matches:value.matches.map((m,i)=>({item:i+1,match:m.match==="exact_unique"?"Khớp duy nhất theo quy tắc":"Mới hoặc còn mơ hồ",current_status:qcStates[m.current_status],previous_status:m.previous_status?qcStates[m.previous_status]:"Chưa có đối chiếu duy nhất"})),notice:"Không tự chuyển trạng thái duyệt; định danh phát hiện giữ nguyên trong chi tiết."};}
   if(typeof value==="string"&&/[a-f0-9]{32}/i.test(value))value="Đã cập nhật kết quả. Danh tính chính xác nằm trong nâng cao.";
   uxSetSummary(id,value);}
 function uxStep(step){ux.step=step;for(const name of ["prepare","response","compare"]){el("uxStep-"+name).hidden=name!==step;el("uxStepButton-"+name).setAttribute("aria-pressed",String(name===step));}remember("writing-step",step);}
@@ -114,7 +115,7 @@ async function uxLoadInspector(){
     else {value=mode==="evidence"?mi.package?.payload:mi.contextPreview?.payload;if(!value)throw Error("Mở hoặc xem trước gói bằng chứng trước.");stage=mode==="evidence"?"evidence":"evidence-preview";}
     if(sequence!==ux.sequence||story!==library.story||episode!==library.episode)return;
     uxCommitInspector(value,stage);if(mode==="selected"){ux.selected=value;ux.selectedSignature=uxSignature();}uxInspectorState(({selected:"Nguồn đã chọn — chưa phải tác vụ đã chuẩn bị.",preview:"Bản xem trước — chưa lưu thành tác vụ.",prepared:"Tác vụ đã lưu — nội dung bất biến, chưa có bằng chứng provider đã dùng.",retrieved:"Đã truy xuất — chưa đồng nghĩa đã chọn vào gói hoặc gửi cho provider.",evidence:"Gói bằng chứng đã lưu — chưa đồng nghĩa đã dùng trong tác vụ.","evidence-preview":"Gói bằng chứng đang xem trước — chưa lưu.",quality:"Nguồn của báo cáo đã lưu — không phải bằng chứng đã dùng để sinh bản lịch sử."})[stage]+(stage==="quality"?" "+qcFreshness(qc.report):""));
-  }catch(error){if(sequence===ux.sequence){el("uxContextMode").value=ux.active?.mode||mode;uxInspectorState("Không đọc được ngữ cảnh mới. "+error.message+" Bản đã hiển thị và mọi nháp vẫn được giữ.","error");}throw error;}
+  }catch(error){if(sequence===ux.sequence){el("uxContextMode").value=ux.active?.mode||mode;uxInspectorState("Không đọc được ngữ cảnh mới. "+uxMessage(error.message)+" Bản đã hiển thị và mọi nháp vẫn được giữ.","error");}throw error;}
 }
 function uxReadonly(title,text,open=false){const d=panel("",title);d.removeAttribute("id");d.open=open;const box=node("textarea");box.readOnly=true;box.rows=8;box.value=text;box.setAttribute("aria-label",title);d.append(box);return d;}
 function uxPaged(parent,items,render,size=20){let offset=0;const more=action("Xem thêm",append,true);function append(){more.remove();for(const item of items.slice(offset,offset+size))parent.append(render(item));offset+=size;if(offset<items.length){more.textContent="Xem thêm (còn "+(items.length-offset)+")";more.className="ux-pagination";parent.append(more);}}append();}
@@ -129,7 +130,7 @@ function uxCommitInspector(value,stage){
   function commit(){ux.active=active;el("uxContextBody").replaceChildren(...body.childNodes);el("uxEvidenceBody").replaceChildren();}
   body.append(node("h3",stage==="retrieved"||pack&&!scope?"Phạm vi kiểm tra độc lập":uxScopeLabel(scope)),node("p",cutoff?"Chỉ được biết đến hết chương "+cutoff:"Chưa có cutoff được xác minh."));
   if(stage==="retrieved"){uxRenderRetrieval(retrieval,body);body.append(uxDetails("Snapshot truy xuất chính xác",value));commit();return;}
-  if(stage==="quality"&&value.context_error)body.append(node("p",value.context_error,"ux-warning"));
+  if(stage==="quality"&&value.context_error)body.append(node("p",uxMessage(value.context_error),"ux-warning"),uxDetails("Lỗi nguồn nguyên gốc",value.context_error));
   if(task&&value.origin?.startsWith("historical")){
     body.append(node("p",uxText(value.origin),"ux-warning"),node("p",value.historical_notes||"Không suy đoán ngữ cảnh sinh phản hồi."));
     if(value.original_input_artifacts?.length)body.append(uxReadable(value.original_input_artifacts.map(f=>({filename:f.filename,note:"Input do người dùng cung cấp, chưa xác minh provider đã dùng",utf8_bytes:f.size??f.bytes_length??"Chưa biết"}))));
@@ -191,11 +192,13 @@ async function uxSearchSource(query){
 }
 function uxSync(){
   if(typeof wb==="undefined"||typeof qc==="undefined"||typeof mi==="undefined")return;
+  uxRefreshTechnical();
   if(ux.pendingFocus&&!document.querySelector("main").inert)uxFocus(ux.pendingFocus);
   if(!el("uxInspector"))return;
   if(!ux.panelRestored&&library.episode){ux.panelRestored=true;if(preference("context-panel","closed")==="open"){el("uxInspector").hidden=false;document.body.classList.add("inspector-open");el("uxInspectButton").setAttribute("aria-expanded","true");uxInspectorState("Bảng đã mở lại theo tùy chọn. Đọc lại ngữ cảnh của đúng tập để tiếp tục.","stale");}}
   for(const label of el("seasons").options)label.textContent=label.textContent.replace(/ \(#\d+\)$/u,"");
   el("context").textContent=uxScopeLabel({story:library.story,season:library.season,episode:library.episode,chapters:library.rows.find(r=>r.id===library.episode)?.chapters});
+  if(library.current)uxSetTechnical("meta",{version:library.history[0]?.id,episode:library.episode,sections:library.current.script.sections.map((s,i)=>({section:i+1,beat_id:s.beat_id}))});
   el("worldTabs").hidden=!["characters","intelligence"].includes(studioPage);
   for(const field of document.querySelectorAll("[data-ux-historical]"))field.hidden=el("wbOrigin").value==="studio_prepared";
   const historicalHint=el("wbHistoricalNotes").closest("label").nextElementSibling;if(historicalHint?.tagName==="P")historicalHint.hidden=el("wbOrigin").value==="studio_prepared";
@@ -211,7 +214,7 @@ function uxSync(){
   else uxSetSummary("miSearchStatus",null);
   if(mi.contextPreview)uxSetSummary("miContextReport",{cutoff:mi.contextPreview.payload.cutoff,current:Boolean(mi.contextPreview.payload.current_episode_source),selected:mi.contextPreview.payload.retrieval.evidence.length,omitted:mi.contextPreview.payload.retrieval.omitted.length,confirmed:mi.contextPreview.payload.owner_reviewed});
   else uxSetSummary("miContextReport",null);
-  if(qc.report){el("qcIdentity").textContent="Báo cáo đã lưu · "+(qc.report.payload.target.kind==="editorial"?"bản biên tập "+qc.report.payload.target.id:"bản viết nhập ngoài");const section=qc.report.payload.script?.sections?.[Number(el("qcSection").value)],links=qc.report.payload.references.links.filter(r=>r.section===section?.beat_id);uxSetSummary("qcEvidence",links.length?links.map(r=>({chapter:r.chapter,text:r.text,notes:r.notes,status:r.status,scope:r.scope})):"Chưa có liên kết của đúng bản và đoạn này. Nội dung nguồn đã ghim có thể kiểm tra trong bảng ngữ cảnh; không suy ra đúng sự thật.");}
+  if(qc.report){el("qcIdentity").textContent=uxReportLabel(qc.report);const section=qc.report.payload.script?.sections?.[Number(el("qcSection").value)],links=qc.report.payload.references.links.filter(r=>r.section===section?.beat_id);uxSetSummary("qcEvidence",links.length?links.map(r=>({chapter:r.chapter,text:r.text,notes:r.notes,status:r.status,scope:r.scope})):"Chưa có liên kết của đúng bản và đoạn này. Nội dung nguồn đã ghim có thể kiểm tra trong bảng ngữ cảnh; không suy ra đúng sự thật.");}
 }
 if(typeof wb==="undefined"||typeof qc==="undefined"||typeof mi==="undefined"){
   el("message").textContent="Studio chưa tải đủ các màn hình. Kiểm tra cửa sổ máy chủ rồi tải lại trang trước khi làm việc. Không có dữ liệu nào được tự gửi lại.";
@@ -223,7 +226,7 @@ wbShowSnapshot=function(snapshot,runId=null){uxBaseSnapshot(snapshot,runId);wb.d
 const uxBaseRun=wbCommitRun;
 wbCommitRun=function(run){uxBaseRun(run);uxStep("response");uxSetSummary("wbRunIdentity",{scope:uxScopeLabel(run.payload.scope),status:wbStatuses[run.review.status],origin:run.input_provenance?.label,provider_usage:"Chưa có bằng chứng provider đã sử dụng input"});};
 const uxBasePackage=miCommitPackage;
-miCommitPackage=function(value){uxBasePackage(value);el("miPackageStatus").textContent="Đang mở gói đã lưu đến chương "+value.cutoff+". Chưa có tác vụ được chọn cho gói này. Danh tính đầy đủ trong nâng cao.";};
+miCommitPackage=function(value){uxBasePackage(value);uxStatus("miPackageStatus","Đang mở "+uxPackageLabel(value,mi.catalog.packages)+". Chưa chọn tác vụ cho gói này.",{package:value.id,sha256:value.sha256,collection:value.collection});};
 const uxBasePage=showWorkspace;
 showWorkspace=async function(page,focus=true){
   const result=uxBasePage(page,focus);el("worldTabs").hidden=!["characters","intelligence"].includes(studioPage);uxSync();
@@ -240,5 +243,5 @@ openEpisode=async function(...args){const before=[library.story,library.episode]
 bind("uxInspectorClose","click",uxCloseInspector);bind("uxContextRefresh","click",uxLoadInspector);bind("uxContextMode","change",uxLoadInspector);
 wbPage.addEventListener("input",uxSync);miPage.addEventListener("input",uxSync);
 window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!document.body.classList.contains("focus-mode")&&!el("uxInspector").hidden)uxCloseInspector();},true);
-showWorkspace(studioPages[requestedStudioPage]?requestedStudioPage:"script",false).catch(error=>{el("message").textContent=error.message;});
+showWorkspace(studioPages[requestedStudioPage]?requestedStudioPage:"script",false).catch(error=>{el("message").textContent=uxMessage(error.message);el("errorDetails").replaceChildren(uxDetails("Chi tiết lỗi",error.message));});
 }

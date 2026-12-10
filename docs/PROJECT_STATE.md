@@ -10,6 +10,10 @@ See [reference/audit and measurement protocol](product/UX_REFERENCE_REVIEW_20261
 and the [Vietnamese workflow guide](guides/script-workspace/VIET_VOI_STUDIO.md).
 The prior Phase 11B-A patch remains preserved as PR #75 and is reused unchanged
 in this branch; it has not been merged by this task. Independent review is pending.
+Final UX review accepted `8a56a44` in principle and requested the focused F1 cleanup
+of residual technical identities. Normal labels now use human names/local ordinals;
+exact identities remain in collapsed details. The [follow-up and dependency plan](product/UX_ACCEPTANCE_20261210.md#pr-76-final-consistency-follow-up--f1)
+preserve both PR branches: merge/closing either PR still requires owner disposition.
 The [MCP Bridge specification](product/MCP_BRIDGE_SPEC_V1.md) is for a separate future
 reviewed PR; no bridge, public endpoint or ChatGPT connection is implemented here.
 Schema v8, default generation and retrieval behavior remain unchanged. Personal

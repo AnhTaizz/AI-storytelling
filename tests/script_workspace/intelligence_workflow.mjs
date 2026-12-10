@@ -137,7 +137,7 @@ async function sourceRevisionConflict({js,ready,click,held,before}) {
   const revisions=await js("(async()=>{const s=await api('source_state',wbData()),old=s.selection.current[0],req={story:library.story,collection:mi.scope.collection,layout:'keep',files:[{path:'chapter_2.txt',order:2,bytes:btoa('Changed chapter 2\\n\\nNew source revision.')}]};const p=await api('source_preview',req),revision=(await api('source_apply',{...req,token:p.token})).revisions[0];await api('source_select',{...wbData(),expected:s.selection_revision,selection:{...s.selection,current:[revision,...s.selection.current.slice(1)]}});return {old,revision,expected:s.selection_revision+1}})()");
   const committed=await js('({id:mi.package.id,sha256:mi.package.sha256,run:mi.task})');
   await click('miContextPreview',"el('message').textContent.includes('Xung đột chương 2')");
-  assert.equal(await js(`el('message').textContent.includes('#${revisions.old}')&&el('message').textContent.includes('#${revisions.revision}')`),true);
+  assert.equal(await js(`el('errorDetails').textContent.includes('#${revisions.old}')&&el('errorDetails').textContent.includes('#${revisions.revision}')&&!el('message').textContent.includes('#${revisions.old}')`),true);
   const error=await js(`api('intelligence_context_create',{...${JSON.stringify(old.request)},expected:${revisions.expected},token:${JSON.stringify(old.token)},confirm:true}).then(()=>false,e=>e.message)`);
   assert.match(error,/Xung đột chương 2/);
   assert.equal(await js("(async()=>{const c=await api('intelligence_catalog',miData()),w=await api('workbench_list',wbData());return c.packages.length===2&&w.items.filter(i=>i.kind==='run').length===2})()"),true);

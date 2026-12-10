@@ -162,7 +162,7 @@ function renderStudio(summary,info) {
   studioInfo=info;
   if(!library.current)showEstimate();
   const row=library.rows.find(r=>r.id===library.episode),production=JSON.parse(row?.production || "{}");
-  el("studioVersions").dataset.savedLabel="Nháp "+(row?.latest ? "#"+row.latest : "—")+" · Sản xuất "+(production.version ? "#"+production.version : "chưa ghim");
+  el("studioVersions").dataset.savedLabel="Nháp: "+(row?.latest ? uxVersionLabel(row.latest) : "chưa có")+" · Sản xuất: "+(production.version ? uxVersionLabel(production.version) : "chưa ghim");
   el("productionEmpty").hidden=Boolean(row);el("productionContent").hidden=!row;
   document.querySelectorAll("[data-story-empty]").forEach(n=>n.hidden=Boolean(library.story));
   renderStudioOverview(summary);
@@ -177,7 +177,7 @@ function renderStudioOverview(summary) {
     ["Chuẩn bị kịch bản hoàn tất",summary.preparation.done]].map(([label,count])=>{const c=node("div",undefined,"metric");c.append(node("span",label),node("strong",count));return c;}));
   el("recentWork").replaceChildren(...(summary.recent.length ? summary.recent.map(r=>{
     const card=node("div",undefined,"recent-row");card.append(node("div",r.story_title+" / "+r.season_title+" · Tập "+r.number),
-      node("span","Bản #"+r.version+" · "+r.created+" UTC", "muted"),action("Tiếp tục biên tập →",()=>goStudioEpisode(r.story,r.season,r.episode)));return card;
+      node("span","Bản mới nhất · "+r.created+" UTC", "muted"),action("Tiếp tục biên tập →",()=>goStudioEpisode(r.story,r.season,r.episode)));return card;
   }) : [node("p","Chưa có bản kịch bản. Tạo tác phẩm, mùa và tập rồi nhập lời dẫn để bắt đầu.","workspace-empty")]));
 }
 async function refreshStudioOverview() {
@@ -192,9 +192,9 @@ function renderStudioSourceSummary(state,unavailable=false) {
   const row=library.rows.find(r=>r.id===library.episode),production=JSON.parse(row?.production || "{}");
   el("productionSummary").querySelectorAll(".input-summary").forEach(n=>n.remove());
   const inputs=node("p",unavailable ? "Nguồn chưa cập nhật: không tải được lựa chọn đã lưu. Thông tin trước có thể đã cũ; mở lại Sản xuất để thử lại. Bản nháp được giữ." :
-    "Phạm vi: "+(row?.chapters || "chưa khai báo")+" · Lựa chọn nguồn #"+state.selection_revision+
+    "Phạm vi: "+(row?.chapters || "chưa khai báo")+
     " · "+(state.selection ? "Đã ghim bộ nguồn; xem trước để kiểm tra lại" : "Thiếu bộ nguồn đã ghim")+
-    " · "+(production.version ? "Dùng đúng bản sản xuất đã lưu" : "Thiếu bản sản xuất"),"input-summary");el("productionSummary").append(inputs);
+    " · "+(production.version ? "Dùng đúng bản sản xuất đã lưu" : "Thiếu bản sản xuất"),"input-summary");inputs.id="productionSourceStatus";el("productionSummary").append(inputs);uxSetTechnical("productionSourceStatus",{unavailable,selection_revision:state?.selection_revision,selection:state?.selection});
 }
 async function refreshStudioSourceSummary() {
   const story=library.story,episode=library.episode;
@@ -211,7 +211,7 @@ function renderStoryCards() {
   if(!el("storyCards").children.length)el("storyCards").append(node("p","Không có tác phẩm phù hợp. Thử đổi tìm kiếm hoặc tạo tác phẩm đầu tiên.","workspace-empty"));
   el("episodeList").replaceChildren(...episodeRows(library.rows,library.story,library.season).map(row=>{
     const p=JSON.parse(row.production),item=node("div",undefined,"episode-row");item.append(node("div","Tập "+row.number+(row.title ? " · "+row.title : "")),
-      node("span",(row.chapters || "Chưa khai báo chương")+" · "+(states[p.script] || states.todo)+" · Nháp "+(row.latest ? "#"+row.latest : "—"),"muted"),
+      node("span",(row.chapters || "Chưa khai báo chương")+" · "+(states[p.script] || states.todo)+" · Nháp "+(row.latest ? "đã có bản lưu" : "chưa có"),"muted"),
       action("Mở kịch bản →",()=>goStudioEpisode(row.story,row.season,row.id)));return item;
   }));
   setLibraryView(preference("library-view","grid"));

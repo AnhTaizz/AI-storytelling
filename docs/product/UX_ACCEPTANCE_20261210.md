@@ -94,3 +94,46 @@ retry passed. Nine existing environment-gated tests remain declared (optional ML
 stack/private corpus); no models were installed or run. Committed-HEAD coverage
 and exact-HEAD GitHub CI are recorded in the PR, not inferred from working-tree
 results. No schema change, provider call, TTS, GPU, research run or live MCP bridge.
+
+## PR #76 final consistency follow-up · F1
+
+The follow-up is presentation-only. It audits normal labels and success/error
+messages in all workspaces: quality identity/critic/catalog, memory review/mapping/
+packages, source reader/search/selection/links, Workbench exports/promotion,
+editorial history/production pins, handoff and batch controls. Human labels use
+filenames where the existing API supplies them, otherwise chapter/cutoff, creation
+date and a local display ordinal. Source and memory catalogs do not expose original
+filenames; this change does not invent one or change their API. Exact IDs remain
+option values, dataset targets and request identities. Duplicate labels are
+disambiguated within the displayed catalog, never merged or used as database keys.
+
+Exact metadata remains in initially collapsed native disclosures. Original errors
+with IDs stay in error details; the normal message retains the reason/chapter.
+No narrative text, immutable output, checksum, source binding, generation prompt,
+retrieval behavior, schema or export contract is altered. The displayed ordinal
+is local, not a persisted version number or experimental-candidate lineage.
+
+The focused synthetic browser fixture has two same-filename independent
+candidates, independent runs, multiple quality reports, source revisions and memory
+packages, plus same-name character choices. It checks normal text/options/tooltips,
+exact IDs/hashes after opening details, compare/review/export/promotion targets,
+download hashes, immutable originals/reports, production pin retention and actual
+retrieved evidence/cutoff. Older checks which expected a visible raw identifier now
+assert its exact value in technical details as well as the readable normal label.
+No domain assertion is removed. Updated screenshots use only this synthetic fixture.
+
+### Proposed dependency/merge plan · requires owner authorization
+
+1. Leave both PRs and branches intact during final review. PR #76 contains exact
+   commit `9c552bfe03d38477953085414a20baff6c08f4cc` from still-open #75, followed by
+   the UX changes and this focused fix. No rebase, cherry-pick, force push or silent
+   retarget is needed.
+2. Recommended: after explicit owner authorization and successful CI on the exact
+   reviewed HEAD, merge **#76 once with a normal merge commit** into the verified
+   base. This integrates #75's exact commit as an ancestor too.
+3. Verify actual merge parents, reviewed tree, reachability of `9c552bf` from main,
+   and successful post-merge CI. Only then close **#75 as superseded by #76**, with
+   the owner-approved disposition/link; do not merge its changes a second time.
+4. Retain both feature branch references and all worktrees. This follow-up does not
+   execute any merge or PR closure. If the owner instead merges #75 first, verify
+   the changed base and rerun checks/review for #76 before its merge.

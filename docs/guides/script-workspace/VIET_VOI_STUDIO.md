@@ -22,6 +22,21 @@ Thanh chọn truyện/mùa/tập ở phía trên luôn xác định đích đang
 không gian giữ nguyên nháp, tệp và preview. Đổi tập khi có thay đổi chưa lưu sẽ hỏi;
 hủy hoặc tải lỗi giữ lựa chọn và nội dung cũ.
 
+Tên file, chương, ngày tạo và tên truyện/tập là nhãn chính. Nếu trùng tên, Studio
+thêm **bản ghi 1/2…**; bản thảo dùng **Bản lưu 1/2…**, nguồn dùng **bản nguồn 1/2…**.
+Đây là số thứ tự cục bộ trong danh mục đang xem, có thể khác ở danh mục/trang khác;
+không phải mã database, thứ tự thử nghiệm hay bằng chứng hai bản có cùng danh tính.
+Chọn bản dựa vào tên, phạm vi và nội dung. Studio vẫn gửi đúng ID gốc bên trong.
+
+Mở **Danh tính…**, **Danh tính input và revision quy tắc**, hoặc chi tiết tương ứng
+để xem nguyên ID, SHA-256, binding nguồn và provenance. Các mục này mặc định thu gọn.
+Báo lỗi có định danh kỹ thuật giữ nguyên nội dung đầy đủ ở **Chi tiết lỗi**; dòng
+thông báo chính vẫn nêu nguyên nhân/phạm vi để xử lý. Thông tin nguồn, cảnh báo thiếu
+bằng chứng và query/engine truy xuất không bị bỏ đi.
+
+File ZIP/JSON/TXT và manifest xuất ra giữ nguyên hợp đồng tương thích, byte, tên
+artifact và checksum; thay nhãn giao diện không đổi nội dung gói hay bản ghim.
+
 ![Bản thảo mặc định với dữ liệu tiếng Việt tổng hợp](screenshots/phase11b-ux/manuscript.png)
 
 ## Làm việc với lời dẫn
@@ -106,3 +121,12 @@ riêng. Studio không gọi TTS, tạo video hoặc xuất bản tự động.
 
 MCP mới có [đặc tả cho PR sau](../../product/MCP_BRIDGE_SPEC_V1.md). Chưa có kết nối
 ChatGPT đang chạy. Sao chép/xuất/nhập thủ công vẫn dùng được khi chưa triển khai MCP.
+
+## Ảnh kiểm tra nhãn với dữ liệu tổng hợp
+
+- [Hai candidate trùng tên, vẫn chọn riêng](screenshots/phase11b-ux/identity-candidates.png).
+- [Báo cáo đúng candidate, không lộ ID mặc định](screenshots/phase11b-ux/identity-quality.png).
+- [Phiếu bộ nhớ và mapping nhân vật](screenshots/phase11b-ux/identity-mapping.png).
+- [Nguồn có nhiều bản và kết quả tìm](screenshots/phase11b-ux/identity-source.png).
+- [Gói nhớ và tác vụ ngoại tuyến](screenshots/phase11b-ux/identity-package.png).
+- [Lịch sử bàn giao đúng bản sản xuất](screenshots/phase11b-ux/identity-handoff.png).

@@ -81,7 +81,7 @@ export async function studioConsistencyWorkflow({js,ready,choose,waitFor}) {
     const handoffToken=await js("handoffPreviewRequest.token");
     await js("showWorkspace('sources');el('sourceSelection').open=true;document.querySelector('#sourceContextForm button').click()");
     await ready("el('message').textContent.includes('Đã ghim bộ phiên bản nguồn')");
-    assert.equal(await js("document.querySelector('#productionSummary .input-summary').textContent.includes('Lựa chọn nguồn #2')"),true);
+    assert.equal(await js("JSON.parse(el('productionSourceStatusTechnical').querySelector('pre').textContent).selection_revision===2&&document.querySelector('#productionSummary .input-summary').textContent.includes('Đã ghim')"),true);
     assert.equal(await js("handoffPreviewRequest.token"),handoffToken);
     assert.deepEqual(await js(snapshot),held);
     await js("reviewFailAction='source_state';document.querySelector('#sourceContextForm button').click()");
@@ -89,14 +89,14 @@ export async function studioConsistencyWorkflow({js,ready,choose,waitFor}) {
     assert.equal(await js("document.querySelector('#productionSummary .input-summary').textContent.includes('chưa cập nhật')"),true);
     assert.deepEqual(await js(snapshot),held);
     await js("reviewFailAction=null;showWorkspace('production')");
-    await ready("document.querySelector('#productionSummary .input-summary').textContent.includes('Lựa chọn nguồn #3')");
+    await ready("JSON.parse(el('productionSourceStatusTechnical').querySelector('pre').textContent).selection_revision===3&&document.querySelector('#productionSummary .input-summary').textContent.includes('Đã ghim')");
     assert.equal(await js("handoffPreviewRequest.token"),handoffToken);
     assert.deepEqual(await js(snapshot),held);
     assert.deepEqual(await js("reviewCalls.filter(a=>['library','stories','seasons','history','read','studio_info'].includes(a))"),[],"No episode reconstruction to refresh summaries");
     assert.deepEqual(await js(view),committed);
     // Restore uses the committed comparison even if a control has a pending value.
     await js("showWorkspace('script');el('prior').value="+fixture.first+";el('restore').click()");
-    await ready("el('message').textContent.includes('Đã lưu bản #')");
+    await ready("el('message').textContent.includes('Đã lưu bản mới')&&JSON.parse(el('messageTechnical').querySelector('pre').textContent).version===library.history[0].id");
     assert.equal(await js("library.history[0].restored"),fixture.second);
     assert.equal(await js("library.current.script.sections[0].text"),"Bản chỉnh sửa thứ hai.");
     assert.equal(await js("JSON.parse(library.rows.find(r=>r.id===library.episode).production).version"),fixture.first);

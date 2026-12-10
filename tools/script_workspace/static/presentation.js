@@ -5,6 +5,8 @@ const uxTechnical=/^(id|.*_id|.*_ids|sha256|.*_sha256|fingerprint|.*_fingerprint
 function uxText(value){if(value===null||value===undefined)return "Chưa biết";return uxValues[String(value)]??String(value);}
 function uxDetails(title,value){const d=panel("",title);d.removeAttribute("id");d.className="technical-inspection";d.append(node("pre",typeof value==="string"?value:JSON.stringify(value,null,2)));return d;}
 function uxReadable(value,depth=0){
+  if(typeof value==="string"&&/^[a-f\d]{32,64}$/i.test(value))return uxDetails("Danh tính chính xác",value);
+  if(value&&typeof value==="object"&&!Array.isArray(value)&&value.story&&value.episode&&"chapters" in value){const box=node("div");box.append(node("p",uxScopeLabel(value)),uxDetails("Phạm vi và danh tính chính xác",value));return box;}
   if(value===null||typeof value!=="object")return node("span",uxText(value));
   if(depth>5)return uxDetails("Xem đầy đủ dữ liệu lồng nhau",value);
   if(Array.isArray(value)){
@@ -15,7 +17,7 @@ function uxReadable(value,depth=0){
   }
   const dl=node("dl",undefined,"readable-summary"),technical={};
   for(const [key,v] of Object.entries(value)){
-    if(uxTechnical.test(key)){technical[key]=v;continue;}
+    if(uxTechnical.test(key)||/^(story|season|episode|version|.*_version|parent|restored|document|artifact|run|identities|binding|.*_binding|approved_stream)$/.test(key)||typeof v==="string"&&/^[a-f\d]{32,64}$/i.test(v)){technical[key]=v;continue;}
     const dd=node("dd");dd.append(uxReadable(v,depth+1));dl.append(node("dt",uxLabels[key]||key.replaceAll("_"," ")),dd);
   }
   const box=node("div");box.append(dl);if(Object.keys(technical).length)box.append(uxDetails("Danh tính và dữ liệu kỹ thuật",technical));return box;
@@ -37,3 +39,29 @@ function uxArtifactReadView(item){
 }
 function uxScopeLabel(scope){const story=library.stories?.find(s=>s.id===scope?.story),season=library.seasons?.find(s=>s.id===scope?.season),ep=library.rows.find(r=>r.id===scope?.episode);return [story?.title,season?.title,ep?"Tập "+ep.number+(ep.title?": "+ep.title:""):null,scope?.chapters?"Chương "+scope.chapters:null].filter(Boolean).join(" · ")||"Chưa chọn tập";}
 function uxSize(text){const value=String(text??"");return {characters:[...value].length,bytes:new TextEncoder().encode(value).length};}
+function uxMessage(text){return String(text).replace(/\b[a-f\d]{32,64}\b/gi,"[bản ghi trong chi tiết]").replace(/#\d+/g,"[bản trong chi tiết]");}
+
+// Display ordinals are local to the supplied catalog. They are never action values.
+function uxOrdinal(item,peers){const index=peers.findIndex(p=>String(p.id)===String(item?.id));return index<0?null:peers.length-index;}
+function uxNamed(item,peers,prefix="Bản ghi"){
+  const nameOf=p=>{const value=p?.display||p?.title||p?.filename||p?.payload?.filename;return value&&!/[a-f\d]{32}/i.test(value)?value:prefix;};
+  const label=nameOf(item),matches=peers.filter(p=>nameOf(p)===label);
+  const ordinal=uxOrdinal(item,matches);
+  return label+(matches.length>1&&ordinal?" · bản ghi "+ordinal:"");
+}
+function uxVersionLabel(identity,history=library.history){const row=history.find(r=>String(r.id)===String(identity));const ordinal=uxOrdinal(row,history);return ordinal?"Bản lưu "+ordinal+(row.filename&&!/[a-f\d]{32}/i.test(row.filename)?" · "+row.filename:""):"Bản lưu ngoài danh mục hiện tại";}
+function uxSourceLabel(row,revisions=sourceState.revisions){if(!row)return "Bản nguồn chưa có trong danh mục";const peers=revisions.filter(r=>r.collection===row.collection&&r.chapter===row.chapter),ordinal=uxOrdinal(row,peers);return "Chương "+row.chapter+(ordinal?" · bản nguồn "+ordinal:"")+(row.created?" · "+row.created+" UTC":"");}
+function uxPackageLabel(item,peers){const ordinal=uxOrdinal(item,peers);return "Gói đến chương "+item.cutoff+(ordinal?" · bản "+ordinal:"")+(item.created?" · "+item.created+" UTC":"");}
+function uxMemoryLabel(item,peers){return uxNamed(item,peers,"Brief")+" · chương "+item.chapter+(item.created?" · "+item.created+" UTC":"");}
+function uxSectionLabel(script,beat){const index=script?.sections.findIndex(s=>s.beat_id===beat)??-1;return index>=0?"Đoạn "+(index+1):"Đoạn đã ghim (xem chi tiết)";}
+function uxQualityTarget(target,catalog=qc.catalog){if(target.kind==="editorial")return uxVersionLabel(target.id,catalog?.versions||library.history);const candidate=catalog?.candidates.find(c=>c.id===target.id);return candidate?uxNamed(candidate,catalog.candidates,"Bản viết nhập ngoài"):"Bản viết nhập ngoài";}
+function uxReportLabel(report,catalog=qc.catalog){const ordinal=uxOrdinal(report,catalog?.reports||[]),target=report.payload?.target||{kind:report.target_kind,id:report.target_id};return "Báo cáo"+(ordinal?" "+ordinal:"")+" · "+uxQualityTarget(target,catalog)+(report.created?" · "+report.created+" UTC":"");}
+function uxSetTechnical(identity,value,title="Danh tính, revision và checksum chính xác"){
+  const anchor=el(identity);let details=el(identity+"Technical");
+  if(value===null){if(details)details.hidden=true;return;}
+  if(!details){details=uxDetails(title,value);details.id=identity+"Technical";(anchor.closest("label")||anchor).after(details);}
+  else details.querySelector("pre").textContent=typeof value==="string"?value:JSON.stringify(value,null,2);
+  details.dataset.uxDetailFor=identity;details.dataset.message=anchor.textContent;details.hidden=false;
+}
+function uxStatus(identity,label,technical){el(identity).textContent=label;uxSetTechnical(identity,technical);}
+function uxRefreshTechnical(){for(const details of document.querySelectorAll("[data-ux-detail-for]")){const anchor=el(details.dataset.uxDetailFor);details.hidden=!anchor||!anchor.textContent||anchor.textContent!==details.dataset.message;}}

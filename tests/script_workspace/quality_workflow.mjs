@@ -158,7 +158,7 @@ export async function qualityReviewWorkflow({js,ready,send,tmp,python}) {
   const run=await js('qc.criticRun');await click('qcCriticOpen',`wb.run.id===${q(run)}`);
   const directory=path.join(tmp,'quality-review-packages');await mkdir(directory);
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:directory});
-  await click('wbPackage',"el('wbPackageStatus').textContent.includes('SHA256')");
+  await click('wbPackage',"el('wbPackageStatus').textContent.includes('Đã tải gói')&&el('wbPackageStatusTechnical').textContent.includes(wb.run.id)");
   async function downloaded(id){for(let i=0;i<100;i++){try{return await readFile(path.join(directory,'workbench-'+id+'.zip'));}catch{await new Promise(r=>setTimeout(r,100));}}throw Error('Critic ZIP download timed out');}
   function verify(raw,id,nearLimit=false){const filename=path.join(directory,'workbench-'+id+'.zip');const result=spawnSync(python,['-c',[
     'import sys,zipfile,json,hashlib',

@@ -63,7 +63,7 @@ export async function releaseWorkflow({js,ready,send,choose,python,output,root,d
   assert.equal(JSON.stringify(memoryPackage.payload).includes('SECRET 4'),false);mark('7 · cutoff-safe evidence package committed');
   await click('miTaskPreview','mi.taskPreview');await click('miTaskCreate','mi.task');
   const direct=await js('mi.task');await click('miTaskOpen','wb.run?.id==='+q(direct));mark('8 · supplemental-evidence Direct Writer run prepared offline');
-  await click('wbPackage',"el('wbPackageStatus').textContent.includes('SHA256')");
+  await click('wbPackage',"el('wbPackageStatus').textContent.includes('Đã tải gói')&&el('wbPackageStatusTechnical').textContent.includes(wb.run.id)");
   const taskZip=await js('api("workbench_export",wbData({id:wb.run.id}))');await writeFile(path.join(downloads,'direct-task.zip'),Buffer.from(taskZip.bytes,'base64'));
   async function response(name,content){await choose('#wbResponse',name,content);await click('wbOutputPreview','wb.output');assert.equal(await js('wb.output.report.valid'),true);await click('wbOutputApply','!wb.output');}
   const long30=await readFile(path.join(inputs,'narration-30m.json'),'utf8');
