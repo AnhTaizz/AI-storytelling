@@ -134,7 +134,7 @@ bind("batchChapterPreview","click",async()=>{
   for(const chunk of prepared)for(const row of chunk.rows){const d=chunk.report.documents.find(d=>d.chapter===Number(row.order.value)),others=[...matching.get(d.original_sha256)].filter(n=>n!==d.chapter);if(others.length)row.status.textContent+=" · Cảnh báo: cùng byte với chương "+others.join(", ")+". Kiểm tra ánh xạ; không tự gộp danh tính.";}
   batchState.chunks=prepared;batchState.next=0;el("batchChapterApply").disabled=false;
   batchState.sourcePlan=plan;
-  batchReport("batchSourcePlanReport",{collection_reviewed:plan.collection,approved_stream:plan.stream,manifest_sha256:plan.manifest_sha256,files:plan.documents.length,missing:plan.missing});
+  batchReport("batchSourcePlanReport",{collection_reviewed:plan.collection,approved_stream:plan.stream,manifest_sha256:plan.manifest_sha256,files:plan.documents.length,missing:plan.missing,observed:{verified_batches:prepared.map(c=>({index:c.request.index,documents:c.report.documents}))}});
   el("batchChapterStatus").textContent="Đã xác minh đủ "+batchState.chapters.length+" chương / "+prepared.length+" lô · "+plan.collection.title+" · "+plan.collection.language+" · "+(/[a-f\d]{32}/i.test(plan.stream)?"Luồng nhập đã ghim · danh tính trong chi tiết":"stream "+plan.stream)+" · Thiếu chương: "+(plan.missing.join(", ")||"không")+". "+(plan.manifest_sha256 ? "Manifest và byte gốc đã kiểm tra." : "Nhập TXT không có manifest.")+" Xác nhận lưu từng lô; dữ liệu đã lưu được giữ.";
 });
 bind("batchChapterApply","click",async()=>{

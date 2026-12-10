@@ -37,6 +37,13 @@ export async function batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor
     await js("batchState.chapters[1].order.value=2;el('batchChapterPreview').click()");await ready("batchState.chunks.length===14");
     assert.doesNotMatch(await js("el('batchChapterStatus').textContent"),/[a-f\d]{32}/i);
     assert.ok((await js("JSON.parse(el('batchSourcePlanReport').textContent).approved_stream")).includes(await js("el('batchCollection').value")));
+    const verified=await js("JSON.parse(el('batchSourcePlanReport').textContent).observed.verified_batches");
+    assert.deepEqual(verified,await js("batchState.chunks.map(c=>({index:c.request.index,documents:c.report.documents}))"));
+    assert.equal(verified[0].documents[0].original_sha256,createHash('sha256').update(await readFile(chapterFiles[0])).digest('hex'));
+    assert.equal(await js("el('batchSourcePlanReport').closest('details').open"),false);
+    await js("el('batchSourcePlanReport').closest('details').open=true");
+    assert.ok((await js("el('batchSourcePlanReport').textContent")).includes(verified[0].documents[0].document_id));
+    await js("el('batchSourcePlanReport').closest('details').open=false");
     assert.equal(await js("batchState.chunks.every(c=>c.request.files.length<=25)"),true);
     await js("el('batchChapterApply').click()");await ready("batchState.next===1");
     await js("batchFail='batch_sources_apply';el('batchChapterApply').click()");await ready("el('message').textContent==='Lỗi thử lô'");
