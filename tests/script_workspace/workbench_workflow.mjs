@@ -41,7 +41,7 @@ export async function workbenchWorkflow({js,ready,send,choose,tmp,output}) {
   const exported=await js("api('workbench_export',wbData({id:wb.run.id}))");
   const zip=Buffer.from(exported.bytes,'base64');assert.equal(createHash('sha256').update(zip).digest('hex'),exported.sha256);
   assert.equal(Buffer.from(exported.prompt_bytes,'base64').toString('utf8'),snapshot.prompt);
-  await js("el('wbPackage').click()");await ready("el('wbPackageStatus').textContent.includes('SHA256')");
+  await js("el('wbPackage').click()");await ready("el('wbPackageStatus').textContent.includes('Đã tải gói')&&el('wbPackageStatusTechnical').textContent.includes(wb.run.id)");
   async function response(name,content){await choose('#wbResponse',name,content);await js("el('wbOutputPreview').click()");await ready("wb.output");const valid=await js("wb.output.report.valid");await js("el('wbOutputApply').click()");await ready("!wb.output");return valid;}
   assert.equal(await response('candidate-a.json',JSON.stringify({title_idea:'Đêm A',sections:[{beat_id:'B1',text:'Lâm đứng bên ánh đèn. '.repeat(900)},{beat_id:'B2',text:'Đêm bên dòng sông.'}]})),true);
   const a=await js("wb.state.items.find(i=>i.kind==='candidate').id");

@@ -124,8 +124,8 @@ export async function studioWorkflow({js,ready,send,choose,python,output}) {
     if(mobile){await page("script");await shot("studio-mobile-390");}
   }
   await send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
-  await js("document.querySelector('[data-workspace=overview]').focus()");
+  await js("document.querySelector('[data-workspace=library]').focus()");
   for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
-  assert.equal(await js("document.activeElement.dataset.workspace==='library' && getComputedStyle(document.activeElement).outlineStyle!=='none'"),true);
+  assert.equal(await js("document.activeElement.dataset.workspace==='sources' && getComputedStyle(document.activeElement).outlineStyle!=='none'"),true);
   console.log("Studio acceptance passed: seven workspaces; local cover/grid/list; drafts/previews; cancelled/failed navigation; exact write target; 48-section 30–60-minute script; independent scrolling; persistent preferences; keyboard focus; 1920/1366/390 overflow checks.");
 }

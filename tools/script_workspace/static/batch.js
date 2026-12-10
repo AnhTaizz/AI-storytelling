@@ -36,7 +36,7 @@ batchPanel.innerHTML+=`<p>Đích của lô được chọn riêng bên dưới. 
 el("page-overview").querySelector(".intro").append(action("Khởi tạo / thao tác hàng loạt →",()=>{showWorkspace("library");batchPanel.open=true;}));
 const batchState={stories:[],seasons:[],rows:[],collections:[],chapters:[],scripts:[],chunks:[],next:0,previews:{}};
 for(const id of ["batchChapterPanel","batchPlanPanel","batchScriptPanel","batchExportPanel"]){const p=node("p","Chưa chọn đích lô.","batch-target");el(id).querySelector("summary").after(p);}
-function batchTargetLabels(){const label="Đích lô (riêng với editor): "+["batchStory","batchSeason","batchCollection"].map(id=>el(id).selectedOptions[0]?.text || "Chưa chọn").join(" / ");batchPanel.querySelectorAll(".batch-target").forEach(p=>p.textContent=label);}
+function batchTargetLabels(){const label="Đích lô (riêng với editor): "+["batchStory","batchSeason","batchCollection"].map(id=>el(id).selectedOptions[0]?.text || "Chưa chọn").join(" / ");batchPanel.querySelectorAll(".batch-target").forEach(p=>p.textContent=label);uxSetTechnical("batchStory",{story:el("batchStory").value,season:Number(el("batchSeason").value),collection:el("batchCollection").value});}
 const batchTarget=()=>({story:el("batchStory").value,season:Number(el("batchSeason").value)});
 function batchInvalidate(kind) {
   const keys=kind ? [kind] : ["boot","plan","script","export","chapter"];
@@ -65,7 +65,7 @@ function batchTargets(){
 }
 function batchSeasonOptions(preferred){
   const story=el("batchStory").value;
-  el("batchSeason").replaceChildren(...batchState.seasons.filter(r=>r.story===story).map(r=>option(r.title+" (#"+r.id+")",r.id)));
+  el("batchSeason").replaceChildren(...batchState.seasons.filter(r=>r.story===story).map(r=>option(uxNamed(r,batchState.seasons.filter(s=>s.story===story),"Mùa"),r.id)));
   el("batchCollection").replaceChildren(...batchState.collections.filter(r=>r.story===story).map(r=>option(r.title+" · "+r.language,r.id)));
   if(preferred)el("batchSeason").value=preferred;
 }
@@ -74,7 +74,7 @@ async function loadBatchTargets(preferred){
   const story=preferred?.story || el("batchStory").value || library.story;
   const collections=(await Promise.all(stories.map(s=>api("source_state",{story:s.id})))).flatMap(s=>s.collections);
   Object.assign(batchState,{stories,seasons,rows,collections});
-  el("batchStory").replaceChildren(...stories.filter(s=>!s.archived).map(s=>option(s.title+" · "+s.id,s.id)));
+  el("batchStory").replaceChildren(...stories.filter(s=>!s.archived).map(s=>option(uxNamed(s,stories,"Truyện"),s.id)));
   if(stories.some(s=>s.id===story && !s.archived))el("batchStory").value=story;
   batchSeasonOptions(preferred?.season);if(preferred?.collection)el("batchCollection").value=preferred.collection;
   batchResetMappings();el("batchStatus").textContent="Đã tải đích lô; editor và bản nháp đang mở giữ nguyên. Để mở dữ liệu mới ở thanh chọn chính, lưu bản nháp trước rồi tải lại Studio.";
@@ -89,7 +89,8 @@ bind("bootstrapForm","submit",async()=>{
   const request={id:el("bootId").value,title:el("bootTitle").value,season_title:el("bootSeason").value,
     collection_title:el("bootCollection").value,language:el("bootLanguage").value,reference:el("bootReference").value};
   const preview=await api("batch_bootstrap_preview",request);batchState.previews.boot={request,...preview};
-  el("bootPreview").textContent="Sẽ tạo mới: "+preview.report.id+" · "+preview.report.title+" / "+preview.report.season+" / "+preview.report.collection+" · "+preview.report.language;
+  el("bootPreview").textContent="Sẽ tạo mới: "+preview.report.title+" / "+preview.report.season+" / "+preview.report.collection+" · "+preview.report.language;
+  uxSetTechnical("bootPreview",preview.report);
   el("bootApply").disabled=false;
 });
 bind("bootApply","click",async()=>{
@@ -125,7 +126,7 @@ bind("batchChapterPreview","click",async()=>{
     const rows=paths.map(path=>byPath.get(path));
     const request={plan:plan.id,index,files:await Promise.all(rows.map(async row=>({path:batchUploadPath(row.file),bytes:await batchBytes(row.file)})))};
     const report=await api("batch_sources_verify",request);
-    rows.forEach(row=>{const d=report.documents.find(d=>d.path===batchUploadPath(row.file));row.order.value=d.chapter;row.status.textContent=({identical:"Đã có · bỏ qua",new:"Chương mới",revision:"Revision mới"})[d.status]+" · SHA256 "+d.original_sha256+(d.warning ? " · Bố cục: "+d.warning : "");});
+    rows.forEach(row=>{const d=report.documents.find(d=>d.path===batchUploadPath(row.file));row.order.value=d.chapter;row.status.textContent=({identical:"Đã có · bỏ qua",new:"Chương mới",revision:"Revision mới"})[d.status]+" · byte gốc đã kiểm tra"+(d.warning ? " · Bố cục: "+d.warning : "");});
     prepared.push({request,report,rows});el("batchChapterStatus").textContent="Đã xác minh "+prepared.length+"/"+plan.batches.length+" lô. Chưa ghi dữ liệu.";
   }
   const matching=new Map();
@@ -133,8 +134,8 @@ bind("batchChapterPreview","click",async()=>{
   for(const chunk of prepared)for(const row of chunk.rows){const d=chunk.report.documents.find(d=>d.chapter===Number(row.order.value)),others=[...matching.get(d.original_sha256)].filter(n=>n!==d.chapter);if(others.length)row.status.textContent+=" · Cảnh báo: cùng byte với chương "+others.join(", ")+". Kiểm tra ánh xạ; không tự gộp danh tính.";}
   batchState.chunks=prepared;batchState.next=0;el("batchChapterApply").disabled=false;
   batchState.sourcePlan=plan;
-  batchReport("batchSourcePlanReport",{collection_reviewed:plan.collection,approved_stream:plan.stream,manifest_sha256:plan.manifest_sha256,files:plan.documents.length,missing:plan.missing});
-  el("batchChapterStatus").textContent="Đã xác minh đủ "+batchState.chapters.length+" chương / "+prepared.length+" lô · "+plan.collection.title+" · "+plan.collection.language+" · stream "+plan.stream+" · Thiếu chương: "+(plan.missing.join(", ")||"không")+". "+(plan.manifest_sha256 ? "Manifest SHA256 "+plan.manifest_sha256 : "Nhập TXT không có manifest.")+" Xác nhận lưu từng lô; dữ liệu đã lưu được giữ.";
+  batchReport("batchSourcePlanReport",{collection_reviewed:plan.collection,approved_stream:plan.stream,manifest_sha256:plan.manifest_sha256,files:plan.documents.length,missing:plan.missing,observed:{verified_batches:prepared.map(c=>({index:c.request.index,documents:c.report.documents}))}});
+  el("batchChapterStatus").textContent="Đã xác minh đủ "+batchState.chapters.length+" chương / "+prepared.length+" lô · "+plan.collection.title+" · "+plan.collection.language+" · "+(/[a-f\d]{32}/i.test(plan.stream)?"Luồng nhập đã ghim · danh tính trong chi tiết":"stream "+plan.stream)+" · Thiếu chương: "+(plan.missing.join(", ")||"không")+". "+(plan.manifest_sha256 ? "Manifest và byte gốc đã kiểm tra." : "Nhập TXT không có manifest.")+" Xác nhận lưu từng lô; dữ liệu đã lưu được giữ.";
 });
 bind("batchChapterApply","click",async()=>{
   const chunk=batchState.chunks[batchState.next];batchCheck(chunk,"Xem trước chương trước khi lưu.");
@@ -164,7 +165,7 @@ bind("batchScriptFiles","change",async()=>{
 });
 function renderBatchScriptRows(files,rows,target){
   batchState.scripts=files.map(file=>{
-    const row=node("tr"),choice=node("select"),kind=node("select");choice.append(option("Chọn rõ tập…",""),...rows.filter(r=>r.story===target.story&&r.season===target.season).map(r=>option("Tập "+r.number+" · "+(r.chapters || "Chưa khai báo · nguồn chưa xác minh")+" (#"+r.id+")",r.id)));
+    const row=node("tr"),choice=node("select"),kind=node("select");choice.append(option("Chọn rõ tập…",""),...rows.filter(r=>r.story===target.story&&r.season===target.season).map(r=>option("Tập "+r.number+" · "+(r.chapters || "Chưa khai báo · nguồn chưa xác minh"),r.id)));
     kind.append(option("Nhập ngoài","external"),option("Pipeline tạo","generated"));choice.setAttribute("aria-label","Tập cho "+file.name);kind.setAttribute("aria-label","Xuất xứ "+file.name);
     const mapping=node("td"),origin=node("td");mapping.append(choice);origin.append(kind);row.append(node("td",file.name),mapping,origin);return {file,row,choice,kind};
   });el("batchScriptRows").replaceChildren(...batchState.scripts.map(r=>r.row));
@@ -172,7 +173,7 @@ function renderBatchScriptRows(files,rows,target){
 bind("batchScriptPreview","click",async()=>{
   batchInvalidate("script");const request={...batchTargets(),files:await Promise.all(batchState.scripts.map(async r=>({episode:Number(r.choice.value),filename:r.file.name,kind:r.kind.value,sequential:el("batchSequential").checked,bytes:await batchBytes(r.file)})))};
   const p=await api("batch_script_preview",request);batchState.previews.script={request,...p};
-  for(const report of p.report){const row=batchState.scripts.find(r=>Number(r.choice.value)===report.episode);row.choice.selectedOptions[0].textContent="Tập "+report.number+" · "+report.scope_label+" (#"+report.episode+")";}
+  for(const report of p.report){const row=batchState.scripts.find(r=>Number(r.choice.value)===report.episode);row.choice.selectedOptions[0].textContent="Tập "+report.number+" · "+report.scope_label;}
   batchReport("batchScriptReport",p.report);el("batchScriptApply").disabled=false;
 });
 bind("batchScriptApply","click",async()=>{
@@ -185,10 +186,10 @@ bind("batchExportList","click",async()=>{
   for(const row of rows){
     const history=await api("history",{episode:row.id});if(!history.length)continue;
     const state=await api("source_state",{story:target.story,episode:row.id}),tr=node("tr"),check=node("input"),version=node("select"),context=node("input");check.type=context.type="checkbox";
-    version.append(...history.map(h=>option("Đã lưu #"+h.id+" · "+(sources[h.kind] || h.kind),"saved:"+h.id)));
-    const pin=JSON.parse(row.production).version;if(pin)version.append(option("Sản xuất đã ghim #"+pin,"production:"+pin));
+    version.append(...history.map(h=>option(uxVersionLabel(h.id,history)+" · "+(sources[h.kind] || h.kind),"saved:"+h.id)));
+    const pin=JSON.parse(row.production).version;if(pin)version.append(option("Sản xuất: "+uxVersionLabel(pin,history),"production:"+pin));
     check.setAttribute("aria-label","Xuất tập "+row.number);version.setAttribute("aria-label","Version tập "+row.number);context.disabled=!state.selection;
-    const a=node("td"),b=node("td"),c=node("td"),label=node("label","Kèm ngữ cảnh #"+state.selection_revision);a.append(check);b.append(node("span","Tập "+row.number+" · "),version);label.prepend(context);c.append(label);tr.append(a,b,c);
+    const a=node("td"),b=node("td"),c=node("td"),label=node("label",state.selection?"Kèm bộ nguồn đã ghim":"Chưa ghim nguồn");a.append(check);b.append(node("span","Tập "+row.number+" · "),version);label.prepend(context);c.append(label,uxDetails("Lựa chọn nguồn chính xác",{episode:row.id,selection_revision:state.selection_revision,selection:state.selection}));tr.append(a,b,c);
     result.push({row,tr,check,version,context,expected:state.selection_revision});
   }
   batchState.exports=result;el("batchExportRows").replaceChildren(...result.map(r=>r.tr));

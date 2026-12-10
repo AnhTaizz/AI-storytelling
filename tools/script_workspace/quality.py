@@ -169,7 +169,7 @@ def execute(db, action, data):
     sources.episode_row(db,data)
     if action=="quality_catalog":
         versions=[dict(r) for r in db.execute("SELECT id,created,kind FROM versions WHERE episode=? ORDER BY id DESC LIMIT 200",(data["episode"],))]
-        candidates=[dict(id=r[0],sha256=r[1]) for r in db.execute("SELECT id,sha256 FROM workbench_artifacts WHERE story=? AND episode=? AND kind='candidate' ORDER BY rowid DESC LIMIT 200",(data["story"],data["episode"]))]
+        candidates=[dict(id=r[0],sha256=r[1],filename=r[2]) for r in db.execute("SELECT id,sha256,json_extract(payload,'$.filename') FROM workbench_artifacts WHERE story=? AND episode=? AND kind='candidate' ORDER BY rowid DESC LIMIT 200",(data["story"],data["episode"]))]
         reports=[dict(r) for r in db.execute("SELECT id,target_kind,target_id,sha256,created FROM quality_reports WHERE story=? AND episode=? ORDER BY rowid DESC LIMIT 200",(data["story"],data["episode"]))]
         templates=[t for t in workbench.builtins() if t["payload"]["strategy"]=="review"]
         for r in db.execute("SELECT id FROM workbench_artifacts WHERE story=? AND kind='template' ORDER BY rowid DESC LIMIT 200",(data["story"],)):

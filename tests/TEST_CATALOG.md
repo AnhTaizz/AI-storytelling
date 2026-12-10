@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1695
+Suites: 14 — test files: 170 — test functions: 1696
 
 ## canonical_story
 
@@ -889,11 +889,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `SourceTests.test_export_requires_exact_displayed_selection_revision_across_windows`
 - `SourceTests.test_reference_episode_scope_enforced_and_legacy_records_classified_without_rewrites`
 
-### test_studio (2)
+### test_studio (3)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.studio`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `StudioTests.test_overview_uses_saved_active_library_records_and_valid_production_pins`
 - `StudioTests.test_draft_measurement_reuses_narration_units_without_saving_text`
+- `StudioTests.test_selected_context_is_read_only_exact_scoped_and_revision_guarded`
 
 ### test_workbench (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

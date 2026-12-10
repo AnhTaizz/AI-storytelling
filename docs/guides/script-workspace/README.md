@@ -3,7 +3,9 @@
 [Bắt đầu nhanh · cài đặt, mở/dừng, backup và phục hồi](QUICK_START.md) ·
 [Ứng viên RC 11A và checklist owner còn chờ](RELEASE_CANDIDATE.md).
 
-Ứng dụng biên tập tiếng Việt chạy cục bộ, gồm mười không gian làm việc trên thanh bên, bao gồm [AI Workbench](WORKBENCH.md), [Trung tâm chất lượng kịch bản](QUALITY_CENTER.md) và [Trí nhớ truyện](INTELLIGENCE_CENTER.md). Dùng Python 3.13 trở lên và môi trường hiện có của repo. Không cần khóa API.
+[Hướng dẫn trải nghiệm mới · Bản thảo, Viết với AI và kiểm tra ngữ cảnh](VIET_VOI_STUDIO.md).
+
+Ứng dụng biên tập tiếng Việt chạy cục bộ, mở ở **Bản thảo**. Thanh bên gom bảy mục theo công việc: Thư viện truyện, Nguyên tác, Thế giới truyện, Viết với AI, Bản thảo, Duyệt chất lượng và Xuất bản thảo. Tổng quan/Cài đặt là tiện ích riêng. [Workbench](WORKBENCH.md), [chất lượng](QUALITY_CENTER.md) và [dữ liệu truyện](INTELLIGENCE_CENTER.md) giữ các quy tắc kiểm tra hiện có. Dùng Python 3.13 trở lên; không cần khóa API.
 
 ```sh
 python -m pip install -r requirements-canonical-story.txt -r requirements-media-ingest.txt
@@ -44,7 +46,7 @@ Không có `--create`, máy chủ từ chối đường dẫn không tồn tại
 
 ### Khởi tạo và thao tác hàng loạt · Phase 7
 
-Trong **Tác phẩm**, mở **Khởi tạo truyện và thao tác hàng loạt** (hoặc nút ở Tổng quan).
+Trong **Thư viện truyện**, mở **Tạo truyện có hướng dẫn** hoặc **Khởi tạo truyện và thao tác hàng loạt**.
 Trình khởi tạo hướng dẫn nhập mã nguồn cố định, tên hiển thị, ngôn ngữ, tham chiếu,
 mùa và bộ nguồn đầu tiên; xem lại rồi xác nhận tạo mới. Mã đã có bị từ chối, không ghi đè.
 Owner đã hoãn nghiệm thu MVP; các chức năng mới vẫn chờ review/nghiệm thu riêng.
@@ -165,6 +167,12 @@ Thanh chọn trên cùng luôn cho biết tác phẩm, mùa và tập. Nhãn bê
 | **AI Workbench** | Chuẩn bị input/prompt ngoài ứng dụng, giữ candidate độc lập, provenance và review thủ công; không gọi provider. |
 | **Chất lượng** | Kiểm tra version/candidate chính xác, đọc phát hiện và nguồn, ghi phiếu thủ công, giữ lịch sử, chuẩn bị critic tham khảo và xuất JSON/TXT. |
 | **Trí nhớ truyện** | Nhập Brief có binding rõ ràng, đọc timeline/quan hệ và nguồn theo cutoff, ghi quan sát thủ công, truy xuất lexical và lưu gói evidence bất biến. |
+
+Trong **Nhân vật**, nếu đang sửa mà chọn lọc rồi hủy bỏ thao tác, cả bốn ô lọc trở về phạm vi đã áp dụng; nhân vật đang mở, ghi chú, cách đọc và lời dẫn chưa lưu được giữ nguyên. Xác nhận bỏ thay đổi mới áp dụng bộ lọc mới.
+
+Candidate trong **AI Workbench**, danh sách phụ thuộc/đánh giá và **Chất lượng** hiện tên tệp bên cạnh ID đầy đủ. Tên tệp chỉ là nhãn giúp nhận ra bản; ID, SHA256, provenance và đích ghi vẫn xác định bản chính xác. Hai tệp trùng tên vẫn là hai candidate riêng.
+
+Khi tự chuẩn bị tác vụ ngoài ứng dụng, **Tải prompt TXT** chứa prompt đã ghim. **Tải gói input có checksum** còn chứa snapshot và hồ sơ kiểm toán để lưu trữ, nên kích thước ZIP giải nén không phải lượng ngữ cảnh của prompt. Không cộng snapshot, prompt lặp và metadata kiểm toán thành token sử dụng thực tế; thông tin provider chưa biết phải để trống. Giữ gói đầy đủ để truy nguyên. Prompt mới dựng từ nguồn hiện tại không phải input gốc của phản hồi lịch sử.
 
 Chuyển không gian trong **cùng tập** giữ lời dẫn, metadata, biểu mẫu nguồn/nhân vật, tệp đã chọn và bản xem trước. Đổi tác phẩm/mùa/tập vẫn hỏi trước khi bỏ bản nháp. Nếu hủy hoặc tải lỗi, lựa chọn đã mở và mọi bản nháp vẫn ở đúng đích ghi. Những thao tác lưu hoặc thay dữ liệu có cảnh báo riêng tiếp tục dùng xác nhận cũ; chuyển trang không tự lưu.
 

@@ -121,7 +121,12 @@ export async function qualityReviewWorkflow({js,ready,send,tmp,python}) {
   async function click(id,condition){await js(`el(${q(id)}).click()`);await ready(condition);}
   await js(`(async()=>{window.confirm=()=>true;await api('catalog',{story_id:'quality-review',episodes:[{episode:1,chapters:[2,3]}]});await reloadLibrary('quality-review');const v=await api('import',{episode:library.episode,parent:null,filename:'review.txt',kind:'external',bytes:btoa('Original exact narration.')});window.reviewOlder=v.version;const h=await api('edit',{episode:library.episode,parent:v.version,texts:['Latest exact narration for review.']});window.reviewHead=h.version;await reloadLibrary();const col=(await api('source_collection',{story:library.story,title:'Review source',language:'vi'})).collection;const req={story:library.story,collection:col,layout:'keep',files:[2,3].map(n=>({path:'chapter_'+n+'.txt',order:n,bytes:btoa('Original source '+n)}))};const p=await api('source_preview',req),ids=(await api('source_apply',{...req,token:p.token})).revisions;await api('source_select',qcData({expected:0,selection:{collection:col,current:ids,history:[]}}));const source=await api('source_read',{story:library.story,collection:col,revision:ids[0]});window.reviewLink=qcData({collection:col,revision:ids[0],passage:source.passages[0].id,section:'B1'});})()`);
   await js("showWorkspace('quality');el('qcMinimum').value=el('qcMaximum').value='';el('qcSavedContext').checked=true");
-  await click('qcLoad','qc.catalog.versions.length===2');await click('qcInspect','qc.preview');await click('qcCreate','qc.report');
+  await click('qcLoad','qc.catalog.versions.length===2');
+  // Autoload can have observed the first imported version before the edit above.
+  // Select the exact head under review rather than relying on catalog defaults.
+  await js("el('qcTarget').value='editorial:'+reviewHead;el('qcTarget').dispatchEvent(new Event('input',{bubbles:true}))");
+  await click('qcInspect','qc.preview');await click('qcCreate','qc.report');
+  assert.equal(await js('qc.report.payload.target.id'),await js('reviewHead'));
   const first=await js('qc.report.id'),payload=await js('JSON.stringify(qc.report.payload)'),hash=await js('qc.report.sha256');
   const selection=await js('api("source_state",qcData()).then(r=>r.selection_revision)');
   assert.equal(await js('qc.report.payload.metrics.linked_sections'),0);
@@ -153,7 +158,7 @@ export async function qualityReviewWorkflow({js,ready,send,tmp,python}) {
   const run=await js('qc.criticRun');await click('qcCriticOpen',`wb.run.id===${q(run)}`);
   const directory=path.join(tmp,'quality-review-packages');await mkdir(directory);
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:directory});
-  await click('wbPackage',"el('wbPackageStatus').textContent.includes('SHA256')");
+  await click('wbPackage',"el('wbPackageStatus').textContent.includes('Đã tải gói')&&el('wbPackageStatusTechnical').textContent.includes(wb.run.id)");
   async function downloaded(id){for(let i=0;i<100;i++){try{return await readFile(path.join(directory,'workbench-'+id+'.zip'));}catch{await new Promise(r=>setTimeout(r,100));}}throw Error('Critic ZIP download timed out');}
   function verify(raw,id,nearLimit=false){const filename=path.join(directory,'workbench-'+id+'.zip');const result=spawnSync(python,['-c',[
     'import sys,zipfile,json,hashlib',

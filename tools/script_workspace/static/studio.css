@@ -1163,6 +1163,7 @@ pre {
 /* Workbench keeps long input/provenance inside its own reading panels. */
 .wb-comparison {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
 .wb-comparison .card {min-width:0;max-height:75vh;overflow:auto}
+.wb-comparison h2, #wbCandidates strong {overflow-wrap:anywhere}
 .wb-narration {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 #page-workbench pre {max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #page-workbench textarea {width:100%;min-width:0;max-width:100%}

@@ -1,11 +1,15 @@
 import base64
 import json
+import sqlite3
 import tempfile
 import unittest
+import unicodedata
+from contextlib import closing
 from pathlib import Path
 
 from tools.script_workspace import studio
 from tools.script_workspace.workspace import Workspace
+from tools.script_workspace import workbench
 
 
 class StudioTests(unittest.TestCase):
@@ -47,3 +51,32 @@ class StudioTests(unittest.TestCase):
             with self.subTest(data=str(data)[:70]),self.assertRaises(ValueError):
                 self.workspace.execute("studio_measure",data)
         self.assertEqual(self.path.read_bytes(),before)
+
+    def test_selected_context_is_read_only_exact_scoped_and_revision_guarded(self):
+        w=self.workspace
+        w.execute("catalog",dict(story_id="book",episodes=[dict(episode=1,chapters=[2,2])]))
+        w.execute("catalog",dict(story_id="other",episodes=[dict(episode=1,chapters=[2,2])]))
+        collection=w.execute("source_collection",dict(story="book",title="Bản nguồn",language="vi"))["collection"]
+        text=unicodedata.normalize("NFD","Tiếng Việt: người kể ở bến, những chuyện cũ. 😀")
+        files=[dict(order=n,path=f"chapter_{n}.txt",bytes=base64.b64encode((str(n)+"\r\n\r\n"+text).encode()).decode()) for n in (1,2,3)]
+        request=dict(story="book",collection=collection,layout="keep",files=files)
+        p=w.execute("source_preview",request);ids=w.execute("source_apply",dict(**request,token=p["token"]))["revisions"]
+        selection=dict(collection=collection,current=[ids[1]],history=[ids[0]])
+        w.execute("source_select",dict(story="book",episode=1,expected=0,selection=selection))
+        before=self.path.read_bytes()
+        request=dict(story="book",episode=1,expected=1)
+        value=w.execute("studio_context",request)
+        self.assertEqual(value["stage"],"selected")
+        self.assertFalse(value["provider_usage_verified"])
+        self.assertEqual(value["scope"]["chapters"],"2")
+        self.assertEqual([d["chapter"] for d in value["context"]["manifest"]["documents"]],[2,1])
+        self.assertIn(text,value["context"]["files"]["current.txt"])
+        self.assertNotEqual(text,unicodedata.normalize("NFC",text))
+        with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            db.row_factory=sqlite3.Row
+            self.assertEqual(value["context"],workbench.context(db,dict(**request,history=True,glossary=True)))
+        self.assertEqual(self.path.read_bytes(),before)
+        for change in (dict(expected=0),dict(story="other"),dict(episode=2)):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                w.execute("studio_context",{**request,**change})
+            self.assertEqual(self.path.read_bytes(),before)

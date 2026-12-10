@@ -21,6 +21,9 @@ ASSETS["/batch.js"] = ("batch.js", "text/javascript")
 ASSETS["/workbench.js"] = ("workbench.js", "text/javascript")
 ASSETS["/quality.js"] = ("quality.js", "text/javascript")
 ASSETS["/intelligence.js"] = ("intelligence.js", "text/javascript")
+ASSETS["/presentation.js"] = ("presentation.js", "text/javascript")
+ASSETS["/experience.js"] = ("experience.js", "text/javascript")
+ASSETS["/experience.css"] = ("experience.css", "text/css")
 
 
 def server(workspace, port):

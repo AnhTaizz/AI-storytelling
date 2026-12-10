@@ -8,6 +8,7 @@ export async function workbenchReviewWorkflow({js,ready,choose,send,output}) {
   async function fill(id,value){await js(`el(${q(id)}).value=${q(value)};el(${q(id)}).dispatchEvent(new Event('input',{bubbles:true}))`);}
   async function concurrent(id,changes){return js(`(async()=>{const r=await api('workbench_read',wbData({id:${q(id)}}));return api('workbench_review',wbData({id:r.id,revision:r.review.revision,review:{...r.review,...${q(changes)}}}));})()`);}
   const a=await js("wb.run.id");
+  await js("uxOpenInspector('task')");await ready("ux.active?.binding?.run===wb.run.id");
   await choose('#wbResponse','review-A.json',JSON.stringify({title_idea:'Run A',sections:[{beat_id:'B1',text:'A response'}]}));
   await click('wbOutputPreview','wb.output');
   const old=await js("wb.output"),count=await js("api('workbench_list',wbData()).then(s=>s.items.filter(i=>i.kind==='candidate').length)");
@@ -19,6 +20,8 @@ export async function workbenchReviewWorkflow({js,ready,choose,send,output}) {
   await click('wbPrepare',"el('message').textContent.includes('Failed run creation')");assert.deepEqual(await js(held),before);
   await js("window.fetch=reviewFetch");await click('wbPrepare',`wb.run.id!==${q(a)}`);
   const b=await js("wb.run.id");
+  assert.equal(await js('ux.active.binding.run'),b);
+  assert.equal(await js('ux.active.binding.input_sha256'),await js('wb.run.sha256'));
   assert.equal(await js("wb.output"),null);assert.equal(await js("el('wbResponse').files.length"),0);assert.equal(await js("el('wbOutputApply').disabled"),true);
   await js(`wb.output=${q(old)};el('wbOutputApply').disabled=false`);
   await click('wbOutputApply',"el('message').textContent.includes('không thuộc phiên')");
@@ -65,6 +68,16 @@ export async function workbenchReviewWorkflow({js,ready,choose,send,output}) {
   await click('wbCompare',"wb.compare?.length===2");assert.deepEqual(await js("wb.compare.map(r=>r.run.input_provenance.origin).sort()"),['historical_exact','historical_unknown']);
   assert.equal(await js("el('wbComparison').textContent.includes('không biết input gốc') && el('wbComparison').textContent.includes('tự xác nhận')"),true);
   assert.equal(await js("el('wbComparison').textContent.includes('Không biết mục tiêu gốc') && !el('wbComparison').textContent.includes('Ngoài mục tiêu')"),true);
+  assert.deepEqual(await js("[...el('wbComparison').querySelectorAll('h2')].map(h=>h.textContent)"),[
+    "historical-exact.txt","historical-unknown.txt"]);
+  for(const [item,filename] of [[hu,'historical-unknown.txt'],[he,'historical-exact.txt']]) {
+    assert.equal(await js(`el('wbCandidates').querySelector('input[data-wb-candidate="${item.id}"]').parentElement.textContent.includes(${q(filename)})`),true);
+    assert.equal(await js(`[...el('wbReviewItem').options].find(o=>o.value===${q(item.id)}).text.includes(${q(filename)})`),true);
+  }
+  await js("el('qcLoad').click()");await ready("qc.catalog.candidates.some(c=>c.id==='"+hu.id+"')");
+  assert.equal(await js(`[...el('qcTarget').options].find(o=>o.value==='candidate:${hu.id}').text`),"Bản viết historical-unknown.txt");
+  assert.equal(await js(`el('wbCandidates').querySelector('input[data-wb-candidate="${hu.id}"]').closest('.card').querySelector('details pre').textContent.includes(${q(hu.id)})`),true);
+  assert.deepEqual(await js("wb.compare.map(r=>r.candidate.id)"),[he.id,hu.id]);
   const hp=await js(`api('workbench_promote_preview',wbData({id:${q(hu.id)}}))`);assert.equal(hp.report.provenance.input_provenance.origin,'historical_unknown');
   // Exact reviewed plan identifiers/order are checked separately from schema validity.
   await fill('wbOrigin','studio_prepared');

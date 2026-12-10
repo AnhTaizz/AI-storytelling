@@ -4,6 +4,13 @@ import json
 APP_VERSION = "0.10.0"
 
 
+def selected_context(db, data):
+    """Present the existing exact, cutoff-safe source package without saving a task."""
+    from . import workbench
+    return dict(stage="selected", provider_usage_verified=False, scope=workbench.scope(db,data),
+                context=workbench.context(db,{**data,"history":True,"glossary":True}))
+
+
 def overview(db):
     rows = db.execute("""SELECT e.*,
         (SELECT count(*) FROM versions v WHERE v.episode=e.id) AS versions,

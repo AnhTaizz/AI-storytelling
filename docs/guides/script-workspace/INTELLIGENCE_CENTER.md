@@ -1,8 +1,11 @@
 # Trí nhớ truyện · Phase 10
 
-Mở **Trí nhớ truyện** trên thanh bên Studio. Đây là bàn đọc bộ nhớ và bằng chứng
+Mở **Thế giới truyện → Sự kiện và bằng chứng** trong Studio. Đây là bàn đọc bộ nhớ và bằng chứng
 cục bộ, không phải hệ thống tự hiểu toàn bộ truyện. Không cần API, model hay GPU.
 Ứng dụng không tự viết lại kịch bản, xác nhận sự thật hoặc đồng bộ vào bộ nhớ pipeline.
+
+[Bảng ngữ cảnh](VIET_VOI_STUDIO.md) đọc đúng kết quả truy xuất hoặc gói đang mở;
+query và engine thật được hiển thị, rank/score và binding nằm trong nâng cao.
 
 ## Nhập và chọn bộ nhớ
 

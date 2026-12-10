@@ -47,22 +47,22 @@ function renderManagement(row) {
     el("publicationUrl").value = production.url || "";
     el("productionNotes").value = production.notes || "";
     el("productionExport").hidden = !production.version;
-    el("productionPin").textContent = production.version ? "Bản sản xuất đã lưu #"+production.version : "Chưa chọn bản sản xuất";
+    uxStatus("productionPin",production.version ? "Đã ghim "+uxVersionLabel(production.version) : "Chưa chọn bản sản xuất",{episode:row.id,production});
     for (const format of ["txt","json"]) {
       el("production"+format).href="/export."+format+"?episode="+row.id+"&version="+production.version;
     }
     el("productionHistory").replaceChildren(...(production.history || []).map(item=>{
       const block=document.createElement("section"), heading=document.createElement("strong"), details=document.createElement("p");
       const record=item.record;
-      heading.textContent="Bản #"+record.version+" · "+item.replaced_at;
+      heading.textContent=uxVersionLabel(record.version)+" · thay lúc "+item.replaced_at;
       details.textContent=Object.entries(stages).map(([key,label])=>label+" — "+(states[record[key]] || states.todo)).join(" · ") +
         "\n"+(record.url || "")+"\n"+(record.notes || "");
-      block.append(heading,details);
+      block.append(heading,details,uxDetails("Hồ sơ sản xuất gốc",item));
       return block;
     }));
     const complete = Object.keys(stages).filter(k=>production[k] === "done").length;
-    el("progress").textContent = complete + "/5 bước hoàn tất · Bản mới nhất " + (row.latest ? "#"+row.latest : "chưa có") +
-      " · Bản sản xuất " + (production.version ? "#"+production.version : "chưa chọn");
+    el("progress").textContent = complete + "/5 bước hoàn tất · Bản mới nhất " + (row.latest ? uxVersionLabel(row.latest) : "chưa có") +
+      " · Bản sản xuất " + (production.version ? uxVersionLabel(production.version) : "chưa chọn");
   }
 }
 async function reloadLibrary(story=library.story, season=library.season, episode=library.episode, filters=library.filters) {
@@ -134,7 +134,7 @@ bind("productionForm","submit",async()=>{
   const previous=JSON.parse(library.rows.find(row=>row.id===library.episode).production);
   data.expected_version=previous.version ?? null;
   if (previous.version != null && data.version !== previous.version) {
-    if (!confirm("Thay bản sản xuất #"+previous.version+"? Tiến độ duyệt, âm thanh, video, xuất bản, URL và ghi chú sẽ đặt lại. Hồ sơ cũ được giữ để tham khảo.")) {
+    if (!confirm("Thay bản sản xuất "+uxVersionLabel(previous.version)+"? Tiến độ duyệt, âm thanh, video, xuất bản, URL và ghi chú sẽ đặt lại. Hồ sơ cũ được giữ để tham khảo.")) {
       el("productionVersion").value=previous.version;
       return;
     }

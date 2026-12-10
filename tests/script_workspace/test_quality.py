@@ -213,6 +213,8 @@ class QualityTests(unittest.TestCase):
         run=self.w.execute("workbench_prepare",dict(**req,token=p["token"],confirm=True))
         request=dict(**self.data,run=run["id"],committed_run=run["id"],file=dict(filename="candidate.txt",bytes=encoded("Lời dẫn độc lập có đủ các chi tiết cần xem lại.".encode())))
         p=self.w.execute("workbench_output",request);candidate=self.w.execute("workbench_output",dict(**request,token=p["token"],confirm=True))
+        self.assertEqual(self.w.execute("quality_catalog",self.data)["candidates"],
+                         [dict(id=candidate["id"],sha256=candidate["sha256"],filename="candidate.txt")])
         report=self.create(self.request(target=dict(kind="candidate",id=candidate["id"]),use_saved_context=False))
         self.assertEqual(report["payload"]["target"]["sha256"],candidate["sha256"])
         self.assertEqual(report["payload"]["context_origin"],"pinned_workbench_context")

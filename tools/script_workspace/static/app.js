@@ -4,7 +4,7 @@ const library = {rows: [], episode: null, history: [], current: null, dirty: fal
   filters:{search:"",archived:false,filter:""}};
 const sources = {external: "Nhập ngoài", generated: "Pipeline tạo", manual: "Chỉnh sửa tay", restore: "Khôi phục"};
 const option = (label, value) => new Option(label, value);
-const titleOf = row => "Bản #" + row.id + " · " + sources[row.kind];
+const titleOf = row => uxVersionLabel(row.id)+" · "+sources[row.kind];
 let comparison=null;
 
 async function api(action, data = {}) {
@@ -18,10 +18,21 @@ async function perform(task) {
   const main = document.querySelector("main");
   if (main.inert) return;
   main.inert = true;
+  main.setAttribute("aria-busy","true");
+  if(el("activityStatus"))el("activityStatus").textContent="Đang xử lý…";
   el("message").textContent = "";
+  el("message").setAttribute("role","status");
+  if(el("errorDetails"))el("errorDetails").replaceChildren();
   try { await task(); }
-  catch (err) { el("message").textContent = err.message; }
-  finally { main.inert = false; if(typeof updateStudioIndicators==="function")updateStudioIndicators(); }
+  catch (err) {
+    el("message").textContent = /Failed to fetch|NetworkError|Load failed/i.test(err.message) ?
+      "Mất kết nối Studio. Kiểm tra cửa sổ máy chủ rồi kiểm tra lịch sử đã lưu trước khi làm lại; bản nháp vẫn được giữ." :
+      err instanceof SyntaxError ? "Không đọc được JSON. Kiểm tra cú pháp và tệp UTF-8 trong biểu mẫu đang mở; bản nháp vẫn được giữ." :
+      err instanceof TypeError ? "Giao diện chưa hoàn tất thao tác. Mở Chi tiết lỗi để kiểm tra; giữ bản nháp trước khi tải lại." : uxMessage(err.message);
+    el("message").setAttribute("role","alert");
+    if(el("errorDetails"))el("errorDetails").replaceChildren(uxDetails("Chi tiết lỗi",err.message));
+  }
+  finally { main.inert = false;main.setAttribute("aria-busy","false");if(el("activityStatus"))el("activityStatus").textContent=""; if(typeof updateStudioIndicators==="function")updateStudioIndicators();if(typeof uxSync==="function")uxSync(); }
 }
 function bind(id, event, task) {
   el(id).addEventListener(event, e => { e.preventDefault(); perform(task); });
@@ -56,7 +67,7 @@ async function openEpisode(row, rows=library.rows, context=library) {
   restoreFilters(library.filters);
   el("stories").replaceChildren(...visibleStories(library.stories).map(s=>option(s.title,s.id)));
   el("stories").value=story ?? "";
-  el("seasons").replaceChildren(...library.seasons.filter(s=>s.story===story).map(s=>option(s.title+" (#"+s.id+")",s.id)));
+  el("seasons").replaceChildren(...library.seasons.filter(s=>s.story===story).map(s=>option(uxNamed(s,library.seasons,"Mùa"),s.id)));
   el("seasons").value=season ?? "";
   el("episodes").replaceChildren(...episodeRows(rows,story,season).map(r=>option("Tập "+r.number+(r.title ? " · "+r.title : ""),r.id)));
   el("episodes").value=id ?? "";
@@ -81,7 +92,8 @@ async function openEpisode(row, rows=library.rows, context=library) {
   el("sections").replaceChildren(...current.script.sections.map((s,i) => {
     const label = document.createElement("label"), name = document.createElement("span"), box = document.createElement("textarea");
     label.className = "section";
-    name.textContent = "Đoạn " + (i+1) + " · " + s.beat_id;
+    name.textContent = "Đoạn " + (i+1);
+    name.dataset.beat = s.beat_id;
     box.value = s.text;
     box.addEventListener("input", () => {
       library.dirty = true;
@@ -128,18 +140,18 @@ async function compare() {
       const pair=document.createElement("div");pair.className="pair";
       for(const [id,value] of [[version,left.get(beat)],[target,right.get(beat)]]) {
         const cell=document.createElement("div"),heading=document.createElement("strong"),p=document.createElement("p");
-        heading.textContent=beat+" · Bản #"+id;p.textContent=value ?? "Không có đoạn này";
+        heading.textContent="Đoạn "+(pairs.length+1)+" · "+uxVersionLabel(id);p.textContent=value ?? "Không có đoạn này";
         if(left.get(beat)!==right.get(beat))p.className="changed";
         cell.append(heading,p);pair.append(cell);
       }
       pairs.push(pair);
     }
     if(library.episode!==episode)return;
-    const lineage=[prior.filename,prior.parent ? "Bản cha #"+prior.parent : "Bản đầu tiên",
-      prior.restored && "Khôi phục từ #"+prior.restored].filter(Boolean).join(" · ");
+    const lineage=[prior.filename,prior.parent ? "Theo "+uxVersionLabel(prior.parent) : "Bản đầu tiên",
+      prior.restored && "Khôi phục từ "+uxVersionLabel(prior.restored)].filter(Boolean).join(" · ");
     // Commit one complete view. Actions always read this identity, never pending controls.
     comparison={episode,version,target};restoreComparisonSelection();
-    el("diff").replaceChildren(...pairs);el("lineage").textContent=lineage;
+    el("diff").replaceChildren(...pairs);uxStatus("lineage",lineage,{episode,version,target,parent:prior.parent,restored:prior.restored,filename:prior.filename,sections:[...new Set([...left.keys(),...right.keys()])]});
     for(const format of ["txt","json"]) {
       const link=el("selected"+format);link.href="/export."+format+"?episode="+episode+"&version="+version;
       link.setAttribute("aria-disabled","false");link.tabIndex=0;link.classList.remove("muted");
@@ -154,7 +166,7 @@ async function save(action, extra) {
   if (library.formDirty && !leaveDraft()) return;
   const result = await api(action, {episode:library.episode, parent:library.history[0]?.id ?? null, ...extra});
   await reloadLibrary();
-  el("message").textContent = "Đã lưu bản #" + result.version + ".";
+  uxStatus("message","Đã lưu bản mới của tập.",{episode:library.episode,version:result.version});
 }
 bind("stories","change",async()=>{
   const story=el("stories").value;

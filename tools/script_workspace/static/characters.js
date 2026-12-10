@@ -2,6 +2,11 @@
 const characterFields=["display","pronoun","first_chapter","known_through","notes"];
 const characterLists=["original_names","romanized_names","aliases","nicknames","references"];
 let characterState={revision:0,characters:[]}, selectedCharacter=null, importRequest=null;
+let committedCharacterFilters={};
+const characterFilterIds=["characterSearch","characterCutoff","characterStatus","characterArchived"];
+function characterFilterValues() {
+  return Object.fromEntries(characterFilterIds.map(id=>[id,el(id).type==="checkbox" ? el(id).checked : el(id).value]));
+}
 const lines=value=>value.split("\n").map(s=>s.trim()).filter(Boolean);
 function characterData(extra={}) {
   return {story:library.story,revision:characterState.revision,...extra};
@@ -40,9 +45,10 @@ function filterCharacters() {
     (!cutoff || (c.first_chapter && c.known_through && c.scope_verified && c.first_chapter<=cutoff && c.scope_minimum<=cutoff)) &&
     (!status || (status==="confirmed" ? c.confirmed : c.origin===status)) &&
     [c.display,...c.original_names,...c.romanized_names,...c.aliases,...c.nicknames].join(" ").toLocaleLowerCase("vi").includes(term));
-  el("characterSelect").replaceChildren(option("Chọn nhân vật",""),...rows.map(c=>option(c.display+(c.archived ? " · lưu trữ" : ""),c.id)));
+  el("characterSelect").replaceChildren(option("Chọn nhân vật",""),...rows.map(c=>option(uxNamed(c,rows,"Nhân vật")+(c.archived ? " · lưu trữ" : ""),c.id)));
   el("characterCount").textContent=rows.length+" nhân vật trong phạm vi. Thông tin chưa rõ chương được ẩn khi lọc theo chương.";
   editCharacter(null);
+  committedCharacterFilters=characterFilterValues();
 }
 function editCharacter(character) {
   clearCharacterDraft();
@@ -59,7 +65,7 @@ function editCharacter(character) {
   el("pronunciationAliases").value=(pronunciation.aliases || []).join("\n");
   el("pronunciationVariants").value=Object.entries(pronunciation.variants || {}).map(([k,v])=>k+"="+v).join("\n");
   el("pronunciationConfirmed").checked=pronunciation.confirmed || false;
-  el("characterIdentity").textContent=character ? "Mã "+character.id+" · "+(character.origin==="imported" ? "Nhập từ tệp" : "Nhập tay")+
+  el("characterIdentity").textContent=character ? uxNamed(character,characterState.characters,"Nhân vật")+" · "+(character.origin==="imported" ? "Nhập từ tệp" : "Nhập tay")+
     (character.edited_manually ? " · Đã sửa thủ công" : "")+" · "+(character.confirmed ? "Chủ sở hữu xác nhận tên" : "Tên chưa được chủ sở hữu xác nhận") : "Nhân vật mới";
   el("characterScope").textContent=character ?
     "Mốc thông tin tối thiểu đã lưu: "+(character.scope_minimum || "chưa rõ")+
@@ -67,6 +73,7 @@ function editCharacter(character) {
       ". Nguồn còn tham chiếu chưa xác minh chương; bản ghi được loại khỏi kiểm tra và xuất theo chương.") : "";
   el("characterSources").textContent=(character?.imports || []).map(s=>s.reference+" · khóa nguồn "+(s.key || "—")+" · SHA256 "+s.artifact_sha256+
     (s.imported_confirmation ? " · Tệp tự khai confirmed; cần chủ sở hữu xác nhận lại" : "")).join("\n");
+  uxSetTechnical("characterIdentity",character ? {id:character.id,imports:character.imports,revision:characterState.revision}:null);
   el("archiveCharacter").disabled=!character;
   el("archiveCharacter").textContent=character?.archived ? "Mở lại nhân vật" : "Lưu trữ nhân vật";
 }
@@ -78,7 +85,16 @@ async function refreshCharacters(preferredId=null) {
     editCharacter(state.characters.find(c=>c.id===preferredId));
   }
 }
-bind("characterFilters","submit",async()=>{if(leaveCharacter()) filterCharacters();});
+bind("characterFilters","submit",async()=>{
+  if(!leaveCharacter()) {
+    for(const [id,value] of Object.entries(committedCharacterFilters)) {
+      if(el(id).type==="checkbox") el(id).checked=value;
+      else el(id).value=value;
+    }
+    return;
+  }
+  filterCharacters();
+});
 bind("characterSelect","change",async()=>{
   const id=el("characterSelect").value;
   el("characterSelect").value=selectedCharacter?.id || "";
@@ -137,14 +153,14 @@ bind("characterImport","submit",async()=>{
       "\nTên gốc: "+p.incoming.original_names.join(", ")+" · Tên Latin: "+p.incoming.romanized_names.join(", ")+
       "\nTên khác: "+p.incoming.aliases.join(", ")+" · Xuất hiện đầu: "+(p.incoming.first_chapter || "chưa rõ")+
       " · Thông tin đến chương: "+p.incoming.known_through+
-      "\nNguồn: "+p.incoming.source.reference+" · Khóa tham chiếu: "+(p.incoming.source.key || "—")+
+      "\nNguồn: "+p.incoming.source.reference+
       (p.current ? "\nHiện tại: "+p.current.display+" · "+(p.current.pronoun || "chưa có đại từ") : "")+
       "\nTên và đại từ đã xác nhận, hoặc do nguồn khai confirmed, được giữ. Tệp nhập không tự xác nhận thay chủ sở hữu.";
     select.id="characterChoice"+i;
     select.append(option("Bỏ qua","skip"),option("Tạo nhân vật riêng","new"),
-      ...characterState.characters.map(c=>option(c.display+" · "+c.id+(c.confirmed ? " · đã xác nhận" : ""),c.id)));
+      ...characterState.characters.map(c=>option(uxNamed(c,characterState.characters,"Nhân vật")+(c.confirmed ? " · đã xác nhận" : ""),c.id)));
     select.value=p.target || (p.status==="add" ? "new" : "skip");
-    label.append(select);card.append(label,note);return card;
+    label.append(select);card.append(label,note,uxDetails("Danh tính và nguồn nguyên gốc",{proposal:p,choices:characterState.characters.map(c=>({id:c.id,display:c.display,confirmed:c.confirmed}))}));return card;
   }));
   el("applyCharacters").disabled=!response.proposals.length;
 });
@@ -174,7 +190,7 @@ async function scriptCharacterCheck(action) {
   const [result,saved]=await Promise.all([api(action,request),api("read",{episode:request.episode,version:request.version})]);
   const blocks=saved.script.sections.map((s,i)=>{
     const block=document.createElement("section"), title=document.createElement("strong"), paragraph=document.createElement("p");
-    title.textContent="Bản #"+request.version+" · "+s.beat_id;
+    title.textContent=uxVersionLabel(request.version)+" · đoạn "+(i+1);
     paragraph.textContent=action==="pronunciation_preview" ? result.sections[i].text : s.text;
     block.append(title,paragraph);
     for(const f of (result.findings || []).filter(f=>f.section===s.beat_id)) {
@@ -188,7 +204,7 @@ async function scriptCharacterCheck(action) {
   const note=document.createElement("p");
   note.textContent=action==="pronunciation_preview" ? "Bản xem trước dùng cách đọc đã xác nhận. Tên chung của nhiều nhân vật được giữ nguyên, kể cả khi chỉ một người có cách đọc đã xác nhận. "+(result.ambiguous || []).join(", ") :
     (result.findings.length+" gợi ý trong phạm vi chương. Đọc lại ngữ cảnh trước khi sửa.");
-  el("characterResults").replaceChildren(note,...blocks);
+  el("characterResults").replaceChildren(note,...blocks,uxDetails("Danh tính và kết quả kiểm tra nguyên gốc",{request,result}));
 }
 bind("characterScan","click",()=>scriptCharacterCheck("character_scan"));
 bind("pronunciationPreview","click",()=>scriptCharacterCheck("pronunciation_preview"));

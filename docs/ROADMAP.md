@@ -21,9 +21,20 @@ or native cross-application importer is planned in the current scope.
   immutable evidence packages and optional new offline task attachment. No new RAG
   engine, canonical model or default narrative behavior. M4/M5/M6/M9 research status
   and DEC-009 remain unchanged; owner UX acceptance remains pending.
-- Phase 11A (current): [technical release candidate readiness](engineering/STUDIO_PHASE11A_RELEASE_READINESS_V1.md),
+- Phase 11A (technically integrated): [technical release candidate readiness](engineering/STUDIO_PHASE11A_RELEASE_READINESS_V1.md),
   bounded confirmed fixes, synthetic recovery/long-form UI verification, measured
   context/performance audit and pinned local RC. No new major feature phase.
+- Phase 11B-UX (owner addendum 2026-12-10, current): coherent manuscript-first UI,
+  [mandatory UX standard](product/UX_DESIGN_STANDARD.md), progressive disclosure,
+  exact source/context inspection and measured before/after browser workflows.
+  Reuses existing domain safeguards and schema v8; preserves pending PR #75.
+  [MCP preparation](product/MCP_BRIDGE_SPEC_V1.md) is specification only; bridge
+  implementation/connection requires a separate reviewed PR and authorization.
+- Phase 11B-A (owner addendum 2026-12-09): [delegated discovery](engineering/STUDIO_PHASE11BA_DISCOVERY_V1.md)
+  using existing chapters 1–4 and recoverable artifacts, real Studio UI workflows,
+  advisory source-aligned editorial assessment and measured context inventory. Budget $0;
+  only demonstrated defects/high-impact UX receive bounded fixes. This is not a formal
+  experiment, architecture selection or personal owner acceptance.
 - Phase 11B/11C (pending): personal owner UX acceptance, then separately authorized
   actual storytelling quality/research evaluation. Synthetic product tests establish
   neither. [Deferred test questions](engineering/STUDIO_RC11A_AUDIT.md#deferred11c-roadmap--no-execution-here).

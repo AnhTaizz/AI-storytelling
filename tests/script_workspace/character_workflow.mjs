@@ -83,6 +83,23 @@ export async function characterWorkflow({js,ready,choose,screenshot,send,tmp}) {
   await js("el('char_notes').value='Ghi chú đã lưu';el('char_notes').dispatchEvent(new Event('input',{bubbles:true}));const draftBox=document.querySelector('#sections textarea');draftBox.value='Lời dẫn chưa lưu';draftBox.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#characterForm button').click()");
   await ready("characterState.characters[0].notes === 'Ghi chú đã lưu'");
   assert.deepEqual(await js("[library.dirty,library.scriptDirty,document.querySelector('#sections textarea').value]"),[true,true,"Lời dẫn chưa lưu"]);
+  // Cancelling a filter restores the displayed scope and every unsaved form value.
+  const filterValues=await js("characterFilterValues()"), characterRevision=await js("characterState.revision");
+  await js("el('char_notes').value='Pending character notes';el('char_notes').dispatchEvent(new Event('input',{bubbles:true}));el('pronunciationHint').value='Pending pronunciation';el('pronunciationHint').dispatchEvent(new Event('input',{bubbles:true}))");
+  const pendingCharacter=await js("[selectedCharacter.id,el('characterSelect').value,el('char_notes').value,el('pronunciationHint').value,library.scriptDirty,[...library.formDirty],document.querySelector('#sections textarea').value]");
+  await js("window.confirm=()=>false;el('characterSearch').value='No matching character';el('characterCutoff').value=99;el('characterStatus').value='manual';el('characterArchived').checked=true;document.querySelector('#characterFilters button').click()");
+  await ready("el('characterSearch').value===''");
+  assert.deepEqual(await js("characterFilterValues()"),filterValues);
+  assert.deepEqual(await js("[selectedCharacter.id,el('characterSelect').value,el('char_notes').value,el('pronunciationHint').value,library.scriptDirty,[...library.formDirty],document.querySelector('#sections textarea').value]"),pendingCharacter);
+  assert.equal(await js("characterState.revision"),characterRevision);
+  const scopedGlossary=await js("api('glossary_export',characterData({cutoff:Number(el('characterCutoff').value)}))");
+  assert.equal(scopedGlossary.through_chapter,Number(filterValues.characterCutoff));
+  assert.equal(scopedGlossary.characters.some(c=>c.display==='Nhân vật tương lai'),false);
+  await js("window.confirm=()=>true;el('characterSearch').value='No matching character';document.querySelector('#characterFilters button').click()");
+  await ready("el('characterSelect').options.length===1");
+  assert.deepEqual(await js("[selectedCharacter,el('char_notes').value,library.scriptDirty,document.querySelector('#sections textarea').value]"),[null,"",true,"Lời dẫn chưa lưu"]);
+  await js("el('characterSearch').value='';document.querySelector('#characterFilters button').click()");
+  await ready("el('characterSelect').options.length>1");
   await js("window.confirm=()=>false;el('stories').value='suoi';el('stories').dispatchEvent(new Event('change'))");
   await ready("el('stories').value==='ben-song'");
   assert.equal(await js("library.dirty"),true);
