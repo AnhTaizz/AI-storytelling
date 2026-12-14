@@ -1213,3 +1213,24 @@ unchanged. Manual owner MVP acceptance is still pending.
 
 Source: explicit owner direction in the Phase 8 closeout / revised Phase 9 task.
 See [revised product roadmap](ROADMAP.md#current-product-roadmap--owner-revision-2026-12-07).
+
+
+## DEC-049 — Preserve hash-bound checkout bytes and explicit Unicode I/O
+
+STATUS: OWNER AUTHORIZED (2026-12-14).
+
+Source: owner task “Windows Repository Reliability — Encoding and EOL Fix”,
+explicitly authorizing the Git UTF-8 boundary, redirected Studio Unicode startup,
+and narrowly evidenced EOL rules in one separate reviewed PR.
+
+Permit changes to .gitattributes and tools/ci/config.py for this scope.
+Declare exact EOL representations only for audited raw-hash-bound repository paths,
+retaining the two historical CRLF exceptions. Decode Git output strictly as UTF-8
+and fail with an explicit chained error on invalid bytes. Use UTF-8 for redirected
+Studio output while preserving Vietnamese messages and existing library semantics.
+
+Do not change global Git settings, frozen source blobs, research locks, manifests,
+validation criteria or environment exemptions. No new provider execution, schema
+migration, production integration or automatic merge. DEC-009 and DEC-048 remain
+unchanged. The [scope and verification record](engineering/WINDOWS_REPOSITORY_RELIABILITY.md)
+documents the test-count reconciliation and independent review.

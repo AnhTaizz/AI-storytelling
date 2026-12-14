@@ -58,10 +58,15 @@ def gate_index(gates: List[Gate]) -> Dict[str, Gate]:
 
 
 def git(*args: str, check: bool = True) -> str:
-    result = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], cwd=REPO, capture_output=True)
+    try:
+        stdout = result.stdout.decode("utf-8")
+        stderr = result.stderr.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError(f"git {' '.join(args)} returned invalid UTF-8 output") from exc
     if check and result.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
-    return result.stdout
+        raise RuntimeError(f"git {' '.join(args)} failed: {stderr.strip()}")
+    return stdout
 
 
 def is_git_ignored(relative_path: str) -> bool:
