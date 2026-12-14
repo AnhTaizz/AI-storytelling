@@ -2,6 +2,7 @@
 import argparse
 import json
 import sqlite3
+import sys
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -107,6 +108,10 @@ def server(workspace, port):
 
 
 def main():
+    # Windows pipes and NUL can use a code page without Vietnamese (even if isatty).
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="AI Storytelling Studio · thư viện biên tập cục bộ")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--database", type=Path, default=ROOT / ".local/script_workspace/library.sqlite3",

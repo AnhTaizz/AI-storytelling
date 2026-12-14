@@ -5,6 +5,8 @@ does not trip the secret scan it tests.
 """
 import io
 import json
+import locale
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -15,7 +17,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from tools.ci import check, guards, run_tests, test_policy  # noqa: E402
+from tools.ci import check, config, guards, run_tests, test_policy  # noqa: E402
 from tools.ci.config import Gate, gate_index, is_git_ignored, load_gates, suites  # noqa: E402
 
 
@@ -260,6 +262,27 @@ class GuardTests(unittest.TestCase):
         self.assertEqual((findings, summary), ([], "diff coverage: 100.0% of 1 changed executable lines under tools/"))
 
     def test_git_diff_helpers_and_cli(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "REPO", Path(tmp)):
+            config.git("init", "--quiet")
+            path = Path(tmp) / "message.txt"
+            path.write_text("before\n", encoding="utf-8")
+            config.git("add", "message.txt")
+            path.write_text("Cửa sổ ở đây — 日本語\n", encoding="utf-8")
+            with mock.patch.object(locale, "getencoding", return_value="cp1252"):
+                self.assertIn("Cửa sổ ở đây — 日本語", config.git("diff", "--", "message.txt"))
+        for stream in ("stdout", "stderr"):
+            with self.subTest(invalid_utf8=stream):
+                result = subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
+                setattr(result, stream, b"\xff")
+                with mock.patch.object(config.subprocess, "run", return_value=result), \
+                        self.assertRaisesRegex(RuntimeError, "invalid UTF-8") as rejected:
+                    config.git("diff")
+                self.assertIsInstance(rejected.exception.__cause__, UnicodeDecodeError)
+        error = subprocess.CompletedProcess([], 1, stdout=b"", stderr="Không tìm thấy nhánh".encode())
+        with mock.patch.object(config.subprocess, "run", return_value=error):
+            with self.assertRaisesRegex(RuntimeError, "Không tìm thấy nhánh"):
+                config.git("show", "missing")
+            self.assertEqual(config.git("show", "missing", check=False), "")
         self.assertIsNone(guards.resolve_base("no-such-ref-xyz"))
         self.assertEqual(guards.resolve_base("HEAD"), "HEAD")
         self.assertIsInstance(guards.changed_files("HEAD"), list)
@@ -286,6 +309,43 @@ class GuardTests(unittest.TestCase):
                      "tests/environment_gates.yaml"):
             self.assertTrue(guards.is_protected(path, patterns), path)
         self.assertFalse(guards.is_protected("tools/story_pipeline/stages.py", patterns))
+        assets = (
+            "tools/story_extraction/prompts/story_extraction_draft_p3_system_v1_1.txt",
+            "docs/research/m4/M4_ANNOTATION_CONVENTIONS_V4.md",
+            "schemas/canonical_story/predicate_registry_v0.yaml",
+            "benchmarks/m4_extraction/M4_EVALUATION_PROTOCOL_SNAPSHOT_V2.yaml",
+            "tools/story_extraction/durable_research_executor_v1.py",
+            "data/sample/otonari_no_tenshi/wn_jp/raw/chapter_001.txt",
+            "data/model_bench_dev/v1/event_extraction.jsonl",
+            "schemas/story_extraction/story_extraction_draft_v1.schema.json",
+            "tools/story_extraction/draft_compiler_v1.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            subprocess.run(["git", "init", "--quiet"], cwd=fixture, check=True, capture_output=True)
+            (fixture / ".gitattributes").write_bytes((REPO / ".gitattributes").read_bytes())
+            originals = {}
+            for name in assets:
+                originals[name] = subprocess.check_output(["git", "show", "HEAD:" + name], cwd=REPO)
+                target = fixture / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(originals[name])
+            (fixture / "unrelated.txt").write_bytes(b"unrelated\n")
+            subprocess.run(["git", "-c", "core.autocrlf=false", "add", "--all"],
+                           cwd=fixture, check=True, capture_output=True)
+            for autocrlf in ("false", "true"):
+                with self.subTest(autocrlf=autocrlf):
+                    destination = fixture / ("checkout-" + autocrlf)
+                    subprocess.run(["git", "-c", "core.autocrlf=" + autocrlf, "checkout-index", "--all",
+                                    "--prefix=" + destination.as_posix() + "/"],
+                                   cwd=fixture, check=True, capture_output=True)
+                    for name, original in originals.items():
+                        expected = original.replace(b"\r\n", b"\n")
+                        if name in assets[-2:]:
+                            expected = expected.replace(b"\n", b"\r\n")
+                        self.assertEqual((destination / name).read_bytes(), expected, name)
+                    self.assertEqual((destination / "unrelated.txt").read_bytes(),
+                                     b"unrelated\r\n" if autocrlf == "true" else b"unrelated\n")
 
 
 if __name__ == "__main__":

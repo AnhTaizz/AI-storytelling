@@ -1,6 +1,7 @@
 import base64
 import http.client
 import json
+import os
 import subprocess
 import sys
 import socket
@@ -173,9 +174,30 @@ class ServerTests(unittest.TestCase):
 
     def test_explicit_startup_and_windows_launcher_preserve_existing_v5_libraries(self):
         with tempfile.TemporaryDirectory() as temp:
+            # NUL is a Windows character device, so isatty() can be true.
+            output, errors = io.BytesIO(), io.BytesIO()
+            with io.TextIOWrapper(output, encoding="cp1252", errors="strict") as stdout, \
+                    io.TextIOWrapper(errors, encoding="cp1252", errors="strict") as stderr:
+                with patch.object(stdout, "isatty", return_value=True), \
+                        patch.object(stderr, "isatty", return_value=True), \
+                        patch.object(sys, "stdout", stdout), patch.object(sys, "stderr", stderr), \
+                        patch.object(sys, "argv", ["studio", "--database", str(Path(temp) / "synthetic.db"),
+                                                   "--create", "--port", "0"]), \
+                        patch.object(server.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt):
+                    server.main()
+                stdout.flush()
+                self.assertIn("Mở http://127.0.0.1:".encode(), output.getvalue())
+                self.assertIn("Đã dừng Studio.".encode(), output.getvalue())
+                with patch.object(sys, "stdout", stdout), patch.object(sys, "stderr", stderr), \
+                        patch.object(sys, "argv", ["studio", "--port", "-1"]), self.assertRaises(SystemExit):
+                    server.main()
+                stderr.flush()
+                self.assertIn("Cổng phải nằm trong khoảng".encode(), errors.getvalue())
+        with tempfile.TemporaryDirectory() as temp:
             existing=Path(temp)/"shared library.sqlite3";Workspace(existing,create=True)
             missing=Path(temp)/"typo"/"missing.sqlite3"
             cli=[sys.executable,"-u","-m","tools.script_workspace.server","--port","0"]
+            pipe_env=dict(os.environ,PYTHONIOENCODING="cp1252:strict",PYTHONUTF8="0")
             commands=[cli]
             if sys.platform=="win32":
                 commands.append(["powershell","-NoProfile","-ExecutionPolicy","RemoteSigned","-File",str(Path(server.ROOT)/"Start-Studio.ps1"),"-Python",sys.executable])
@@ -184,12 +206,15 @@ class ServerTests(unittest.TestCase):
                 launcher=command is not cli
                 for path,flags in ((missing,[]),(existing,["-Create" if launcher else "--create"])):
                     with self.subTest(command=command,path=path):
-                        result=subprocess.run([*command,"-Database" if launcher else "--database",str(path),*flags],capture_output=True,timeout=20)
+                        result=subprocess.run([*command,"-Database" if launcher else "--database",str(path),*flags],capture_output=True,timeout=20,env=pipe_env)
                         self.assertNotEqual(result.returncode,0)
                         self.assertFalse(missing.parent.exists())
+                        if not launcher:
+                            message=result.stderr.decode("utf-8")
+                            self.assertTrue("Không tìm thấy thư viện" in message or "Thư viện đã tồn tại" in message)
             for path,flags in ((existing,[]),(missing,["--create"])):
-                process=subprocess.Popen([*cli,"--database",str(path),*flags],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-                try:self.assertIn(b"http://127.0.0.1:",process.stdout.readline())
+                process=subprocess.Popen([*cli,"--database",str(path),*flags],stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=pipe_env)
+                try:self.assertIn("Mở http://127.0.0.1:".encode(),process.stdout.readline())
                 finally:process.terminate();process.communicate(timeout=10)
             self.assertTrue(missing.is_file())
             self.assertEqual(existing.read_bytes(),before)
@@ -210,14 +235,17 @@ class ServerTests(unittest.TestCase):
             if sys.platform=="win32":
                 with socket.socket() as probe:
                     probe.bind(("127.0.0.1",0));port=probe.getsockname()[1]
-                process=subprocess.Popen([*commands[1],"-Database",str(existing),"-Port",str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                process=subprocess.Popen([*commands[1],"-Database",str(existing),"-Port",str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
                 try:
                     deadline=time.monotonic()+20
                     while True:
                         try:
                             with socket.create_connection(("127.0.0.1",port),timeout=.2):break
                         except OSError:
-                            if process.poll() is not None:self.fail("Windows launcher exited before serving the synthetic library")
+                            if process.poll() is not None:
+                                _,details=process.communicate(timeout=10)
+                                self.fail("Windows launcher exited before serving the synthetic library: "
+                                          +details.decode("utf-8",errors="backslashreplace"))
                             if time.monotonic()>deadline:self.fail("Windows launcher did not start the synthetic library")
                             time.sleep(.1)
                     client=http.client.HTTPConnection("127.0.0.1",port)
@@ -226,8 +254,9 @@ class ServerTests(unittest.TestCase):
                         self.assertEqual(json.loads(client.getresponse().read())["schema"],8)
                     finally:client.close()
                 finally:
-                    stopped=subprocess.run(["taskkill","/PID",str(process.pid),"/T","/F"],capture_output=True)
-                    self.assertEqual(stopped.returncode,0,stopped.stderr.decode(errors="replace"))
+                    if process.poll() is None:
+                        stopped=subprocess.run(["taskkill","/PID",str(process.pid),"/T","/F"],capture_output=True)
+                        self.assertEqual(stopped.returncode,0,stopped.stderr.decode(errors="backslashreplace"))
                     process.wait(timeout=10)
                 with self.assertRaises(OSError):socket.create_connection(("127.0.0.1",port),timeout=.2)
                 self.assertEqual(existing.read_bytes(),before)
