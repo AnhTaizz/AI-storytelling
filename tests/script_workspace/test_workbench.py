@@ -183,7 +183,7 @@ class WorkbenchTests(unittest.TestCase):
         self.w.execute("source_select",dict(**self.target,expected=1,selection=dict(collection=self.collection,current=self.revisions[1:3],history=[])))
         with self.assertRaises(ValueError):self.w.execute("workbench_prepare",dict(**req,token=preview["token"],confirm=True))
         self.assertEqual(self.w.execute("workbench_read",dict(**self.target,id=a["id"]))["sha256"],a["sha256"])
-        self.assertEqual(len(self.w.execute("workbench_list",self.target)["templates"]),7)
+        self.assertEqual(len(self.w.execute("workbench_list",self.target)["templates"]),8)
 
     def test_planner_review_dependency_compression_and_manual_assessment(self):
         planner=self.prepare("planner")
@@ -283,3 +283,22 @@ class WorkbenchTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             for sql in ("UPDATE workbench_artifacts SET payload='{}'","DELETE FROM workbench_artifacts"):
                 with self.subTest(sql=sql),self.assertRaises(sqlite3.IntegrityError):db.execute(sql)
+
+    def test_optional_vi_youtube_preset_and_preview_token_estimate(self):
+        built=workbench.builtins()
+        self.assertEqual(built[0]["id"],"builtin-direct-v1")
+        self.assertEqual(built[-1]["id"],"builtin-review-v1")
+        preset=next(t for t in built if t["id"]==workbench.DIRECT_VI_YOUTUBE_ID)
+        self.assertEqual(preset["payload"]["strategy"],"direct")
+        self.assertIn("không áp đặt tỷ lệ thoại cố định",preset["payload"]["instructions"])
+        preview=self.w.execute("workbench_prepare_preview",self.request(template=workbench.DIRECT_VI_YOUTUBE_ID,history=False))
+        snap=preview["snapshot"]
+        self.assertEqual(snap["template"]["id"],workbench.DIRECT_VI_YOUTUBE_ID)
+        est=snap["token_estimate"]
+        self.assertTrue(est["approximate"])
+        self.assertFalse(est["provider_verified"])
+        self.assertGreater(est["prompt"]["estimated_tokens"],0)
+        self.assertEqual(est["components"]["history_source"]["estimated_tokens"],0)
+        self.assertGreater(est["components"]["current_source"]["estimated_tokens"],0)
+        hist=self.w.execute("workbench_prepare_preview",dict(**self.target,origin="historical_unknown"))["snapshot"]
+        self.assertNotIn("token_estimate",hist)

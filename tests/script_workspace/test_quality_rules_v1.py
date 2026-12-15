@@ -78,3 +78,40 @@ class QualityRulesTests(unittest.TestCase):
         self.assertTrue(repeated["limited"])
         self.assertLessEqual(len(repeated["findings"]),500)
         self.assertEqual(len(rules.fingerprint()),64)
+
+    def test_spoken_text_mixed_script_placeholders_formatting_and_tts_risks(self):
+        # P0-derived regression patterns: mixed-script token, redaction placeholders, guillemets, jammed turns, TTS risks.
+        cases=[
+            ("mixed_script_token","deterministic","Chitose hỏi cậu không thấy羨 tị với Kadowaki à?"),
+            ("source_placeholder","deterministic","Hội họp tại số nhà cũ trên phố □□ của ông ×× ở làng ××."),
+            ("spoken_formatting","deterministic","Mahiru ngập ngừng chọn chữ «náo nhiệt» rồi đáp “không sao đâu”."),
+            ("spoken_formatting","deterministic","“Vì sao ông hiện hồn?” “Để biết danh tiếng.” “Linh hồn cũng ham danh sao?” “Tôi không thôi muốn được.”"),
+            ("tts_pronunciation_risk","tts_risk","Tôi rời quán trọ ở Kamikōchi và nghe nhắc tới Sen no Rikyū."),
+            ("tts_pronunciation_risk","tts_risk","Cô ấy khóc lớn rồi kêu Qur-r-r-r-r giữa phòng."),
+            ("tts_pronunciation_risk","tts_risk","Viên cảnh sát bảo hãy tra điều 1285 ở nhiệt độ 50°F."),
+            ("tts_pronunciation_risk","tts_risk","Nhân lúc rảnh cô còn làm thêm bánh mille-feuille cho bữa tối."),
+        ]
+        for expected_rule,expected_conf,sample_text in cases:
+            with self.subTest(rule=expected_rule,sample=sample_text[:32]):
+                value=script(sample_text)
+                before=copy.deepcopy(value)
+                result=rules.analyze(value,options(),references=refs(1))
+                # Original narration is never mutated or rewritten.
+                self.assertEqual(value,before)
+                matched=[f for f in result["findings"] if f["rule"]==expected_rule]
+                self.assertTrue(matched,f"Expected {expected_rule} in {[f['rule'] for f in result['findings']]}")
+                self.assertTrue(all(f["confidence"]==expected_conf for f in matched))
+                self.assertTrue(all(f["severity"]=="warning" for f in matched))
+                for f in matched:
+                    self.assertEqual(f["excerpt"],sample_text[f["location"]["start"]:f["location"]["end"]])
+        # Legitimate Vietnamese prose, quotes, line-broken dialogue, em-dash dialogue, small numbers, math ×, and allowed names stay clean.
+        clean_controls=script(
+            "— Cậu đừng lo, tớ chỉ mua 2 cái bánh với giá 2 × 3 xu thôi.",
+            "Mahiru mỉm cười đáp: “Không sao đâu, Fujimiya.” rồi đặt bát cháo xuống bàn.",
+            "“Cậu ăn đi.”\n“Cảm ơn cậu.”\n“Không có gì đâu.”",
+        )
+        clean_result=rules.analyze(clean_controls,options(allowed_names=["Fujimiya","Mahiru"]),references=refs(3))
+        self.assertEqual(clean_result["findings"],[])
+        # Pure non-Latin script (e.g. Cyrillic) triggers heuristic unexpected_script only, not deterministic mixed_script_token.
+        cyrillic=rules.analyze(script("Nhân vật nhắc tới từ Москва trong câu chuyện."),options(),references=refs(1))
+        self.assertEqual({f["rule"] for f in cyrillic["findings"]},{"unexpected_script"})

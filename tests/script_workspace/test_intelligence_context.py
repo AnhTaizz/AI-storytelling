@@ -256,3 +256,42 @@ class ContextTests(unittest.TestCase):
             self.assertEqual(len(z.namelist()),102)
             self.assertFalse(any(b"FUTURE_ONLY" in z.read(name) for name in z.namelist()))
         self.assertEqual(w.execute("intelligence_catalog",dict(story="book",cutoff=327))["total"],331)
+
+    def test_optional_evidence_task_omits_forced_history_separates_audit_and_estimates_tokens(self):
+        saved=self.create()
+        original_archive=self.w.execute("intelligence_context_download",dict(story="book",id=saved["id"],cutoff=3))
+        task=self.task(saved)
+        preview=self.w.execute("intelligence_task_preview",task)
+        snap=preview["snapshot"]
+        # Full history is NOT forced by default when attaching optional evidence.
+        self.assertNotIn("history.txt",snap["context"]["files"])
+        self.assertIn('"history": ""',snap["prompt"])
+        self.assertNotIn("[1.1]",snap["prompt"])
+        self.assertIn("SOURCE ONLY SECRET 2",snap["prompt"])
+        # Compact generation evidence is appended to prompt; full audit stays in memory_evidence_binding.
+        self.assertEqual(snap["generation_evidence"]["format"],"STUDIO_COMPACT_EVIDENCE/v1")
+        self.assertIn("STUDIO_COMPACT_EVIDENCE/v1",snap["prompt"])
+        self.assertNotIn("current_source_locators",snap["prompt"])
+        self.assertNotIn("corpus_snapshot",snap["prompt"])
+        binding=snap["memory_evidence_binding"]
+        self.assertTrue(binding["audit_provenance_separated"])
+        self.assertFalse(binding["full_history_included"])
+        self.assertTrue(binding["observed"]["memories"])
+        self.assertTrue(binding["current_source_locators"])
+        # Clearly labeled token estimate is present on preview.
+        est=snap["token_estimate"]
+        self.assertTrue(est["approximate"])
+        self.assertFalse(est["provider_verified"])
+        self.assertGreater(est["prompt"]["estimated_tokens"],0)
+        self.assertEqual(est["components"]["history_source"]["estimated_tokens"],0)
+        self.assertGreater(est["components"]["supplemental_evidence"]["estimated_tokens"],0)
+        # Explicit opt-in history=True still works and increases the prompt estimate.
+        opt_in=self.w.execute("intelligence_task_preview",{**task,"history":True})["snapshot"]
+        self.assertIn("history.txt",opt_in["context"]["files"])
+        self.assertIn("[1.1]",opt_in["prompt"])
+        self.assertTrue(opt_in["memory_evidence_binding"]["full_history_included"])
+        self.assertGreater(opt_in["token_estimate"]["components"]["history_source"]["estimated_tokens"],0)
+        # Saved evidence package remains byte-identical and immutable.
+        run=self.w.execute("intelligence_task_create",dict(**task,token=preview["token"],confirm=True))
+        self.assertEqual(run["payload"]["generation_evidence"]["package_sha256"],saved["sha256"])
+        self.assertEqual(self.w.execute("intelligence_context_download",dict(story="book",id=saved["id"],cutoff=3)),original_archive)
