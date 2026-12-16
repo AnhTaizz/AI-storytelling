@@ -55,9 +55,7 @@ function batchReport(id,report){el(id).textContent=JSON.stringify(report,null,2)
 function batchCheck(ok,message){if(!ok)throw Error(message);}
 async function batchBytes(file){
   batchCheck(file.size>0 && file.size<=2097152,"Mỗi tệp phải từ 1 byte đến 2 MiB.");
-  const raw=new Uint8Array(await batchFileBuffer(file));let binary="";
-  for(let n=0;n<raw.length;n+=8192)binary+=String.fromCharCode(...raw.subarray(n,n+8192));
-  return btoa(binary);
+  return bytesToBase64(new Uint8Array(await batchFileBuffer(file)));
 }
 async function batchFileBuffer(file){try{return await file.arrayBuffer();}catch{throw Error("Không đọc được tệp "+file.name+". Tệp có thể đã đổi hoặc quyền đọc đã hết; chọn lại tệp/thư mục rồi xem trước.");}}
 function batchTargets(){

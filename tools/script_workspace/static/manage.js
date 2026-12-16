@@ -149,9 +149,7 @@ bind("coverFile","change",async()=>{
   if(!file || !leaveDraft()) return;
   if(file.size>2097152) throw Error("Ảnh vượt quá 2 MiB.");
   const bytes=new Uint8Array(await file.arrayBuffer());
-  let binary="";
-  for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  await api("cover",{id:library.story,bytes:btoa(binary)}); await reloadLibrary();
+  await api("cover",{id:library.story,bytes:bytesToBase64(bytes)}); await reloadLibrary();
 });
 function allowFormSave(form) {
   return !(library.scriptDirty || [...(library.formDirty || [])].some(id=>id!==form)) || leaveDraft();

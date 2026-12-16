@@ -22,11 +22,6 @@ function uxReadable(value,depth=0){
   }
   const box=node("div");box.append(dl);if(Object.keys(technical).length)box.append(uxDetails("Danh tính và dữ liệu kỹ thuật",technical));return box;
 }
-function uxArtifactName(item){
-  const filename=item.filename||item.payload?.filename;
-  if(filename&&!/[a-f0-9]{32}/i.test(filename))return filename;
-  return ({run:"Phiên viết",candidate:"Bản viết nhận về",plan:"Dàn ý",assessment:"Nhận xét",template:"Mẫu viết"})[item.kind]||"Bản ghi đã lưu";
-}
 const uxStrategyLabels={direct:"Viết thẳng từ nguồn",planner:"Lập dàn ý",writer:"Viết từ dàn ý",compression:"Rút gọn bản viết",review:"Phản biện bản viết",historical_response:"Phản hồi lịch sử"};
 function uxTemplateName(t){return t.id==="builtin-"+t.payload.strategy+"-v1"?(uxStrategyLabels[t.payload.strategy]||t.payload.title):t.payload.title;}
 function uxArtifactReadView(item){

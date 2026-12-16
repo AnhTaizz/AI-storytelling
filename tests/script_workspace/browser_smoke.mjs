@@ -143,6 +143,12 @@ try {
   await send("Page.navigate",{url:"http://127.0.0.1:"+port+"/"});
   await ready("Array.isArray(library.stories)");
   if(!releaseRoot&&!migrating){
+    for (const size of [0, 8191, 8192, 8193, 2 * 1024 * 1024]) {
+      const expected = Buffer.alloc(size);
+      for (let i=0; i<size; i++) expected[i] = i & 255;
+      const actual = await js(`sourceFileBytes(new File([Uint8Array.from({length:${size}}, (_,i)=>i & 255)], "bytes.bin"))`);
+      assert.ok(actual === expected.toString("base64"), "Source Base64 mismatch at " + size + " bytes");
+    }
     // A failed cold-load asset must be actionable, never a half-ready UX shell.
     await send('Network.enable');
     await send('Network.setBlockedURLs',{urls:['*/quality.js']});
@@ -407,7 +413,7 @@ try {
     await studioConsistencyWorkflow({js,ready,choose,waitFor:until});
     await batchWorkflow({js,ready,send,tmp,python,screenshot,waitFor:until});
     await batchReviewWorkflow({js,ready,send,tmp,screenshot});
-    await workbenchWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
+    await workbenchWorkflow({js,ready,send,choose,tmp,waitFor:until,output:process.argv[2]});
     await workbenchReviewWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
     await qualityWorkflow({js,ready,send,choose,tmp,output:process.argv[2]});
     await qualityReviewWorkflow({js,ready,send,tmp,python});

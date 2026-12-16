@@ -124,9 +124,7 @@ bind("characterForm","submit",async()=>{
   if(file) {
     if(file.size>2097152) throw Error("Ảnh vượt quá 2 MiB.");
     const bytes=new Uint8Array(await file.arrayBuffer());
-    let binary="";
-    for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-    c.portrait_bytes=btoa(binary);
+    c.portrait_bytes=bytesToBase64(bytes);
   }
   const saved=await api("character_save",characterData({character:c}));await refreshCharacters(saved.id);
   el("message").textContent="Đã lưu nhân vật. Kịch bản đã lưu giữ nguyên.";
@@ -179,8 +177,7 @@ async function downloadCharacterArtifact(action,filename) {
   const cutoff=Number(el("characterCutoff").value);
   const value=await api(action,{story:library.story,episode:library.episode,cutoff});
   const blob=new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json;charset=utf-8"});
-  const url=URL.createObjectURL(blob), a=document.createElement("a");
-  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  downloadBlob(blob, filename);
 }
 bind("exportPronunciation","click",()=>downloadCharacterArtifact("pronunciation_export","pronunciation-v1.json"));
 bind("exportGlossary","click",()=>downloadCharacterArtifact("glossary_export","glossary-v0.json"));
