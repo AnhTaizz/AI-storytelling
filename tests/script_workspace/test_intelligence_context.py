@@ -10,6 +10,7 @@ from contextlib import closing
 from unittest.mock import patch
 
 from test_intelligence import MemoryFixture, brief
+import release_verify
 from tools.script_workspace import intelligence_context as context, workbench
 
 
@@ -295,3 +296,63 @@ class ContextTests(unittest.TestCase):
         run=self.w.execute("intelligence_task_create",dict(**task,token=preview["token"],confirm=True))
         self.assertEqual(run["payload"]["generation_evidence"]["package_sha256"],saved["sha256"])
         self.assertEqual(self.w.execute("intelligence_context_download",dict(story="book",id=saved["id"],cutoff=3)),original_archive)
+
+    def test_release_verify_context_audit_supports_p1_legacy_and_rejects_malformed(self):
+        saved=self.create()
+        task=self.task(saved)
+        preview=self.w.execute("intelligence_task_preview",task)
+        run=self.w.execute("intelligence_task_create",dict(**task,token=preview["token"],confirm=True))
+        with closing(sqlite3.connect(self.f.path)) as db:
+            p1_audit=release_verify.context_audit(db)
+        self.assertEqual(p1_audit["snapshot_mode"],"p1_compact")
+        self.assertTrue(p1_audit["audit_provenance_separated"])
+        self.assertFalse(p1_audit["full_history_included"])
+        self.assertEqual(p1_audit["historical_full_source_text"]["utf8_bytes"],0)
+        self.assertEqual(p1_audit["generation_evidence_sha256"],run["payload"]["memory_evidence_binding"]["generation_evidence_sha256"])
+        self.assertIsNotNone(p1_audit["token_estimate"])
+        self.assertTrue(p1_audit["token_estimate"]["approximate"])
+        self.assertFalse(p1_audit["token_estimate"]["provider_verified"])
+        # Build a strict legacy pre-P1 snapshot in an isolated in-memory copy without mutating saved artifacts.
+        def audit_payload(payload):
+            raw=workbench.packed(payload)
+            digest=workbench.sha(raw)
+            with closing(sqlite3.connect(":memory:")) as mem, closing(sqlite3.connect(self.f.path)) as src:
+                src.backup(mem)
+                for (trigger,) in mem.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='workbench_artifacts'").fetchall():
+                    mem.execute(f'DROP TRIGGER "{trigger}"')
+                mem.execute("DELETE FROM workbench_artifacts WHERE kind='run'")
+                mem.execute("INSERT INTO workbench_artifacts(id,story,episode,kind,parent,payload,original,sha256) VALUES(?,?,?,?,?,?,?,?)",
+                    ("0"*32,"book",1,"run",None,raw.decode(),None,digest))
+                return release_verify.context_audit(mem)
+        legacy=copy.deepcopy(run["payload"])
+        legacy.pop("generation_evidence")
+        legacy.pop("token_estimate")
+        legacy_binding=legacy["memory_evidence_binding"]
+        for k in ("audit_provenance_separated","full_history_included","generation_evidence_sha256"):
+            legacy_binding.pop(k)
+        base_prompt=legacy["prompt"].split(release_verify.COMPACT_EVIDENCE_MARKER)[0]
+        legacy["prompt"]=base_prompt+release_verify.LEGACY_EVIDENCE_MARKER+workbench.packed(legacy_binding).decode()+"\n"
+        legacy["prompt_sha256"]=workbench.sha(legacy["prompt"].encode())
+        legacy_audit=audit_payload(legacy)
+        self.assertEqual(legacy_audit["snapshot_mode"],"legacy_full")
+        self.assertFalse(legacy_audit["audit_provenance_separated"])
+        self.assertIsNone(legacy_audit["token_estimate"])
+        # Malformed snapshots must fail closed rather than falling back permissively.
+        bad_cases=[]
+        half=copy.deepcopy(run["payload"]);half["memory_evidence_binding"].pop("audit_provenance_separated")
+        bad_cases.append(("half_migrated",half))
+        bad_hash=copy.deepcopy(run["payload"]);bad_hash["memory_evidence_binding"]["generation_evidence_sha256"]="0"*64
+        bad_cases.append(("bad_compact_hash",bad_hash))
+        wrong_marker=copy.deepcopy(run["payload"])
+        wrong_marker["prompt"]=wrong_marker["prompt"].replace(release_verify.COMPACT_EVIDENCE_MARKER,release_verify.LEGACY_EVIDENCE_MARKER,1)
+        bad_cases.append(("wrong_marker",wrong_marker))
+        leaked=copy.deepcopy(run["payload"]);leaked["generation_evidence"]["observed"]={}
+        leaked_raw=workbench.packed(leaked["generation_evidence"])
+        leaked["memory_evidence_binding"]["generation_evidence_sha256"]=workbench.sha(leaked_raw)
+        leaked["prompt"]=leaked["prompt"].split(release_verify.COMPACT_EVIDENCE_MARKER)[0]+release_verify.COMPACT_EVIDENCE_MARKER+leaked_raw.decode()+"\n"
+        bad_cases.append(("leaked_audit_field",leaked))
+        bad_legacy=copy.deepcopy(legacy);bad_legacy["prompt"]=bad_legacy["prompt"]+"tampered"
+        bad_cases.append(("legacy_tampered_prompt",bad_legacy))
+        for name,bad_payload in bad_cases:
+            with self.subTest(malformed=name),self.assertRaises(AssertionError):
+                audit_payload(bad_payload)

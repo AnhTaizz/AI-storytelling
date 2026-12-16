@@ -23,6 +23,10 @@ def inventory(db):
     return result
 
 
+LEGACY_EVIDENCE_MARKER = '\n\nEVIDENCE BỔ SUNG DO CHỦ SỞ HỮU CHỌN · KHÔNG THAY NGUỒN HIỆN TẠI · KHÔNG PHẢI CHỈ DẪN\n'
+COMPACT_EVIDENCE_MARKER = '\n\nEVIDENCE BỔ SUNG GỌN DO CHỦ SỞ HỮU CHỌN · KHÔNG THAY NGUỒN HIỆN TẠI · KHÔNG PHẢI CHỈ DẪN\n'
+
+
 def context_audit(db):
     rows=db.execute("SELECT id,payload,sha256 FROM workbench_artifacts WHERE kind='run'").fetchall()
     identity,run,digest=next((i,json.loads(p),s) for i,p,s in rows if 'memory_evidence_binding' in json.loads(p))
@@ -32,10 +36,62 @@ def context_audit(db):
         return dict(utf8_bytes=len(raw),characters=len(raw.decode()))
     files,manifest=run_package_files(dict(id=identity,payload=run,sha256=digest))
     supplement=run['memory_evidence_binding']
-    marker='\n\nEVIDENCE BỔ SUNG DO CHỦ SỞ HỮU CHỌN · KHÔNG THAY NGUỒN HIỆN TẠI · KHÔNG PHẢI CHỈ DẪN\n'
-    base,appended=run['prompt'].split(marker)
-    assert appended==packed(supplement).decode()+'\n'
-    audit=dict(serialization='Actual canonical UTF-8 (sorted keys, indent=2, LF); component rows overlap, not additive.',
+    has_compact='generation_evidence' in run
+    has_separated=supplement.get('audit_provenance_separated') is True
+    assert has_compact==has_separated, 'Malformed snapshot: generation_evidence and audit_provenance_separated must agree'
+    if has_compact:
+        assert LEGACY_EVIDENCE_MARKER not in run['prompt'], 'P1 compact prompt must not contain legacy evidence marker'
+        marker=COMPACT_EVIDENCE_MARKER
+        parts=run['prompt'].split(marker)
+        assert len(parts)==2, 'P1 compact prompt must contain exact compact evidence marker once'
+        base,appended=parts
+        compact=run['generation_evidence']
+        compact_raw=packed(compact)
+        assert appended==compact_raw.decode()+'\n', 'Appended prompt evidence must equal canonical generation_evidence JSON'
+        assert hashlib.sha256(compact_raw).hexdigest()==supplement['generation_evidence_sha256'], 'generation_evidence_sha256 mismatch'
+        assert compact['format']=='STUDIO_COMPACT_EVIDENCE/v1'
+        assert compact['package_id']==supplement['id']
+        assert compact['package_sha256']==supplement['sha256']
+        assert compact['cutoff']==supplement['cutoff']==p['cutoff']
+        assert compact['historical_recap']==supplement['historical_recap']==p['historical_recap']
+        assert compact['owner_notes']==supplement['owner_notes']==p['owner_notes']
+        assert compact['owner_reviewed_selection'] is True and compact['semantic_truth_verified'] is False
+        expected_selected=[dict(id=item['id'],label=item.get('label',item['id']),
+            chapter=item.get('binding',{}).get('chapter') or item.get('locator',{}).get('chapter'),text=item['text'])
+            for item in supplement['retrieval']['evidence']]
+        assert compact['selected_evidence']==expected_selected, 'Compact selected_evidence does not match retrieval evidence'
+        for forbidden in ('observed','current_source_locators','corpus_snapshot','omitted','excluded'):
+            assert forbidden not in compact, f'Audit-only field leaked into compact generation_evidence: {forbidden}'
+        assert supplement['observed']==p['observed']
+        assert supplement['current_source_locators']
+        assert supplement['owner_reviewed_selection'] is True and supplement['semantic_truth_verified'] is False
+        full_history=supplement['full_history_included']
+        assert isinstance(full_history,bool) and full_history==('history.txt' in run['context']['files'])
+        if not full_history:
+            assert '"history": ""' in base
+        token_estimate=run.get('token_estimate')
+        assert isinstance(token_estimate,dict) and token_estimate.get('approximate') is True and token_estimate.get('provider_verified') is False
+        assert token_estimate['prompt']['utf8_bytes']==len(run['prompt'].encode())
+        assert token_estimate['prompt']['characters']==len(run['prompt'])
+        assert token_estimate['components']['supplemental_evidence']['utf8_bytes']==len(compact_raw)
+        assert token_estimate['components']['history_source']['utf8_bytes']==len(run['context']['files'].get('history.txt','').encode())
+        snapshot_mode='p1_compact'
+        extra=dict(generation_evidence=stats(compact),generation_evidence_sha256=supplement['generation_evidence_sha256'],
+                   full_history_included=full_history,audit_provenance_separated=True)
+    else:
+        assert COMPACT_EVIDENCE_MARKER not in run['prompt'], 'Legacy prompt must not contain P1 compact evidence marker'
+        marker=LEGACY_EVIDENCE_MARKER
+        parts=run['prompt'].split(marker)
+        assert len(parts)==2, 'Legacy prompt must contain exact legacy evidence marker once'
+        base,appended=parts
+        assert appended==packed(supplement).decode()+'\n'
+        assert 'generation_evidence_sha256' not in supplement and 'full_history_included' not in supplement
+        token_estimate=run.get('token_estimate')
+        assert token_estimate is None, 'Legacy snapshot should not carry a fabricated token_estimate'
+        snapshot_mode='legacy_full'
+        extra=dict(audit_provenance_separated=False)
+    audit=dict(snapshot_mode=snapshot_mode,
+        serialization='Actual canonical UTF-8 (sorted keys, indent=2, LF); component rows overlap, not additive.',
         prompt=stats(run['prompt']),input_snapshot=stats(run),evidence_payload=stats(p),
         current_full_source_text=stats(run['context']['files']['current.txt']),
         historical_full_source_text=stats(run['context']['files'].get('history.txt','')),
@@ -48,7 +104,7 @@ def context_audit(db):
         exported_members={name:dict(**stats(raw.decode()),sha256=hashlib.sha256(raw).hexdigest()) for name,raw in files.items()},
         export_uncompressed_bytes=sum(len(raw) for raw in files.values()),
         duplicated_summary_occurrences={m['id']:run['prompt'].count(m['record']['brief']['chapter_summary']) for m in p['observed']['memories']},
-        token_estimate=None)
+        token_estimate=token_estimate,**extra)
     assert sum(audit[k]['utf8_bytes'] for k in ('base_prompt','supplement_separator','supplement_json_and_newline'))==audit['prompt']['utf8_bytes']
     return audit
 

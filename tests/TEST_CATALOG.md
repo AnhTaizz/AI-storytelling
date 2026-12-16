@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1699
+Suites: 14 — test files: 170 — test functions: 1700
 
 ## canonical_story
 
@@ -805,7 +805,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `IntelligenceTests.test_unverified_quarantine_and_raw_versus_prepared_hash_semantics`
 - `IntelligenceTests.test_identity_mapping_history_annotations_and_temporal_notes`
 
-### test_intelligence_context (8)
+### test_intelligence_context (9)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.intelligence_context`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ContextTests.test_current_and_historical_revision_conflicts_reject_without_package_or_run_writes`
@@ -816,6 +816,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `ContextTests.test_future_notes_and_characters_do_not_change_earlier_context_and_oversize_rolls_back`
 - `ContextTests.test_327_chapter_selection_has_no_future_terms_idf_alias_relation_or_event_leak`
 - `ContextTests.test_optional_evidence_task_omits_forced_history_separates_audit_and_estimates_tokens`
+- `ContextTests.test_release_verify_context_audit_supports_p1_legacy_and_rejects_malformed`
 
 ### test_intelligence_migration (2)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
