@@ -2,6 +2,8 @@
 
 Status: ACTIVE — milestone structure accepted in TASK 000E; execution semantics amended in TASK 001A.
 
+<a id="current-product-roadmap--owner-revision-2026-12-07"></a>
+
 ## Current product roadmap · owner revision 2026-12-08
 
 [DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent)
@@ -24,10 +26,10 @@ or native cross-application importer is planned in the current scope.
 - Phase 11A (technically integrated): [technical release candidate readiness](engineering/STUDIO_PHASE11A_RELEASE_READINESS_V1.md),
   bounded confirmed fixes, synthetic recovery/long-form UI verification, measured
   context/performance audit and pinned local RC. No new major feature phase.
-- Phase 11B-UX (owner addendum 2026-12-10, current): coherent manuscript-first UI,
+- Phase 11B-UX (owner addendum 2026-12-10, integrated in #76): coherent manuscript-first UI,
   [mandatory UX standard](product/UX_DESIGN_STANDARD.md), progressive disclosure,
   exact source/context inspection and measured before/after browser workflows.
-  Reuses existing domain safeguards and schema v8; preserves pending PR #75.
+  Retains domain safeguards and schema v8. See [current status](PROJECT_STATE.md#current-milestone) for subsequent merges.
   [MCP preparation](product/MCP_BRIDGE_SPEC_V1.md) is specification only; bridge
   implementation/connection requires a separate reviewed PR and authorization.
 - Phase 11B-A (owner addendum 2026-12-09): [delegated discovery](engineering/STUDIO_PHASE11BA_DISCOVERY_V1.md)
