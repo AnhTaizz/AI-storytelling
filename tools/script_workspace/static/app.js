@@ -7,6 +7,25 @@ const option = (label, value) => new Option(label, value);
 const titleOf = row => uxVersionLabel(row.id)+" · "+sources[row.kind];
 let comparison=null;
 
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i=0; i<bytes.length; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary);
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadSource(result, type) {
+  const raw = Uint8Array.from(atob(result.bytes), c => c.charCodeAt(0));
+  downloadBlob(new Blob([raw], {type}), result.filename);
+}
+
 async function api(action, data = {}) {
   const response = await fetch("/api/" + action, {method: "POST", headers: {"Content-Type":"application/json"},
     body: JSON.stringify(data)});
@@ -198,9 +217,7 @@ bind("upload","submit",async () => {
   const file = el("file").files[0];
   if (file.size > 2097152) throw Error("Tệp vượt quá 2 MiB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let i=0; i<bytes.length; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
-  await save("import",{filename:file.name,kind:el("kind").value,bytes:btoa(binary)});
+  await save("import",{filename:file.name,kind:el("kind").value,bytes:bytesToBase64(bytes)});
   el("file").value = "";
   el("scriptImportBox").open=false;
 });

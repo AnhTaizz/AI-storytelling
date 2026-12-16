@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import {writeFile} from "node:fs/promises";
+import {readFile,writeFile} from "node:fs/promises";
 import path from "node:path";
 import {createHash} from "node:crypto";
 
-export async function workbenchWorkflow({js,ready,send,choose,tmp,output}) {
+export async function workbenchWorkflow({js,ready,send,choose,tmp,waitFor,output}) {
   const literal=JSON.stringify,b64=v=>Buffer.from(typeof v==='string'?v:JSON.stringify(v)).toString('base64');
   await js(`(async()=>{
     await api('catalog',{story_id:'wb-synthetic',episodes:[{episode:1,chapters:[2,3]},{episode:2,chapters:[4,4]}]});
@@ -37,6 +37,11 @@ export async function workbenchWorkflow({js,ready,send,choose,tmp,output}) {
   assert.equal(await js("wb.preview.snapshot.context.character_cutoff"),3);
   await js("el('wbPrepare').click()");await ready("wb.run?.payload.strategy==='direct'");
   const direct=await js("wb.run.id"),snapshot=await js("wb.run.payload");
+  await send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:tmp});
+  await js("el('wbPromptDownload').click()");
+  const promptFile=await waitFor(()=>readFile(path.join(tmp,"workbench-prompt.txt")));
+  assert.match(snapshot.prompt,/[^\x00-\x7f]/);
+  assert.deepEqual(promptFile,Buffer.from(snapshot.prompt,"utf8"));
   await js("el('wbProvider').value='Provider tự khai';el('wbModel').value='Model tự khai';el('wbRunStatus').value='waiting';el('wbSaveRun').click()");await ready("wb.run.review.provider==='Provider tự khai'");
   const exported=await js("api('workbench_export',wbData({id:wb.run.id}))");
   const zip=Buffer.from(exported.bytes,'base64');assert.equal(createHash('sha256').update(zip).digest('hex'),exported.sha256);

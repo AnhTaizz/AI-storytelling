@@ -140,9 +140,7 @@ bind("sourceCollectionForm","submit",async()=>{
 });
 async function sourceFileBytes(file) {
   if(file.size>2097152) throw Error("Mỗi tệp tối đa 2 MiB.");
-  let binary="";const bytes=new Uint8Array(await file.arrayBuffer());
-  for(let n=0;n<bytes.length;n+=8192) binary+=String.fromCharCode(...bytes.subarray(n,n+8192));
-  return btoa(binary);
+  return bytesToBase64(new Uint8Array(await file.arrayBuffer()));
 }
 function uploadFiles() {return el("sourceFolder").files.length ?
   [...el("sourceFolder").files].filter(file=>file.name.toLowerCase().endsWith(".txt")) : [...el("sourceFiles").files];}
@@ -226,10 +224,6 @@ bind("sourceContextForm","submit",async()=>{
   } catch(error) {renderStudioSourceSummary(null,true);throw Error("Đã lưu lựa chọn nguồn; chưa tải được bản tóm tắt. "+error.message);}
   el("message").textContent="Đã ghim bộ phiên bản nguồn. Bản nhập mới không thay lựa chọn này.";
 });
-function downloadSource(result,type) {
-  const raw=Uint8Array.from(atob(result.bytes),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([raw],{type})),a=document.createElement("a");
-  a.href=url;a.download=result.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
 bind("sourceOriginal","click",async()=>downloadSource(await api("source_original",sourceData({revision:sourceRevision})),"text/plain;charset=utf-8"));
 bind("sourceExport","click",async()=>{
   const result=await api("source_export",sourceData({expected:sourceDisplayedSelectionRevision,glossary:el("sourceIncludeGlossary").checked,script_version:sourceScript?.version}));
