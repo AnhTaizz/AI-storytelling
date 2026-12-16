@@ -2,6 +2,15 @@
 
 ## Current Milestone
 
+**2026-12-16 · Studio and preparation for product trials.** The local [Studio](guides/script-workspace/VIET_VOI_STUDIO.md) is the product entry point. Keep the [UX standard](product/UX_DESIGN_STANDARD.md), schema v8, pinned RCs and owner data intact.
+
+- **Integrated on main.** Studio UX (#76), Windows reliability (#77), experimental P1 context, optional Vietnamese YouTube preset and spoken-text checks (#78), bytecode cleanup (#79) and shared browser encoding/downloads (#80, `644f5fc`).
+- **Pending.** Personal owner UX acceptance and separately authorized storytelling evaluation. M1–M3 remain frozen, M4 extraction is research, and the locked M9 gate is unevaluated. DEC-009 still defers production automation. See the [roadmap](ROADMAP.md) and [decisions](DECISIONS.md).
+
+## Historical snapshots
+
+Search by module, milestone or decision for the latest relevant entry. Status labels and pending PRs below describe their original dates. PRs #75 and #76 have since merged. Historical approvals do not authorize new runs.
+
 Product priority: **Phase 11B-UX — storytelling product experience redesign**,
 authorized 2026-12-10 after owner feedback on technical/configuration overload.
 The manuscript is primary; existing source, character, Workbench, quality and export

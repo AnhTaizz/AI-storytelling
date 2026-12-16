@@ -1,19 +1,21 @@
 # Shared coding-agent workflow
 
-[Claude's repository rules](../../CLAUDE.md) apply throughout. The steps below are required for implementation tasks. A small fix can use the short form in the [task specification](TASK_SPEC_TEMPLATE.md). Keep the record in the task or PR.
+Follow [repository policy](../../CLAUDE.md) and [authority](#authority) throughout. Use the [task map](#task-map) for additional reading. For a read-only request, respect its write limits and report checks that would change local state.
 
-| Step | What to do | Evidence to keep |
-| --- | --- | --- |
-| 1. Intake | Identify the requested user-visible outcome, milestone, permitted scope and acceptance criteria. Clarify a material ambiguity before acting on it. | Agreed task or short form. |
-| 2. Reconnaissance | Read [Project State](../PROJECT_STATE.md), including the current header and latest relevant entry. Fetch the default branch, check status, recent changes and overlapping open PRs. Use a dedicated branch from current main and preserve unrelated work. | Base revision, affected modules, existing work to reuse. |
-| 3. Contracts | Read relevant [decisions](../DECISIONS.md), [principles](../ARCHITECTURAL_PRINCIPLES.md), [roadmap](../ROADMAP.md), schemas and [protected paths](../../tools/ci/policy/protected_paths.txt). The [target architecture](../TARGET_ARCHITECTURE.md) describes candidates. Read the [semantic invariants](STORY_SEMANTIC_INVARIANTS.md) for affected story stages. | Decision IDs, frozen versions, research locks, scope boundaries. |
-| 4. Plan | Trace the existing entrypoint, callers and outputs. Choose the smallest compatible change. Explain any new dependency or abstraction by the requirement it serves. | Intended change and likely regressions. |
-| 5. Test design | Search the [test catalog](../../tests/TEST_CATALOG.md), reuse the suite and fixtures, and specify how to observe the requested result. For a regression, reproduce the original failure where feasible. | Existing test or new case, inputs and expected outputs. |
-| 6. Implement | Change only the agreed behavior. Preserve evidence, interface compatibility and test strength. Regenerate the catalog after test changes with `python -m tools.ci.test_policy --write-catalog`. | Reviewable diff and relevant documentation. |
-| 7. Verify | Run targeted suites during development and both [quality gates](QUALITY_GATES.md) before committing. Run the coverage gate again on the committed branch for changes to tools. Run strict when its declared inputs are available. For docs, resolve links and check commands against their entrypoints. | Exact commands, base, results, skipped/gated checks and acceptance evidence. |
-| 8. Review | Give the task, diff and evidence to a separate reviewer or the owner. Use the [review checklist](PR_REVIEW_CHECKLIST.md). If no reviewer is available, open the PR with review pending. | Actual reviewer, revision, findings and outcome when available. |
-| 9. Submit | Inspect the staged paths and diff for private material. Push only the feature branch, open the PR against main, link overlapping work and report CI status. | PR with summary, scope, tests, risks and outstanding decisions. |
-| 10. Close | Resolve findings within scope, rerun affected checks and submit the revised diff for review. The owner decides acceptance and merge. Record limitations alongside the outcome. | Final revision, checks and owner disposition. |
+## Implementation
+
+These steps are required. Keep the evidence in the task or PR.
+
+1. **Scope.** Record the [task specification](TASK_SPEC_TEMPLATE.md) (short form for small fixes). Confirm the user-visible outcome, milestone, scope and acceptance criteria. Clarify material ambiguity with the owner.
+2. **Base.** Read the [current milestone](../PROJECT_STATE.md#current-milestone) and latest relevant entry. Fetch the default branch. Check status, recent commits and overlapping PRs. Preserve unrelated work. Branch from current main and record its SHA.
+3. **Contracts.** Check relevant [decisions](../DECISIONS.md), [principles](../ARCHITECTURAL_PRINCIPLES.md), [roadmap](../ROADMAP.md), schemas and [protected paths](../../tools/ci/policy/protected_paths.txt). Record decision IDs, versions, locks and boundaries. [Target architecture](../TARGET_ARCHITECTURE.md) is provisional.
+4. **Design.** Trace modules, entry point, callers and outputs. Choose the smallest compatible change. Explain new dependencies or abstractions against requirements. Identify regressions.
+5. **Tests.** Search the [catalog](../../tests/TEST_CATALOG.md) first. Reuse suites and fixtures. Specify cases, inputs and expected outputs. Reproduce regressions when feasible.
+6. **Change.** Preserve interfaces, evidence and test strength. Limit edits to scope, update relevant docs and [regenerate the catalog](QUALITY_GATES.md#how-duplicated-tests-are-prevented) after test changes.
+7. **Verify.** Run targeted suites during development and [both gates](QUALITY_GATES.md) before commit. Recheck coverage on committed tools changes. Run strict when inputs exist. Resolve doc links and verify commands against entry points. Record commands, base, results, skips, gates and acceptance evidence.
+8. **Review.** Give the task, diff and evidence to the owner or another reviewer. Use the [checklist](PR_REVIEW_CHECKLIST.md). Record reviewer, revision, findings and outcome. Mark independent review pending until reviewed.
+9. **Submit.** Inspect staged paths and diff for private data. Push only the feature branch. Open a PR against main, marking review pending if needed. Link overlapping work. Include scope, tests, CI status, risks and open decisions.
+10. **Close.** Resolve in-scope findings, rerun affected checks and resubmit for review. Record final revision, limitations and owner disposition. The owner decides acceptance and merge.
 
 ### Authority
 
@@ -68,3 +70,17 @@ Use the values from the owner-approved plan. The command verifies the lock and e
 `PASSED_OFFLINE` describes only project checks. The report always marks provider contact and environment verification separately. An authorized live runner must independently satisfy provider terms and execution policy, including any stricter plan requirement. Pin the selected credential for the entire run. Reserve each scene once before its physical dispatch, count all attempts, and stop on transport failure or provider refusal. Record remaining scenes as not dispatched according to the plan. Sending a smoke request, retrying, invoking LLM repair, switching credentials and falling back are outside the one-shot budget. Lock predictions before giving a scorer access to gold.
 
 When an approved internal preflight changes for a locked run, add a revision record with the parent lock hash and the changed rule. Keep the original lock, request payloads, scorer, criteria and denominators. Carry forward all unchanged conditions. An offline preflight result cannot supersede an approved plan or clear a provider or environment restriction.
+
+## Task map
+
+These rows supplement the required steps. Search long references by decision ID, module or test name.
+
+| Task | Start here |
+|---|---|
+| Read-only audit | Scope, [protected paths](../../tools/ci/policy/protected_paths.txt), relevant decision and callers. Distinguish checkout HEAD from the requested revision. |
+| Docs or agent guidance | [Gate commands](QUALITY_GATES.md), linked sources and actual entry points. Check [authority](#authority) before protected edits. |
+| Studio UI or library | [UX standard](../product/UX_DESIGN_STANDARD.md), [server](../../tools/script_workspace/server.py), [actions](../../tools/script_workspace/workspace.py), [browser smoke](../../tests/script_workspace/browser_smoke.mjs). Use synthetic data. |
+| Story stages | [Semantic invariants](STORY_SEMANTIC_INVARIANTS.md) for affected stages and [pipeline](../../tools/story_pipeline/run_pipeline.py). Follow [recap review](RECAP_REGRESSION_REVIEW.md) for recap regressions, listening trials and model comparisons. |
+| Providers or approved Gemini DEV | [Routing](../../tools/llm_infra/routing_policy.py) and applicable provider decision. For approved one-shot DEV, follow [preflight](#gemini-dev-preflight). |
+| Research or frozen work | Decision, versioned contract, specific protocol and lock. For M9 use the [gate protocol](../research/m9/M9_SCRIPT_QUALITY_GATE_PROTOCOL_V0.md), DEC-033 and DEC-043. |
+| CI failure or PR review | [Gate diagnostics](QUALITY_GATES.md), [review checklist](PR_REVIEW_CHECKLIST.md), relevant suite and base-to-head diff. |

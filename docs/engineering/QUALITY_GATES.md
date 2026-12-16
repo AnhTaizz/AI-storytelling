@@ -1,63 +1,38 @@
 # Quality Gates
 
-DEC-019 establishes the gate. Use the [repository rules](../../CLAUDE.md) and the [shared agent workflow](AGENT_WORKFLOW.md) for local verification and PR evidence. The [governance audit](GOVERNANCE_AUDIT_V1.md) records the observed enforcement limits.
+DEC-019 governs these checks. Follow [repository policy](../../CLAUDE.md) and the [workflow](AGENT_WORKFLOW.md). See the [governance audit](GOVERNANCE_AUDIT_V1.md) for enforcement limits.
 
-## One command
+## Before committing
 
+For PRs into main, confirm the fetched base with `git rev-parse origin/main`. Run both commands in order from the repository root. Concurrent compilation can collide on Windows bytecode files.
+
+```sh
+python -m tools.ci.check
+python -m tools.ci.check --coverage --base origin/main
 ```
-python -m tools.ci.check              # what agents run before committing
-python -m tools.ci.check --coverage   # what CI runs on every pull request
-python -m tools.ci.check --strict     # full local machine: unmet environment gates fail
-```
 
-| Step | Tool | Fails when |
-|---|---|---|
-| 1. Compile | `compileall` over `tools/`, `tests/` | any syntax error |
-| 2. Test policy | `tools/ci/test_policy.py` | shadowed test name, identical test bodies, untested new `tools/` module, gate rule broken, stale `tests/TEST_CATALOG.md` |
-| 3. Test suites | `tools/ci/run_tests.py` | any failure or error in any suite |
-| 4. Repository guards | `tools/ci/guards.py` | protected file modified without a decision, credential or local-only file tracked, changed `tools/` lines < 80% covered (with `--coverage`) |
+CI uses the PR base. Verify the base reported by the guards. Rerun coverage on the committed branch for changes under tools.
 
-Useful pieces: `python -m tools.ci.run_tests --suite story_pipeline`,
-`python -m tools.ci.test_policy --write-catalog`, `python -m tools.ci.guards --base origin/main`.
+| Stage | Diagnose |
+|---|---|
+| Compile | Check syntax and filesystem errors under tools and tests. |
+| Test policy | See [duplicate prevention](#how-duplicated-tests-are-prevented) and environment gates below. |
+| Suites | Reproduce failures or errors with `python -m tools.ci.run_tests --suite story_pipeline` using the affected suite name. |
+| Guards | `python -m tools.ci.guards --base origin/main` checks protected changes and tracked credentials or private files. The coverage gate requires at least 80% of changed executable lines under tools. |
 
 ## How duplicated tests are prevented
 
-Agents writing features one after another tend to re-test the same behaviour in new
-files. The gate makes the existing coverage visible and makes copying detectable:
+Follow [test conventions](../../CLAUDE.md#writing-tests-without-duplicating-them). Search the generated [catalog](../../tests/TEST_CATALOG.md) by module or behavior. Its Covers entries map imports. Regenerate after test changes with `python -m tools.ci.test_policy --write-catalog`.
 
-1. **Catalog.** `tests/TEST_CATALOG.md` lists every test file, the `tools/` modules it
-   imports, and every test with its docstring. It is regenerated from the code and CI
-   fails when it is stale, so it is always the current map. `CLAUDE.md` tells agents to
-   search it first and extend the file that already covers a module.
-2. **One file per module** convention, enforced socially by `CLAUDE.md` and visibly by the
-   catalog's "Covers:" line.
-3. **Exact duplicates fail.** Two test functions with the same non-trivial body (AST
-   comparison, docstrings ignored) fail the policy. Variations belong in one test with
-   `self.subTest`.
-4. **Shadowed names fail.** A second `def test_x` in the same class silently replaces the
-   first; the policy catches it.
-5. **Untested modules fail.** A new `tools/` module that no test imports fails the policy.
-   Existing gaps are listed in a baseline that may only shrink.
-
-Near-duplicates with different wording are not detected automatically; the catalog and
-review are the defence there.
+Policy rejects a stale catalog, shadowed test names, new identical nontrivial test bodies (AST excluding docstrings) and new tools modules without test imports. Baselines may only shrink. Reviewers check near-duplicates, one test file per module and use of `self.subTest` for variations.
 
 ## Environment gates
 
-Some tests need the CPU torch stack, private artifacts under `.local/`, or private
-corpus chapters. These cases are declared in `tests/environment_gates.yaml` and reported
-as GATED with the reason, never silently skipped. The policy only accepts gates that wait
-for an allow-listed heavy module or for a git-ignored path, so a gate cannot hide a test
-whose inputs belong in the repository. On a machine with everything, run `--strict`.
+[Declared gates](../../tests/environment_gates.yaml) may require only allow-listed heavy modules or git-ignored private inputs. Report each missing prerequisite as gated with its reason. Never hide failures. When all inputs are available run `python -m tools.ci.check --strict` so unmet gates fail.
 
 ## Protected paths
 
-`tools/ci/policy/protected_paths.txt` lists append-only paths: frozen M1–M3 layers,
-locked M4 interfaces, recorded results in `benchmarks/`, `data/sample/`, and the gate
-rules themselves. New files may be added. Changing an existing one needs a decision in
-`docs/DECISIONS.md` in the same branch, which the project owner approves in review.
-The guard observes a change to that path. The reviewer must verify the owner decision
-covers the specific files and behavior.
+[Protected paths](../../tools/ci/policy/protected_paths.txt) are append-only within approved scope. See [authority](AGENT_WORKFLOW.md#authority) before editing existing files. The guard checks for a change to [DECISIONS.md](../DECISIONS.md) on the same branch. Reviewers must verify the recorded owner decision covers the files and behavior.
 
 ## Default-branch ruleset
 
