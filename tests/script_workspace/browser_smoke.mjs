@@ -189,7 +189,7 @@ try {
     if(migration==="5"){
       await js("showWorkspace('workbench');el('wbLoad').click()");
       await ready("studioInfo?.schema===8 && wb.state?.scope.episode===77");
-      assert.equal(await js("wb.state.templates.length"),5);
+      assert.equal(await js("wb.state.templates.length"),6);
       assert.equal(await js("wb.state.items.length"),0);
       console.log("Workbench opened after explicit synthetic v5 migration; legacy pins/source/characters retained.");
     }

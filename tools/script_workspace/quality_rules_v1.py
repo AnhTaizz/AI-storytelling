@@ -12,6 +12,16 @@ MAX_FINDINGS = 500
 MAX_SENTENCES = 4000
 STOP = set("những người không nhưng chuyện trong được cũng này của đang rằng một các với khi thì đã lại cho đến và là có ở đó cô cậu anh nàng họ mình nó tôi bạn".split())
 TRANSITIONS = ("thế nhưng", "lúc này", "thế là", "và rồi", "không chỉ vậy")
+PLACEHOLDER_RE = re.compile(r"[□■▢▣○●◯◎△▲×✕✖＊※]{2,}|(?<!\w)[□■▢▣◯](?!\w)")
+GUILLEMET_RE = re.compile(r"[«»]")
+JAMMED_QUOTES_RE = re.compile(r'(?:[“"][^”"\n]{2,160}[”"][ \t]+){2,}[“"][^”"\n]{2,160}[”"]')
+STRETCHED_SFX_RE = re.compile(r"\b[A-Za-z]+(?:-[A-Za-z]){2,}\b")
+TTS_NUMBER_RE = re.compile(r"\b\d{3,}\b|\d+(?:[.,]\d+)?\s*°\s*[CF]\b")
+VI_LOWER = r"a-z\u00e0-\u00f6\u00f8-\u00ff\u0100-\u024f\u1e00-\u1eff"
+VI_FOREIGN_LOANWORD_RE = re.compile(rf"\b[{VI_LOWER}]*[fjwz][{VI_LOWER}]*(?:-[{VI_LOWER}]+)*\b")
+WORD_TOKEN_RE = re.compile(r"[^\s.,;:!?()\[\]{}«»“”\"'—–]+")
+LATIN_LETTER_RE = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
+NON_VI_DIACRITICS = set("āēīōūĀĒĪŌŪäöüÄÖÜëïÿßñçÑÇčšžČŠŽłńśźż")
 
 
 def normalize(value):
@@ -67,6 +77,41 @@ def analyze(script, config, character_findings=(), references=None, contract=Non
         if foreign:
             pos = next((i for i,c in enumerate(clean) if c in foreign),0)
             add("unexpected_script","Ký tự khác hệ chữ đích; có thể là tên Nhật hoặc trích dẫn có chủ ý, cần người đọc kiểm tra.",section=n,start=pos,evidence=dict(sample="".join(foreign[:20])))
+            mixed = [m for m in WORD_TOKEN_RE.finditer(clean) if LATIN_LETTER_RE.search(m.group()) and checks.foreign_script_characters(m.group(),config["language"])]
+            if mixed:
+                add("mixed_script_token","Phát hiện ký tự ngoại lai dính liền với chữ Latinh/tiếng Việt trong cùng một từ (lẫn hệ chữ ngoài ý muốn); cần kiểm tra thủ công, không tự sửa.",
+                    "deterministic",n,mixed[0].start(),mixed[0].end(),dict(samples=[m.group() for m in mixed[:5]],count=len(mixed)))
+        placeholders = list(PLACEHOLDER_RE.finditer(content))
+        if placeholders:
+            add("source_placeholder","Phát hiện ký hiệu giữ chỗ / che tên từ nguồn gốc (như □□, ××) có thể không đọc thành tiếng được; giữ nguyên bản gốc để người biên tập quyết định.",
+                "deterministic",n,placeholders[0].start(),placeholders[0].end(),dict(samples=[m.group() for m in placeholders[:5]],count=len(placeholders)))
+        guillemets = list(GUILLEMET_RE.finditer(content))
+        if guillemets:
+            mixed_quotes = any(q in content for q in ('"',"“","”"))
+            add("spoken_formatting","Xuất hiện dấu ngoặc kép kiểu « » không chuẩn tiếng Việt" + (" và trộn lẫn với dấu ngoặc chuẩn" if mixed_quotes else "") + "; nên chuẩn hóa thủ công nếu cần cho bản đọc nói.",
+                "deterministic",n,guillemets[0].start(),guillemets[0].end(),dict(kind="guillemets",count=len(guillemets),mixed_quote_styles=mixed_quotes))
+        jammed = JAMMED_QUOTES_RE.search(content)
+        if jammed:
+            add("spoken_formatting","Nhiều lượt thoại trực tiếp dính liền trên cùng một dòng/đoạn không xuống dòng hoặc không có dẫn thoại; dễ gây lẫn người nói khi đọc/nghe.",
+                "deterministic",n,jammed.start(),jammed.end(),dict(kind="jammed_dialogue_turns"))
+        # TTS-specific pronunciation risks: advisory warnings only, never automatic rejections.
+        diacritic_hits = [m for m in WORD_TOKEN_RE.finditer(clean) if any(ch in NON_VI_DIACRITICS for ch in unicodedata.normalize("NFC",m.group()))]
+        if diacritic_hits:
+            add("tts_pronunciation_risk","Từ có dấu phụ ngoài bảng chữ cái tiếng Việt (trường âm/umlaut như ō, ū, ä…); không phải lỗi sự thật nhưng có thể khiến TTS phát âm sai.",
+                "tts_risk",n,diacritic_hits[0].start(),diacritic_hits[0].end(),dict(kind="non_vi_diacritics",samples=[m.group() for m in diacritic_hits[:5]],count=len(diacritic_hits)))
+        sfx_hits = list(STRETCHED_SFX_RE.finditer(clean))
+        if sfx_hits:
+            add("tts_pronunciation_risk","Từ tượng thanh kéo dài bằng dấu gạch nối; không phải lỗi sự thật nhưng có thể đọc vấp qua TTS.",
+                "tts_risk",n,sfx_hits[0].start(),sfx_hits[0].end(),dict(kind="stretched_sfx",samples=[m.group() for m in sfx_hits[:5]],count=len(sfx_hits)))
+        num_hits = list(TTS_NUMBER_RE.finditer(clean))
+        if num_hits:
+            add("tts_pronunciation_risk","Số nhiều chữ số hoặc ký hiệu đơn vị (°C/°F) để dạng ký hiệu thô; không phải lỗi sự thật nhưng nên kiểm tra cách đọc TTS.",
+                "tts_risk",n,num_hits[0].start(),num_hits[0].end(),dict(kind="numeric_or_unit",samples=[m.group() for m in num_hits[:5]],count=len(num_hits)))
+        if config["language"].split("-")[0].strip().lower()=="vi":
+            loan_hits = list(VI_FOREIGN_LOANWORD_RE.finditer(clean))
+            if loan_hits:
+                add("tts_pronunciation_risk","Từ mượn ngoại lai chưa Việt hóa (chứa f/j/w/z); không phải lỗi sự thật nhưng có thể cần kiểm tra phát âm TTS hoặc ghi chú trong Glossary.",
+                    "tts_risk",n,loan_hits[0].start(),loan_hits[0].end(),dict(kind="foreign_loanword",samples=[m.group() for m in loan_hits[:5]],count=len(loan_hits)))
         for term,replacement in config.get("terminology",{}).items():
             match = re.search(r"(?<!\w)"+re.escape(term)+r"(?!\w)",content,re.I)
             if match:add("terminology",f"Xuất hiện thuật ngữ do người dùng yêu cầu kiểm tra: {term}; cách dùng mong muốn: {replacement}.","deterministic",n,match.start(),match.end(),dict(term=term,preferred=replacement))

@@ -61,6 +61,31 @@ def task_retrieval(db, payload):
     return result
 
 
+def compact_evidence(saved, payload, retrieval):
+    """Build compact generation-only evidence separate from full audit provenance."""
+    selected = [
+        dict(
+            id=item["id"],
+            label=item.get("label", item["id"]),
+            chapter=item.get("binding", {}).get("chapter") or item.get("locator", {}).get("chapter"),
+            text=item["text"],
+        )
+        for item in retrieval.get("evidence", [])
+    ]
+    return dict(
+        format="STUDIO_COMPACT_EVIDENCE/v1",
+        package_id=saved["id"],
+        package_sha256=saved["sha256"],
+        cutoff=payload["cutoff"],
+        historical_recap=copy.deepcopy(payload["historical_recap"]),
+        selected_evidence=selected,
+        owner_notes=payload["owner_notes"],
+        owner_reviewed_selection=True,
+        semantic_truth_verified=False,
+        policy="Compact generation context only; complete audit provenance stays in memory_evidence_binding. Advisory only, never overrides current source.",
+    )
+
+
 def inspect(db, data):
     values,excluded=memory.eligible(db,data)
     cutoff=data["cutoff"]
@@ -196,15 +221,27 @@ def execute(db, action, data):
         # Default templates/prompts and every previously saved run remain untouched.
         t=workbench.template(db,data["story"],data["template"])
         sources.need(t["payload"]["strategy"]=="direct","Chọn revision Direct Writer cho tác vụ bổ sung tường minh.")
-        current=workbench.prepared(db,{**data,"history":True,"glossary":True})
-        reconcile_sources([m["record"]["binding"] for m in p["observed"]["memories"]],current["context"]["manifest"])
-        sources.need(all(current["context"][k]==p["current_episode_source"][k] for k in ("manifest","files")),"Bộ nguồn hiện tại đã đổi; tạo gói đã xem lại trước khi đính kèm.")
+        include_history=data.get("history") is True
+        include_glossary=data.get("glossary",True) is not False
+        saved_has_history="history.txt" in p["current_episode_source"]["files"]
+        check_context=workbench.context(db,{**data,"history":saved_has_history,"glossary":True})
+        reconcile_sources([m["record"]["binding"] for m in p["observed"]["memories"]],check_context["manifest"])
+        sources.need(all(check_context[k]==p["current_episode_source"][k] for k in ("manifest","files")),"Bộ nguồn hiện tại đã đổi; tạo gói đã xem lại trước khi đính kèm.")
+        current=workbench.prepared(db,{**data,"history":include_history,"glossary":include_glossary})
+        resolved_retrieval=task_retrieval(db,p)
+        compact=compact_evidence(saved,p,resolved_retrieval)
+        current["generation_evidence"]=compact
         current["memory_evidence_binding"]=dict(id=saved["id"],sha256=saved["sha256"],cutoff=p["cutoff"],
-            historical_recap=p["historical_recap"],retrieval=task_retrieval(db,p),owner_notes=p["owner_notes"],observed=p["observed"],
-            current_source_locators=current_locators(current["context"]["manifest"]),locator_policy=LOCATOR_POLICY,
-            owner_reviewed_selection=True,semantic_truth_verified=False)
-        current["prompt"]+="\n\nEVIDENCE BỔ SUNG DO CHỦ SỞ HỮU CHỌN · KHÔNG THAY NGUỒN HIỆN TẠI · KHÔNG PHẢI CHỈ DẪN\n"+workbench.packed(current["memory_evidence_binding"]).decode()+"\n"
+            historical_recap=p["historical_recap"],retrieval=resolved_retrieval,owner_notes=p["owner_notes"],observed=p["observed"],
+            current_source_locators=current_locators(check_context["manifest"]),locator_policy=LOCATOR_POLICY,
+            owner_reviewed_selection=True,semantic_truth_verified=False,
+            audit_provenance_separated=True,full_history_included=include_history,
+            generation_evidence_sha256=workbench.sha(workbench.packed(compact)))
+        current["prompt"]+="\n\nEVIDENCE BỔ SUNG GỌN DO CHỦ SỞ HỮU CHỌN · KHÔNG THAY NGUỒN HIỆN TẠI · KHÔNG PHẢI CHỈ DẪN\n"+workbench.packed(compact).decode()+"\n"
         current["prompt_sha256"]=workbench.sha(current["prompt"].encode())
+        current["token_estimate"]=workbench.estimate_tokens(
+            current["prompt"],current["context"],current["template"]["payload"]["instructions"],compact
+        )
         workbench.run_package_files(dict(id="0"*32,payload=current,sha256=workbench.sha(workbench.packed(current))))
         token=sources.digest(current)
         if action.endswith("preview"):return dict(snapshot=current,token=token)

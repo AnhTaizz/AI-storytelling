@@ -47,10 +47,81 @@ def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+DIRECT_VI_YOUTUBE_ID = "builtin-direct-vi-youtube-v1"
+DIRECT_VI_YOUTUBE_TITLE = "Direct Writer · Kể chuyện YouTube Việt (tùy chọn)"
+DIRECT_VI_YOUTUBE_PARAMETERS = {
+    **DEFAULTS,
+    "tone": "Kể chuyện tiếng Việt tự nhiên, mượt mà khi đọc/nghe",
+    "dialogue": "Giữ chọn lọc thoại trực tiếp có căn cứ từ nguồn ở điểm nhấn; không ép tỷ lệ cố định",
+    "commentary": "Tối giản, không mở đầu khuôn mẫu",
+}
+DIRECT_VI_YOUTUBE_INSTRUCTIONS = (
+    "Mẫu Direct Writer tùy chọn cho kể chuyện tiếng Việt dạng YouTube/audio (thử nghiệm, không thay thế mẫu chuẩn).\n"
+    "- Giọng kể tự nhiên: dùng tiếng Việt nói/nghe mượt mà, câu gọn rõ nhịp thở, tránh văn dịch cứng hay giọng báo cáo.\n"
+    "- Thoại trực tiếp chọn lọc: giữ một số câu thoại trực tiếp có căn cứ từ nguồn ở các khoảnh khắc cảm xúc hoặc bước ngoặt; "
+    "không áp đặt tỷ lệ thoại cố định và không bịa lời thoại ngoài nguồn.\n"
+    "- Chuyển cảnh mượt và nhân quả cảm xúc: nối mạch cảnh tự nhiên, giữ rõ nguyên nhân–kết quả tâm lý mà không giải thích lặp.\n"
+    "- Mở đầu gọn, không khuôn mẫu: đi thẳng vào không khí hoặc tình huống cốt lõi, tránh câu hỏi mồi hay lời dẫn quay lại bối cảnh dài dòng.\n"
+    "- Xưng hô nhất quán theo nhân vật: giữ đúng đại từ và sắc thái lịch sự/thân mật của từng nhân vật theo glossary trong cutoff.\n"
+    "- Nén có ý nghĩa: chắt lọc chi tiết phục vụ mạch truyện và cảm xúc theo mục tiêu độ dài; tuyệt đối không thêm chi tiết, động cơ hay suy đoán ngoài nguồn."
+)
+
+
+def _text_token_estimate(value):
+    raw = str(value or "").encode("utf8")
+    utf8_bytes = len(raw)
+    characters = len(str(value or ""))
+    if not utf8_bytes:
+        return dict(utf8_bytes=0, characters=0, estimated_tokens=0, range_low=0, range_high=0)
+    return dict(
+        utf8_bytes=utf8_bytes,
+        characters=characters,
+        estimated_tokens=max(1, round(utf8_bytes / 3.5)),
+        range_low=max(1, round(utf8_bytes / 4.2)),
+        range_high=max(1, round(utf8_bytes / 2.6)),
+    )
+
+
+def estimate_tokens(prompt, ctx=None, instructions=None, supplemental=None):
+    """Deterministic UTF-8 size heuristic for Workbench preview. Never a provider token count."""
+    files = (ctx or {}).get("files", {}) if isinstance(ctx, dict) else {}
+    components = dict(
+        instructions=_text_token_estimate(instructions or ""),
+        current_source=_text_token_estimate(files.get("current.txt", "")),
+        history_source=_text_token_estimate(files.get("history.txt", "")),
+        glossary=_text_token_estimate(files.get("glossary.json", "")),
+        manual_notes=_text_token_estimate((ctx or {}).get("notes", "") if isinstance(ctx, dict) else ""),
+        supplemental_evidence=_text_token_estimate(
+            packed(supplemental).decode() if supplemental is not None else ""
+        ),
+    )
+    return dict(
+        approximate=True,
+        provider_verified=False,
+        method="utf8_bytes_heuristic_v1",
+        label="Ước tính thô (không phải token thực của nhà cung cấp)",
+        disclaimer="Chỉ là ước tính thô theo kích thước UTF-8 để cân nhắc ngữ cảnh trước khi sao chép; không phải bộ đếm tokenizer chính thức và không dùng để tính chi phí.",
+        prompt=_text_token_estimate(prompt or ""),
+        components=components,
+    )
+
+
 def builtins():
-    return [dict(id="builtin-"+key+"-v1",kind="template",payload=dict(title=title,strategy=key,
+    items = [dict(id="builtin-"+key+"-v1",kind="template",payload=dict(title=title,strategy=key,
                  instructions=BASE+"\n\n"+INSTRUCTIONS[key],parameters=DEFAULTS),revision=1)
-            for key,title in STRATEGIES.items()]
+             for key,title in STRATEGIES.items()]
+    preset = dict(
+        id=DIRECT_VI_YOUTUBE_ID,
+        kind="template",
+        payload=dict(
+            title=DIRECT_VI_YOUTUBE_TITLE,
+            strategy="direct",
+            instructions=BASE+"\n\n"+DIRECT_VI_YOUTUBE_INSTRUCTIONS,
+            parameters=DIRECT_VI_YOUTUBE_PARAMETERS,
+        ),
+        revision=1,
+    )
+    return [items[0], preset, *items[1:]]
 
 
 def scope(db, data):
@@ -260,6 +331,7 @@ def prepared(db, data):
     sources.need(len(prompt.encode())<=PACKAGE_LIMIT,"Prompt vượt 8 MiB; giảm nguồn hoặc ghi chú.")
     snapshot = dict(format="STUDIO_WORKBENCH_INPUT/v1",origin="studio_prepared",scope=target,strategy=strategy,template=t,
         parameters=params,output=output,context=ctx,dependency=dependency,prompt=prompt,prompt_sha256=sha(prompt.encode()),
+        token_estimate=estimate_tokens(prompt,ctx,t["payload"]["instructions"]),
         source_characters=sum(d["prepared_characters"] for d in ctx["manifest"]["documents"]),
         original_source_characters=sum(d["original_characters"] for d in ctx["manifest"]["documents"]),
         target_seconds_estimate=round(params["target"]*60/params["wpm"]),count_policy="Whitespace narration units; duration is an estimate. No Japanese compression ratio.")
@@ -363,7 +435,7 @@ def execute(db, action, data):
             "SELECT id FROM workbench_artifacts WHERE story=? AND (episode=? OR kind='template') ORDER BY rowid DESC LIMIT 200",(data["story"],target["episode"]))]
         for item in items:
             if item["kind"]!="template":
-                item["payload"] = {k:v for k,v in item["payload"].items() if k not in {"context","prompt","script","plan","assessment","observed_json","original_input_artifacts","quality_binding","critique","memory_evidence_binding"}}
+                item["payload"] = {k:v for k,v in item["payload"].items() if k not in {"context","prompt","script","plan","assessment","observed_json","original_input_artifacts","quality_binding","critique","memory_evidence_binding","generation_evidence"}}
         sources.need(len(packed(items))<=PACKAGE_LIMIT,"Danh mục vượt 8 MiB; đọc bản ghi theo ID.")
         return dict(scope=target,templates=builtins()+[i for i in items if i["kind"]=="template"],items=[i for i in items if i["kind"]!="template"])
     if action=="workbench_template":

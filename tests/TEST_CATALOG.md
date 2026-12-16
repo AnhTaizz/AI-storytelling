@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1696
+Suites: 14 — test files: 170 — test functions: 1700
 
 ## canonical_story
 
@@ -805,7 +805,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `IntelligenceTests.test_unverified_quarantine_and_raw_versus_prepared_hash_semantics`
 - `IntelligenceTests.test_identity_mapping_history_annotations_and_temporal_notes`
 
-### test_intelligence_context (7)
+### test_intelligence_context (9)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.intelligence_context`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `ContextTests.test_current_and_historical_revision_conflicts_reject_without_package_or_run_writes`
@@ -815,6 +815,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `ContextTests.test_exact_package_checksums_snapshots_staleness_and_optional_workbench_task`
 - `ContextTests.test_future_notes_and_characters_do_not_change_earlier_context_and_oversize_rolls_back`
 - `ContextTests.test_327_chapter_selection_has_no_future_terms_idf_alias_relation_or_event_leak`
+- `ContextTests.test_optional_evidence_task_omits_forced_history_separates_audit_and_estimates_tokens`
+- `ContextTests.test_release_verify_context_audit_supports_p1_legacy_and_rejects_malformed`
 
 ### test_intelligence_migration (2)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -843,11 +845,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `QualityTests.test_candidate_isolation_original_context_and_contract_reuse`
 - `QualityTests.test_ambiguous_duplicate_locations_never_share_resolution_and_failed_writes_rollback`
 
-### test_quality_rules_v1 (2)
+### test_quality_rules_v1 (3)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `QualityRulesTests.test_inserted_defects_and_controlled_false_positives`
 - `QualityRulesTests.test_unicode_locations_reference_contracts_and_long_narration_bounds`
+- `QualityRulesTests.test_spoken_text_mixed_script_placeholders_formatting_and_tts_risks`
 
 ### test_schema (12)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
@@ -896,7 +899,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `StudioTests.test_draft_measurement_reuses_narration_units_without_saving_text`
 - `StudioTests.test_selected_context_is_read_only_exact_scoped_and_revision_guarded`
 
-### test_workbench (10)
+### test_workbench (11)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `WorkbenchTests.test_review_run_binding_and_optimistic_metadata_reject_zero_writes`
@@ -909,6 +912,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `WorkbenchTests.test_isolation_future_context_limits_and_changed_output_rejected`
 - `WorkbenchTests.test_sibling_comparison_manual_notes_and_metadata_validation`
 - `WorkbenchTests.test_promotion_stale_targets_exact_provenance_and_rollback_preserve_pins_handoffs`
+- `WorkbenchTests.test_optional_vi_youtube_preset_and_preview_token_estimate`
 
 ### test_workspace (5)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`

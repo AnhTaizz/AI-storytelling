@@ -141,7 +141,7 @@ function uxCommitInspector(value,stage){
   const composition=node("div",undefined,"context-composition");composition.setAttribute("aria-hidden","true");for(const p of parts){const bar=node("span");bar.style.flexGrow=String(Math.max(p.bytes,1));bar.title=p.title+": "+p.bytes+" byte";composition.append(bar);}body.append(composition);
   const table=node("table",undefined,"context-sizes");const caption=node("caption","Các tệp nguồn UTF-8 — không phải toàn bộ prompt, token hay điểm chất lượng");table.append(caption);const head=node("tr");head.append(node("th","Thành phần"),node("th","Ký tự"),node("th","Byte"));table.append(head);
   for(const p of parts){const row=node("tr");row.append(node("td",p.title),node("td",p.characters),node("td",p.bytes));table.append(row);}body.append(table);
-  if(task&&typeof value.prompt==="string"){const size=uxSize(value.prompt);body.append(node("p","Prompt đầy đủ: "+size.characters+" ký tự · "+size.bytes+" byte. Có thể chứa phần lặp/serialization; không cộng các khối riêng để suy ra token."));}
+  if(task&&typeof value.prompt==="string"){const size=uxSize(value.prompt),est=value.token_estimate?.prompt;body.append(node("p","Prompt đầy đủ: "+size.characters+" ký tự · "+size.bytes+" byte."+(est?" Ước tính thô: ~"+est.estimated_tokens+" token (khoảng "+est.range_low+"–"+est.range_high+", không phải bộ đếm nhà cung cấp).":" Có thể chứa phần lặp/serialization; không cộng các khối riêng để suy ra token.")));}
   for(const p of parts){
     if(p.filename==="glossary.json"){
       const d=panel("","Nhân vật liên quan");d.removeAttribute("id");try{const glossary=JSON.parse(p.text);d.append(uxReadable(glossary.characters||[]));if(!glossary.characters?.length)d.append(node("p","Chưa có nhân vật đủ điều kiện trong cutoff."));}catch{d.append(node("p","Không diễn giải được glossary; xem nguyên nội dung trong nâng cao."));}d.append(uxDetails("Glossary nguyên nội dung",p.text));body.append(d);
@@ -222,7 +222,7 @@ if(typeof wb==="undefined"||typeof qc==="undefined"||typeof mi==="undefined"){
 }else{
 uxCompose();
 const uxBaseSnapshot=wbShowSnapshot;
-wbShowSnapshot=function(snapshot,runId=null){uxBaseSnapshot(snapshot,runId);wb.displaySnapshot=snapshot;uxSetSummary("wbScopeReport",{scope:uxScopeLabel(snapshot.scope),origin:uxText(snapshot.origin||"studio_prepared"),source_characters:snapshot.source_characters??"Không biết input gốc",target:snapshot.parameters?.target??"Chưa biết"});};
+wbShowSnapshot=function(snapshot,runId=null){uxBaseSnapshot(snapshot,runId);wb.displaySnapshot=snapshot;const est=snapshot.token_estimate?.prompt;uxSetSummary("wbScopeReport",{scope:uxScopeLabel(snapshot.scope),origin:uxText(snapshot.origin||"studio_prepared"),source_characters:snapshot.source_characters??"Không biết input gốc",token_estimate:est?"~"+est.estimated_tokens+" token (khoảng "+est.range_low+"–"+est.range_high+"; ước tính thô theo UTF-8, không phải token nhà cung cấp)":(snapshot.prompt?"Chưa có ước tính (phiên cũ)":"Không có prompt để ước tính"),target:snapshot.parameters?.target??"Chưa biết"});};
 const uxBaseRun=wbCommitRun;
 wbCommitRun=function(run){uxBaseRun(run);uxStep("response");uxSetSummary("wbRunIdentity",{scope:uxScopeLabel(run.payload.scope),status:wbStatuses[run.review.status],origin:run.input_provenance?.label,provider_usage:"Chưa có bằng chứng provider đã sử dụng input"});};
 const uxBasePackage=miCommitPackage;
