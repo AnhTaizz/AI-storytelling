@@ -1,10 +1,59 @@
 # Target Architecture
 
-**Status:** CANDIDATE TARGET ARCHITECTURE — NOT AN IMPLEMENTATION COMMITMENT
+**Status:** Section 0 establishes the active product and experimental MVP baseline ([DEC-050](DECISIONS.md#dec-050--close-cleanup-campaign-and-establish-experimental-mvp-architecture-and-product-roadmap)). Sections 1–7 remain the long-term `M0–M14` candidate target architecture — NOT AN IMPLEMENTATION COMMITMENT.
 
-This document describes a long-term capability map and candidate interaction model. It does not freeze specific technologies, require every shown component for the current milestone, or override accepted roadmap and architectural principles.
+<a id="0-current-product--experimental-mvp-architecture-dec-050"></a>
 
-## 1. Overall Architecture
+## 0. Current Product & Experimental MVP Architecture (DEC-050)
+
+### 0.1 Running Studio & Experimental MVP Baseline
+
+`AI-storytelling` is a local-first web application (`tools/script_workspace/`, SQLite schema v8) focused strictly on transforming original story material into verifiable, editable, exportable narration scripts ([DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent), [DEC-050](DECISIONS.md#dec-050--close-cleanup-campaign-and-establish-experimental-mvp-architecture-and-product-roadmap)).
+
+The proposed experimental MVP baseline does **not** require completing the full `M0–M14` research program before real episode trials:
+
+- **Foundation:** Current source selection (`source_revisions`, chapter cutoff) and appropriate provenance.
+- **Optional Context & Memory:** Compact Evidence (`STUDIO_COMPACT_EVIDENCE/v1`) and Memory are attached only when needed rather than required by default (full audit provenance remains separate in `memory_evidence_binding`).
+- **Generation & Offline Workbench:** Single-pass Direct Writer for 20–30 minute episodes is the proposed experimental MVP baseline, not a hard architectural limit. Offline LLM Workbench retains manual prompt export and manual script artifact import (`Script/v0`).
+- **Distinct Quality Responsibilities:** Deterministic Quality Center checks (`tools/script_workspace/quality_rules_v1.py`), human semantic review, and manual editing are separate responsibilities. Passing schema validation or deterministic checks never constitutes factual quality `PASS`.
+- **Manual Export:** `GET /export.txt`, `GET /export.json`, and immutable ZIP handoff packages (`STORYTELLING_HANDOFF/v1`).
+
+```mermaid
+flowchart TD
+    SRC["1. Source Selection & Cutoff (SQLite v8 · Immutable Revisions)"]
+    CTX["2. Optional Context / Memory (Compact Evidence by default when attached)"]
+    WB["3. Offline LLM Workbench · Direct Writer 20-30 min Baseline (Single-Pass, Not Hard Limit)"]
+    QC["4. Deterministic Quality Center (Spoken-Text / TTS-Risk Checks · Raw Draft Preserved)"]
+    HR["5. Human Semantic Review & Manual Editing (Studio Manuscript Workspace)"]
+    EXP["6. Manual Export (export.txt / export.json / STORYTELLING_HANDOFF v1 ZIP)"]
+    EXT["Independent Downstream Apps (DEC-048): AI-Voice-Studio · Media Studio (Manual Exchange Only)"]
+
+    SRC --> WB
+    SRC -. "Optional attachment when needed" .-> CTX -.-> WB
+    WB --> QC --> HR --> EXP --> EXT
+```
+
+### 0.2 Implemented Optional vs. Research-Explored Capabilities
+
+| Category | Capabilities / Modules | Current Role |
+|---|---|---|
+| **Core Product (Studio)** | `tools/script_workspace/*`, frozen `canonical_story` / `story_ingestion` contracts, shared `story_pipeline` checks/lexicon/source helpers | Required local-first manuscript, provenance, deterministic inspection, and export backbone. |
+| **Implemented Optional Capabilities** | CLI `story_pipeline` (Planner / Critic / Revision), Studio Intelligence lexical retrieval & compact/full context attachment, P1 optional Vietnamese YouTube preset | Available in the repository; optional and not mandatory default steps. |
+| **Research-Explored / Deferred** | Targeted Narrative Editor, automated Patch Verifier, segmented long-form workflows, `M4` extraction research, `M10–M14` gated capabilities (`DEC-009`) | Retained as research evidence and future options; not promoted to default runtime. |
+
+### 0.3 Application Responsibility Boundaries (DEC-048 / DEC-050)
+
+| Application | Owned Responsibilities & Persistence | Boundary & Interoperability |
+|---|---|---|
+| **`AI-storytelling`** | Original material → grounded, verifiable, editable narration scripts; own SQLite schema v8 library. | Manual export only (`export.txt`, `export.json`, `STORYTELLING_HANDOFF/v1`). No TTS, video rendering, or orchestration. |
+| **`AI-Voice-Studio`** | Voice assignment, speech segmentation, TTS audio synthesis; independent project state and storage. | No shared database and no native importer; receives exported script/pronunciation files manually. |
+| **`Media Studio`** | Visual assembly and final video rendering; independent assets and workspace. | Consumes audio from Voice Studio and manual script exports if needed; independent from `AI-storytelling`. |
+
+---
+
+## 1. Overall Architecture (Long-Term `M0–M14` Target Map)
+
+This section and Sections 2–7 preserve the long-term `M0–M14` candidate target capability map and dependency gates as historical reference. It does not freeze specific technologies, require every shown component for the current MVP, or override `DEC-050`, accepted roadmap, or architectural principles.
 
 The story intelligence pipeline targets the following capability flow (Note: this is a target capability flow, not a currently implemented pipeline):
 

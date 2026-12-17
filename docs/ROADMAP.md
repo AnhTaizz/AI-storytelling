@@ -3,13 +3,40 @@
 Status: ACTIVE — milestone structure accepted in TASK 000E; execution semantics amended in TASK 001A.
 
 <a id="current-product-roadmap--owner-revision-2026-12-07"></a>
+<a id="current-product-roadmap--owner-revision-2026-12-17"></a>
 
-## Current product roadmap · owner revision 2026-12-08
+## Current product roadmap · owner revision 2026-12-17
 
-[DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent)
-keeps AI-storytelling focused on original material → high-quality narration scripts.
-AI-Voice-Studio and future video applications remain independent; no shared database
-or native cross-application importer is planned in the current scope.
+[DEC-050](DECISIONS.md#dec-050--close-cleanup-campaign-and-establish-experimental-mvp-architecture-and-product-roadmap)
+and [DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent)
+keep `AI-storytelling` focused on original story material → verifiable, editable,
+exportable narration scripts, independent from `AI-Voice-Studio` and `Media Studio`
+(manual file exchange and `STORYTELLING_HANDOFF/v1` only; no shared database, native
+integration, TTS, video rendering, or cross-application orchestration).
+
+Product validation follows an iterative, episode-by-episode progression without
+requiring completion of all research modules (`M4`, `M5`, `M10–M14`) before MVP trials:
+
+- **R0 — Studio & P0 Owner Acceptance (current):** Complete personal owner review of P0
+  materials and Studio UX/P1 workflows on isolated libraries. *(Pending; not PASS.)*
+- **R1 / R2 / R3 — 20–30 Minute Production, Reading/Listening Verification & Iterative
+  Improvement:** Run the experimental MVP baseline (local-first Studio, single-pass
+  Direct Writer 20–30 minute baseline, deterministic Quality Center, manual editing,
+  manual export) on real episodes one at a time, evaluate reading and actual listening
+  quality through independent Voice Studio manual exchange, and refine prompts,
+  deterministic checks, or UX based on observed issues before repeating.
+- **R4 — Controlled 60-Minute Workload Trials:** After 20–30 minute workflows stabilize,
+  test 60-minute workloads with controlled length, continuity, and style verification.
+- **R5 — Evidence-Gated Feature Expansion:** Promote optional or research capabilities
+  (Planner–Writer, Targeted Editor, Memory/Retrieval enhancements, `MCP_BRIDGE_SPEC_V1`,
+  or formal research gate runs) only when concrete product need and empirical evidence
+  justify them under separate owner approval.
+
+This roadmap does **not** authorize live inference, paid API calls, TTS, production
+automation, or bypassing any research gate. `DEC-009`, `DEC-048`, `DEC-049`, frozen
+`M1–M3` contracts, and locked `M9` (`NOT_EVALUATED`) remain unchanged.
+
+### Integrated Studio foundation (2026-12-08 to 2026-12-16)
 
 - Phases 1–8: local Script/Story/Character/Source libraries, explicit handoff exports,
   unified Studio, batch operations and offline LLM Workbench. Technical integration
