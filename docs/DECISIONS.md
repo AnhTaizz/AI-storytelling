@@ -1234,3 +1234,77 @@ validation criteria or environment exemptions. No new provider execution, schema
 migration, production integration or automatic merge. DEC-009 and DEC-048 remain
 unchanged. The [scope and verification record](engineering/WINDOWS_REPOSITORY_RELIABILITY.md)
 documents the test-count reconciliation and independent review.
+
+
+## DEC-050 — Close cleanup campaign and establish experimental MVP architecture and product roadmap
+
+STATUS: OWNER AUTHORIZED (2026-12-17).
+
+Source: explicit owner approval of A0-1 through A0-5 on baseline `origin/main`
+`b59508e2f25b16ea29b254b39e5878d85318a936`, finalizing the C0–C2G cleanup closeout,
+experimental MVP product architecture, and staged product trial roadmap.
+
+### A0-1 — Cleanup Closeout
+The C0–C2G cleanup campaign is closed. Integrated repository cleanups comprise tracked
+bytecode removal (#79), shared Studio browser byte encoding and downloads (#80), and
+streamlined agent guidance (#81). Local workspace decluttering (C2G) safely removed
+19,971 verified regenerable/temporary files (~567.48 MiB) under `.local/` and created
+an in-place local index without altering source code, Git history, branches, governance,
+or protected artifacts. C2G post-cleanup checks verified a 10-worktree sample and the
+existence of 21 critical local paths; those targeted checks do not constitute full
+hash-based verification of all local data. C2D Studio citation dependency isolation,
+C2C-2 (`CLAUDE.md`, protected), and remaining low-priority technical debt stay in the
+backlog. New refactors open only when justified by a proven product issue or concrete
+requirement.
+
+### A0-2 — Product Scope
+`AI-storytelling` is solely responsible for transforming original story sources into
+engaging, source-faithful narration scripts that can be verified, manually edited, and
+exported to downstream tools. `AI-Voice-Studio` and `Media Studio` remain independent
+applications per [DEC-048](#dec-048--keep-storytelling-voice-and-video-applications-independent):
+no shared database, native cross-application integration, TTS, video rendering, or
+cross-application orchestration layer is in scope. `STORYTELLING_HANDOFF/v1` and manual
+file exchange (`export.txt`, `export.json`, immutable handoff ZIP) remain unchanged.
+
+### A0-3 — Experimental MVP Architecture
+The current local-first Studio (`tools/script_workspace/`, SQLite schema v8) is the
+product entry point. Single-pass Direct Writer for 20–30 minute episodes is the
+proposed experimental MVP baseline, not a hard architectural limit. Current source
+selection and appropriate provenance form the foundation; Compact Evidence
+(`STUDIO_COMPACT_EVIDENCE/v1`) and Memory are attached only when needed rather than
+required by default. The offline LLM Workbench with manual prompt export and artifact
+import is retained. Deterministic Quality Center checks, human semantic review, and
+manual editing remain distinct responsibilities; passing schema or deterministic checks
+does not constitute factual quality PASS.
+
+### A0-4 — Optional and Research Capabilities
+Planner–Writer, Targeted Editor, LLM Verifier, Memory, Retrieval, and segmented
+generation are retained as optional or research capabilities rather than mandatory
+default steps. The project distinguishes implemented optional repository capabilities
+(CLI pipeline stages/Planner/Critic/Revision, Studio Intelligence lexical retrieval and
+memory context packages, P1 compact context and optional Vietnamese YouTube preset)
+from research-explored capabilities not promoted to default runtime (Targeted Narrative
+Editor, automated Patch Verifier, and segmented long-form workflows). Exploratory
+evaluations (including single-pass vs. segmented long-form trials, cross-episode
+full-history memory pilots, and targeted editing/patch verification trials) observed
+mixed reviewer preferences, small conditional editorial gains alongside occasional
+regressions, length-control instability in segmented or 60-minute runs, and no
+demonstrated downstream callback gain from full-history attachment in the tested sample;
+these small-sample signals and reviewer disagreements are not generalized into
+universal architectural conclusions.
+
+### A0-5 — Product Roadmap and Governance Preservation
+Product validation proceeds through `R0 → R1/R2/R3 → R4 → R5` as recorded in
+[Roadmap](ROADMAP.md#current-product-roadmap--owner-revision-2026-12-17): complete
+owner acceptance of Studio and P0 (`R0`), produce real 20–30 minute scripts, evaluate
+reading and actual listening quality, and iterate episode-by-episode on observed issues
+(`R1/R2/R3`), run controlled 60-minute workload trials (`R4`), and expand capabilities
+only when concrete need and evidence justify them (`R5`). Completing all research
+modules (`M4`, `M5`, `M10–M14`) is not required before MVP product trials. The `M0–M14`
+milestone structure remains preserved as research history, frozen contracts (`M1–M3`),
+and active dependency gates.
+
+DEC-009, DEC-048, DEC-049, frozen contracts, protected paths, and locked M9
+(`NOT_EVALUATED`) remain unchanged. This decision does not mark R0, P0, or M9 as PASS,
+and does not authorize live inference, paid API calls, TTS, production automation, or
+bypassing any research gate. See [Current Product & Experimental MVP Architecture](TARGET_ARCHITECTURE.md#0-current-product--experimental-mvp-architecture-dec-050).

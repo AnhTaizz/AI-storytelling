@@ -2,10 +2,11 @@
 
 ## Current Milestone
 
-**2026-12-16 · Studio and preparation for product trials.** The local [Studio](guides/script-workspace/VIET_VOI_STUDIO.md) is the product entry point. Keep the [UX standard](product/UX_DESIGN_STANDARD.md), schema v8, pinned RCs and owner data intact.
+**2026-12-17 · DEC-050 finalized; ready for R0 Studio and P0 owner acceptance.** The local [Studio](guides/script-workspace/VIET_VOI_STUDIO.md) (SQLite schema v8) is the product entry point, independent from Voice Studio and Media Studio per [DEC-048](DECISIONS.md#dec-048--keep-storytelling-voice-and-video-applications-independent) and [DEC-050](DECISIONS.md#dec-050--close-cleanup-campaign-and-establish-experimental-mvp-architecture-and-product-roadmap). Keep the [UX standard](product/UX_DESIGN_STANDARD.md), schema v8, pinned RCs and owner data intact.
 
-- **Integrated on main.** Studio UX (#76), Windows reliability (#77), experimental P1 context, optional Vietnamese YouTube preset and spoken-text checks (#78), bytecode cleanup (#79) and shared browser encoding/downloads (#80, `644f5fc`).
-- **Pending.** Personal owner UX acceptance and separately authorized storytelling evaluation. M1–M3 remain frozen, M4 extraction is research, and the locked M9 gate is unevaluated. DEC-009 still defers production automation. See the [roadmap](ROADMAP.md) and [decisions](DECISIONS.md).
+- **Integrated on main.** Studio UX (#76), Windows reliability (#77), experimental P1 context, optional Vietnamese YouTube preset and spoken-text checks (#78), bytecode cleanup (#79), shared browser encoding/downloads (#80), and agent guidance streamlining (#81, `b59508e`). Cleanup campaign C0–C2G is closed per DEC-050; C2D dependency isolation and remaining low-priority debt stay in the backlog.
+- **Active product progression (`R0 → R1/R2/R3 → R4 → R5`).** Experimental MVP baseline uses local-first Studio, current source + provenance, optional compact evidence/memory, single-pass Direct Writer (20–30 min baseline, not a hard limit), offline Workbench, deterministic Quality Center, manual review/editing, and manual export (`STORYTELLING_HANDOFF/v1`). See [Current Product & Experimental MVP Architecture](TARGET_ARCHITECTURE.md#0-current-product--experimental-mvp-architecture-dec-050) and [Roadmap](ROADMAP.md#current-product-roadmap--owner-revision-2026-12-17).
+- **Pending.** R0 personal owner UX and P0 acceptance (not PASS). M1–M3 remain frozen, M4 extraction is research, and the locked M9 gate remains `NOT_EVALUATED`. DEC-009, DEC-048 and DEC-049 remain unchanged.
 
 ## Historical snapshots
 
