@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1700
+Suites: 14 — test files: 171 — test functions: 1704
 
 ## canonical_story
 
@@ -832,6 +832,14 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `ManagementTests.test_production_selection_is_stable_across_edits_and_restore`
 - `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
+
+### test_narration_metrics (4)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.narration_metrics`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestNarrationMetrics.test_analyze_script_metrics_counts_dialogue_beats_and_durations`
+- `TestNarrationMetrics.test_sentence_length_stats_handles_empty_and_long_sentences`
+- `TestNarrationMetrics.test_analyze_script_metrics_rejects_empty_sections`
+- `TestNarrationMetrics.test_compare_candidates_summarizes_multiple_scripts`
 
 ### test_quality (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.quality`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
