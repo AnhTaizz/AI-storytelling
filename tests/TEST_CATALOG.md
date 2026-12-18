@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1700
+Suites: 14 — test files: 171 — test functions: 1702
 
 ## canonical_story
 
@@ -783,6 +783,12 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characte
 - `CharacterTests.test_existing_cutoff_cannot_be_lowered_by_manual_edit`
 - `CharacterTests.test_artifact_reference_evidence_and_unknown_provenance_are_conservative`
 - `CharacterTests.test_pronunciation_ambiguity_includes_unconfirmed_identities_and_exports`
+
+### test_cost_simulation (2)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.cost_simulation`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestCostSimulation.test_simulate_episode_cost_and_budget_cap`
+- `TestCostSimulation.test_validation_rejects_invalid_inputs`
 
 ### test_handoff (9)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
