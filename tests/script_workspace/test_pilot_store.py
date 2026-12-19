@@ -98,6 +98,45 @@ class TestPilotStoreAndServer(unittest.TestCase):
                 self.assertEqual(st_exp, 200)
                 self.assertEqual(exp["review_tag"], "DRAFT")
                 self.assertTrue(Path(exp["txt_path"]).is_file())
+
+                # Cover list, get, diff, edit, review, REPLAY, /pilot.js, and /pilot_download
+                st_ls, ls = _post_json(base_on + "/api/pilot_list", {})
+                self.assertEqual(st_ls, 200)
+                self.assertEqual(len(ls["sessions"]), 1)
+
+                st_get, got = _post_json(base_on + "/api/pilot_get", {"session_id": sid})
+                self.assertEqual(st_get, 200)
+                self.assertEqual(got["session_id"], sid)
+
+                st_df, df = _post_json(base_on + "/api/pilot_diff", {"session_id": sid, "beat_index": 0, "new_text": "Sửa thử."})
+                self.assertEqual(st_df, 200)
+                self.assertIn("beat_id", df)
+
+                st_ed, ed = _post_json(
+                    base_on + "/api/pilot_edit",
+                    {"session_id": sid, "beat_index": 0, "new_text": "Sửa qua API.", "expected_revision": 1},
+                )
+                self.assertEqual(st_ed, 200)
+                self.assertEqual(ed["revision"], 2)
+
+                st_rv, rv = _post_json(
+                    base_on + "/api/pilot_review",
+                    {"session_id": sid, "scores": [8, 9, 8.5, 9, 9, 8, 7.5], "decision": "UNDECIDED"},
+                )
+                self.assertEqual(st_rv, 200)
+                self.assertEqual(rv["owner_review"]["weighted_total"], 8.50)
+
+                st_rep, rep = _post_json(
+                    base_on + "/api/pilot_create",
+                    {"story_id": "rep_story", "mode": "REPLAY", "replay_text": "Đoạn 1.\n\nĐoạn 2.", "full_vi_reference_units": 100},
+                )
+                self.assertEqual(st_rep, 200)
+                self.assertEqual(rep["mode"], "REPLAY")
+
+                with urlopen(base_on + "/pilot.js", timeout=5) as r_js:
+                    self.assertIn("PILOT OFFLINE", r_js.read().decode("utf-8"))
+                with urlopen(base_on + f"/pilot_download?export_id={exp['export_id']}&kind=txt", timeout=5) as r_dl:
+                    self.assertTrue(len(r_dl.read()) > 0)
             finally:
                 httpd_on.shutdown()
                 httpd_on.server_close()
