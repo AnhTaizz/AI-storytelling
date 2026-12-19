@@ -43,7 +43,11 @@ class LedgerStateError(ValueError):
 
 
 class BudgetCeilingViolatedError(ValueError):
-    """Raised when a prior reconciliation exceeded the budget ceiling."""
+    """Raised when a prior reconciliation exceeded the global budget ceiling."""
+
+
+class ReservationOverrunLockError(ValueError):
+    """Raised when an unexplained request reservation overrun locked new reservations."""
 
 
 def _validate_non_negative_int(value: Any, name: str) -> int:
@@ -85,6 +89,21 @@ def _usd_to_micros_ceil(value: Any, name: str) -> int:
     """Convert USD amount to integer micro-USD rounding UP (conservative)."""
     dec = _to_decimal_non_negative(value, name)
     return int((dec * MICRO_DECIMAL).to_integral_value(rounding=ROUND_CEILING))
+
+
+def _usd_to_micros_exact_cap(value: Any, name: str) -> int:
+    """Convert budget cap USD to integer micro-USD without ever rounding UP.
+
+    Rejects unsupported sub-micro-USD precision (> 6 decimal places) so a cap
+    is never inflated above granted funds.
+    """
+    dec = _to_decimal_non_negative(value, name)
+    scaled = dec * MICRO_DECIMAL
+    if scaled != int(scaled):
+        raise ValueError(
+            f"{name} exceeds supported micro-USD precision (6 decimal places): {value!r}."
+        )
+    return int(scaled)
 
 
 def _micros_to_usd(micros: int) -> float:
@@ -166,7 +185,7 @@ class PersistentBudgetLedger:
         *,
         timeout_seconds: float = 30.0,
     ) -> None:
-        self.budget_cap_micros = _usd_to_micros_ceil(budget_cap_usd, "budget_cap_usd")
+        self.budget_cap_micros = _usd_to_micros_exact_cap(budget_cap_usd, "budget_cap_usd")
         self.budget_cap_usd = _micros_to_usd(self.budget_cap_micros)
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
             raise ValueError("timeout_seconds must be a positive finite number.")
@@ -210,10 +229,17 @@ class PersistentBudgetLedger:
                             schema_version INTEGER NOT NULL,
                             ledger_id TEXT NOT NULL,
                             budget_cap_micros INTEGER NOT NULL CHECK (budget_cap_micros >= 0),
-                            ceiling_violated INTEGER NOT NULL DEFAULT 0 CHECK (ceiling_violated IN (0, 1))
+                            ceiling_violated INTEGER NOT NULL DEFAULT 0 CHECK (ceiling_violated IN (0, 1)),
+                            reservation_overrun_locked INTEGER NOT NULL DEFAULT 0 CHECK (reservation_overrun_locked IN (0, 1))
                         )
                         """
                     )
+                    # Safe migration for schema v1 ledgers created before reservation_overrun_locked
+                    cols = {r["name"] for r in conn.execute("PRAGMA table_info(ledger_meta)").fetchall()}
+                    if "reservation_overrun_locked" not in cols:
+                        conn.execute(
+                            "ALTER TABLE ledger_meta ADD COLUMN reservation_overrun_locked INTEGER NOT NULL DEFAULT 0"
+                        )
                     conn.execute(
                         """
                         CREATE TABLE IF NOT EXISTS reservations (
@@ -230,7 +256,8 @@ class PersistentBudgetLedger:
                     ).fetchone()
                     if row is None:
                         conn.execute(
-                            "INSERT INTO ledger_meta (id, schema_version, ledger_id, budget_cap_micros, ceiling_violated) VALUES (1, ?, ?, ?, 0)",
+                            "INSERT INTO ledger_meta (id, schema_version, ledger_id, budget_cap_micros, ceiling_violated, reservation_overrun_locked) "
+                            "VALUES (1, ?, ?, ?, 0, 0)",
                             (SCHEMA_VERSION, str(uuid.uuid4()), self.budget_cap_micros),
                         )
                     else:
@@ -330,6 +357,20 @@ class PersistentBudgetLedger:
         except sqlite3.Error as exc:
             raise LedgerStateError(f"Failed to read ceiling state: {exc}") from exc
 
+    def reservation_overrun_locked(self) -> bool:
+        try:
+            with closing(self._connect()) as conn:
+                row = conn.execute(
+                    "SELECT reservation_overrun_locked FROM ledger_meta WHERE id = 1"
+                ).fetchone()
+                if row is None:
+                    raise LedgerStateError("Missing ledger_meta row.")
+                return bool(row["reservation_overrun_locked"])
+        except LedgerStateError:
+            raise
+        except sqlite3.Error as exc:
+            raise LedgerStateError(f"Failed to read overrun lock state: {exc}") from exc
+
     def get_record(self, request_id: str) -> Optional[Dict[str, Any]]:
         try:
             with closing(self._connect()) as conn:
@@ -363,7 +404,7 @@ class PersistentBudgetLedger:
                 conn.execute("BEGIN IMMEDIATE")
                 try:
                     meta = conn.execute(
-                        "SELECT budget_cap_micros, ceiling_violated FROM ledger_meta WHERE id = 1"
+                        "SELECT budget_cap_micros, ceiling_violated, reservation_overrun_locked FROM ledger_meta WHERE id = 1"
                     ).fetchone()
                     if meta is None:
                         raise LedgerStateError("Corrupted ledger: missing ledger_meta.")
@@ -372,6 +413,10 @@ class PersistentBudgetLedger:
                     if int(meta["ceiling_violated"]) == 1:
                         raise BudgetCeilingViolatedError(
                             "Budget ceiling was previously violated; new reservations are blocked."
+                        )
+                    if int(meta["reservation_overrun_locked"]) == 1:
+                        raise ReservationOverrunLockError(
+                            "Unexplained request reservation overrun locked new reservations until operator review."
                         )
                     self._validate_rows_integrity(conn)
                     existing = conn.execute(
@@ -476,6 +521,8 @@ class PersistentBudgetLedger:
                             "WHERE request_id = ?",
                             (actual_micros, exceeded, request_id),
                         )
+                        if exceeded == 1:
+                            conn.execute("UPDATE ledger_meta SET reservation_overrun_locked = 1 WHERE id = 1")
                         committed = self._compute_committed_micros(conn)
                         if committed > self.budget_cap_micros:
                             conn.execute("UPDATE ledger_meta SET ceiling_violated = 1 WHERE id = 1")

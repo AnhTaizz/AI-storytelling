@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 172 — test functions: 1715
+Suites: 14 — test files: 172 — test functions: 1717
 
 ## canonical_story
 
@@ -770,7 +770,7 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch_so
 - `BatchSourcePlanTests.test_existing_provenance_is_not_silently_replaced_by_equivalent_manifest`
 - `BatchSourcePlanTests.test_equivalent_external_commit_is_not_mistaken_for_own_lost_reply`
 
-### test_budget_guard (10)
+### test_budget_guard (12)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.budget_guard`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
 
 - `TestBudgetGuard.test_defect_a_two_stale_instances_cannot_over_reserve`
@@ -783,6 +783,8 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.budget_g
 - `TestBudgetGuard.test_retry_reasoning_and_cached_input_semantics`
 - `TestBudgetGuard.test_guarded_dispatch_adapter_timeout_and_crash_lifecycles`
 - `TestBudgetGuard.test_concurrent_independent_processes_and_duplicate_ids`
+- `TestBudgetGuard.test_defect_c_unexplained_overrun_below_global_cap_locks_across_restart_and_processes`
+- `TestBudgetGuard.test_defect_d_sub_micro_cap_rejected_never_rounded_up`
 
 ### test_characters (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`

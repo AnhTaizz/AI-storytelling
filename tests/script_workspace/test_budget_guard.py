@@ -230,6 +230,40 @@ class TestBudgetGuard(unittest.TestCase):
                 dup_counts = pool.map(_mp_worker_duplicate_id, dup_args)
             self.assertEqual(sum(dup_counts), 1)
 
+    def test_defect_c_unexplained_overrun_below_global_cap_locks_across_restart_and_processes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "defect_c.sqlite3"
+            ledger = budget_guard.PersistentBudgetLedger(db, budget_cap_usd=2.0)
+            ledger.reserve(budget_guard.RequestCeiling("req-1", 1_000_000, 0, 0.50, 0.0))
+            rec = ledger.reconcile("req-1", actual_usd=0.75, status="reconciled")
+            self.assertEqual(rec["reserved_micros"], 500_000)
+            self.assertEqual(rec["actual_micros"], 750_000)
+            self.assertTrue(rec["exceeded_reservation"])
+            self.assertFalse(ledger.ceiling_violated())
+            self.assertTrue(ledger.reservation_overrun_locked())
+
+            # Same instance, reopened instance, and separate OS process are ALL blocked
+            with self.assertRaises(budget_guard.ReservationOverrunLockError):
+                ledger.reserve(budget_guard.RequestCeiling("req-2", 1_000_000, 0, 0.10, 0.0))
+            reloaded = budget_guard.PersistentBudgetLedger(db, budget_cap_usd=2.0)
+            self.assertTrue(reloaded.reservation_overrun_locked())
+            with self.assertRaises(budget_guard.ReservationOverrunLockError):
+                reloaded.reserve(budget_guard.RequestCeiling("req-3", 1_000_000, 0, 0.10, 0.0))
+            ctx = multiprocessing.get_context("spawn")
+            with ctx.Pool(processes=2) as pool:
+                counts = pool.map(_mp_worker_reserve, [(str(db), 2.0, "p0", 2, 0.05), (str(db), 2.0, "p1", 2, 0.05)])
+            self.assertEqual(sum(counts), 0)
+
+    def test_defect_d_sub_micro_cap_rejected_never_rounded_up(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "defect_d.sqlite3"
+            with self.assertRaises(ValueError):
+                budget_guard.PersistentBudgetLedger(db, budget_cap_usd=Decimal("0.0000001"))
+            # Zero, 1 micro, $2, and $40 exact caps are accepted
+            for idx, cap in enumerate((Decimal("0"), Decimal("0.000001"), Decimal("2"), Decimal("40"))):
+                led = budget_guard.PersistentBudgetLedger(Path(tmp) / f"ok_{idx}.sqlite3", budget_cap_usd=cap)
+                self.assertEqual(led.budget_cap_micros, int(cap * 1_000_000))
+
 
 if __name__ == "__main__":
     unittest.main()
