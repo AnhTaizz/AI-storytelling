@@ -271,6 +271,20 @@ class PersistentBudgetLedger:
                                 f"requested {self.budget_cap_usd:.6f} USD."
                             )
                     self._validate_rows_integrity(conn)
+                    # Defect E fix: atomically backfill overrun & ceiling locks from persisted rows
+                    # Covers BOTH legacy DBs missing the column AND badly-migrated DBs with lock=0.
+                    overrun_exists = conn.execute(
+                        "SELECT 1 FROM reservations WHERE exceeded_reservation = 1 OR "
+                        "(status = 'reconciled' AND actual_micros > reserved_micros) LIMIT 1"
+                    ).fetchone()
+                    if overrun_exists is not None:
+                        conn.execute(
+                            "UPDATE reservations SET exceeded_reservation = 1 "
+                            "WHERE status = 'reconciled' AND actual_micros > reserved_micros"
+                        )
+                        conn.execute("UPDATE ledger_meta SET reservation_overrun_locked = 1 WHERE id = 1")
+                    if self._compute_committed_micros(conn) > self.budget_cap_micros:
+                        conn.execute("UPDATE ledger_meta SET ceiling_violated = 1 WHERE id = 1")
                     conn.execute("COMMIT")
                 except Exception:
                     conn.execute("ROLLBACK")
@@ -283,7 +297,7 @@ class PersistentBudgetLedger:
     @staticmethod
     def _validate_rows_integrity(conn: sqlite3.Connection) -> None:
         rows = conn.execute(
-            "SELECT request_id, status, reserved_micros, actual_micros FROM reservations"
+            "SELECT request_id, status, reserved_micros, actual_micros, exceeded_reservation FROM reservations"
         ).fetchall()
         for r in rows:
             status = r["status"]
@@ -295,6 +309,8 @@ class PersistentBudgetLedger:
                 raise LedgerStateError(f"Invalid reconciled actual_micros for {r['request_id']!r}")
             if status in HOLD_STATUSES and r["actual_micros"] is not None:
                 raise LedgerStateError(f"Non-null actual_micros for hold status {status!r}")
+            if status in HOLD_STATUSES and int(r["exceeded_reservation"]) == 1:
+                raise LedgerStateError(f"Contradictory exceeded_reservation=1 on hold status {status!r}")
 
     @staticmethod
     def _compute_committed_micros(conn: sqlite3.Connection) -> int:

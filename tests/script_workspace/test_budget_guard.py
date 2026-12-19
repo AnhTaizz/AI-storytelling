@@ -264,6 +264,74 @@ class TestBudgetGuard(unittest.TestCase):
                 led = budget_guard.PersistentBudgetLedger(Path(tmp) / f"ok_{idx}.sqlite3", budget_cap_usd=cap)
                 self.assertEqual(led.budget_cap_micros, int(cap * 1_000_000))
 
+    def test_defect_e_legacy_and_badly_migrated_db_backfill_overrun_lock_atomically(self) -> None:
+        import sqlite3
+        from contextlib import closing
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Legacy e803a78d-style DB (no reservation_overrun_locked column) with overrun below $2 cap + unknown_cost hold
+            legacy_db = Path(tmp) / "legacy_overrun.sqlite3"
+            with closing(sqlite3.connect(str(legacy_db))) as conn:
+                conn.execute(
+                    "CREATE TABLE ledger_meta (id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, "
+                    "ledger_id TEXT NOT NULL, budget_cap_micros INTEGER NOT NULL, ceiling_violated INTEGER NOT NULL DEFAULT 0)"
+                )
+                conn.execute(
+                    "CREATE TABLE reservations (request_id TEXT PRIMARY KEY, status TEXT NOT NULL, "
+                    "reserved_micros INTEGER NOT NULL, actual_micros INTEGER, exceeded_reservation INTEGER NOT NULL DEFAULT 0)"
+                )
+                conn.execute("INSERT INTO ledger_meta VALUES (1, 1, 'legacy-id-1', 2000000, 0)")
+                conn.execute("INSERT INTO reservations VALUES ('req-a', 'reconciled', 500000, 750000, 1)")
+                conn.execute("INSERT INTO reservations VALUES ('req-hold', 'unknown_cost', 200000, NULL, 0)")
+                conn.commit()
+
+            led = budget_guard.PersistentBudgetLedger(legacy_db, budget_cap_usd=2.0)
+            self.assertTrue(led.reservation_overrun_locked())
+            self.assertFalse(led.ceiling_violated())
+            self.assertEqual(led.committed_micros(), 950_000)
+            with self.assertRaises(budget_guard.ReservationOverrunLockError):
+                led.reserve(budget_guard.RequestCeiling("req-b", 1_000_000, 0, 1.00, 0.0))
+
+            # 2. Already badly-migrated DB (column exists with value 0 despite overrun row) -> backfilled to 1
+            bad_mig_db = Path(tmp) / "bad_mig.sqlite3"
+            led2 = budget_guard.PersistentBudgetLedger(bad_mig_db, budget_cap_usd=2.0)
+            led2.reserve(budget_guard.RequestCeiling("req-1", 1_000_000, 0, 0.50, 0.0))
+            led2.reconcile("req-1", actual_usd=0.75, status="reconciled")
+            with closing(sqlite3.connect(str(bad_mig_db))) as conn:
+                conn.execute("UPDATE ledger_meta SET reservation_overrun_locked = 0 WHERE id = 1")
+                conn.commit()
+            reopened = budget_guard.PersistentBudgetLedger(bad_mig_db, budget_cap_usd=2.0)
+            self.assertTrue(reopened.reservation_overrun_locked())
+            with self.assertRaises(budget_guard.ReservationOverrunLockError):
+                reopened.reserve(budget_guard.RequestCeiling("req-2", 1_000_000, 0, 0.10, 0.0))
+
+            # 3. Clean legacy DB migrates with lock=0 and allows reservations
+            clean_db = Path(tmp) / "clean_legacy.sqlite3"
+            with closing(sqlite3.connect(str(clean_db))) as conn:
+                conn.execute(
+                    "CREATE TABLE ledger_meta (id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, "
+                    "ledger_id TEXT NOT NULL, budget_cap_micros INTEGER NOT NULL, ceiling_violated INTEGER NOT NULL DEFAULT 0)"
+                )
+                conn.execute(
+                    "CREATE TABLE reservations (request_id TEXT PRIMARY KEY, status TEXT NOT NULL, "
+                    "reserved_micros INTEGER NOT NULL, actual_micros INTEGER, exceeded_reservation INTEGER NOT NULL DEFAULT 0)"
+                )
+                conn.execute("INSERT INTO ledger_meta VALUES (1, 1, 'clean-id', 2000000, 0)")
+                conn.execute("INSERT INTO reservations VALUES ('req-ok', 'reconciled', 500000, 400000, 0)")
+                conn.commit()
+            clean_led = budget_guard.PersistentBudgetLedger(clean_db, budget_cap_usd=2.0)
+            self.assertFalse(clean_led.reservation_overrun_locked())
+            clean_led.reserve(budget_guard.RequestCeiling("req-next", 1_000_000, 0, 0.50, 0.0))
+
+            # 4. Contradictory row (exceeded_reservation=1 on hold status) fails closed with LedgerStateError
+            bad_row_db = Path(tmp) / "bad_row.sqlite3"
+            budget_guard.PersistentBudgetLedger(bad_row_db, budget_cap_usd=2.0)
+            with closing(sqlite3.connect(str(bad_row_db))) as conn:
+                conn.execute("INSERT INTO reservations VALUES ('bad', 'interrupted', 100000, NULL, 1)")
+                conn.commit()
+            with self.assertRaises(budget_guard.LedgerStateError):
+                budget_guard.PersistentBudgetLedger(bad_row_db, budget_cap_usd=2.0)
+
 
 if __name__ == "__main__":
     unittest.main()
