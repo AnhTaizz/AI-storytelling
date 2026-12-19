@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1700
+Suites: 14 — test files: 172 — test functions: 1718
 
 ## canonical_story
 
@@ -770,6 +770,23 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.batch_so
 - `BatchSourcePlanTests.test_existing_provenance_is_not_silently_replaced_by_equivalent_manifest`
 - `BatchSourcePlanTests.test_equivalent_external_commit_is_not_mistaken_for_own_lost_reply`
 
+### test_budget_guard (13)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.budget_guard`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestBudgetGuard.test_defect_a_two_stale_instances_cannot_over_reserve`
+- `TestBudgetGuard.test_defect_b_conflicting_terminal_reconciliation_rejected_and_identical_idempotent`
+- `TestBudgetGuard.test_exact_budget_exhaustion_and_exceeded_by_one_micro_usd`
+- `TestBudgetGuard.test_actual_cost_above_reservation_unclamped_and_blocks_subsequent`
+- `TestBudgetGuard.test_unknown_cost_interrupted_and_restart_persistence`
+- `TestBudgetGuard.test_config_mismatch_and_corrupted_storage_fail_closed`
+- `TestBudgetGuard.test_strict_input_validation_nan_inf_bool_negatives`
+- `TestBudgetGuard.test_retry_reasoning_and_cached_input_semantics`
+- `TestBudgetGuard.test_guarded_dispatch_adapter_timeout_and_crash_lifecycles`
+- `TestBudgetGuard.test_concurrent_independent_processes_and_duplicate_ids`
+- `TestBudgetGuard.test_defect_c_unexplained_overrun_below_global_cap_locks_across_restart_and_processes`
+- `TestBudgetGuard.test_defect_d_sub_micro_cap_rejected_never_rounded_up`
+- `TestBudgetGuard.test_defect_e_legacy_and_badly_migrated_db_backfill_overrun_lock_atomically`
+
 ### test_characters (10)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characters`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`, `tools.story_memory.memory_v0`
 
@@ -783,6 +800,15 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.characte
 - `CharacterTests.test_existing_cutoff_cannot_be_lowered_by_manual_edit`
 - `CharacterTests.test_artifact_reference_evidence_and_unknown_provenance_are_conservative`
 - `CharacterTests.test_pronunciation_ambiguity_includes_unconfirmed_identities_and_exports`
+
+### test_continuity_checks (5)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.continuity_checks`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestContinuityChecks.test_exact_and_paraphrased_repeated_biography_vs_first_intro_and_reminder`
+- `TestContinuityChecks.test_recurring_title_and_dialogue_reference_not_flagged_as_repeated_intro`
+- `TestContinuityChecks.test_structured_transitions_repeated_event_location_time_and_knowledge`
+- `TestContinuityChecks.test_thirds_beat_vs_length_weighted_quotes_empty_uneven_and_no_dialogue`
+- `TestContinuityChecks.test_validation_guards`
 
 ### test_handoff (9)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
