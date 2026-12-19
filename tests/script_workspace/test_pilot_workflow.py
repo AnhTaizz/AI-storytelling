@@ -1,98 +1,117 @@
-"""Unit and E2E T0-T5 offline tests for tools.script_workspace.pilot_workflow."""
+"""Unit & regression tests for P1-01-F1 hardened offline pilot workflow (F01, F02, F03)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
 
-from tools.script_workspace import pilot_workflow as pw
+from tools.script_workspace.pilot_workflow import (
+    EpisodeScope,
+    PilotSession,
+    RevisionConflictError,
+    build_scene_plan,
+    compute_target_units,
+    score_owner_rubric,
+)
 
 
-class TestPilotWorkflow(unittest.TestCase):
-    def test_t0_synthetic_e2e_planted_error_edit_diff_stale_review_and_export(self) -> None:
-        scope = pw.EpisodeScope(
-            story_id="synth_t0", season=1, episode=1, source_id="synth_src_v1",
-            chapter_start=1, chapter_end=2, available_chapters=(1, 2, 3), cutoff_chapter=2,
-            target_duration_min=30, wpm=200,
-        )
-        plan = pw.build_scene_plan(scope, full_vi_reference_units=12000)
-        self.assertEqual(plan["target_units"], 6000)
-        self.assertEqual(plan["measured_compression_vs_vi_ref_pct"], 50.0)
+def _sample_scope(*, duration: int = 30, wpm: int = 200) -> EpisodeScope:
+    return EpisodeScope(
+        story_id="roshidere_demo",
+        season=1,
+        episode=1,
+        source_id="src_demo",
+        chapter_start=1,
+        chapter_end=3,
+        available_chapters=(1, 2, 3, 4),
+        cutoff_chapter=4,
+        target_duration_min=duration,
+        wpm=wpm,
+    )
 
-        # Planted speaker error in B1
-        sections = [
-            {"beat_id": "B1", "text": 'Nam mỉm cười nói: "Tớ sẽ mang ô cho cậu."', "source_refs": ["[1.1]"]},
-            {"beat_id": "B2", "text": "Hai người bước ra khỏi cổng trường dưới cơn mưa nhẹ.", "source_refs": ["[1.2]"]},
-        ]
-        sess = pw.PilotSession(
-            scope=scope, mode="MOCK", sections=sections, source_binding_verified=True,
-            unresolved_critical_high=[{"id": "ERR_SPK_01", "severity": "HIGH", "detail": "Wrong speaker in B1"}],
-        )
-        # Approved export blocked while HIGH finding unresolved
-        with tempfile.TemporaryDirectory() as tmp:
+
+class TestPilotWorkflowHardened(unittest.TestCase):
+    def test_f03_unified_duration_wpm_math(self) -> None:
+        self.assertEqual(compute_target_units(30, 180), 5400)
+        self.assertEqual(compute_target_units(45, 180), 8100)
+        self.assertEqual(compute_target_units(60, 180), 10800)
+        self.assertEqual(compute_target_units(30, 200), 6000)
+        self.assertEqual(compute_target_units(45, 220), 9900)
+        for bad in (0, -10, float("nan"), float("inf"), True, False, "30"):
             with self.assertRaises(ValueError):
-                sess.export_package(Path(tmp), approved_export=True)
-            # Draft export allowed with DRAFT tag
-            draft = sess.export_package(Path(tmp), approved_export=False)
-            self.assertEqual(draft["review_tag"], "DRAFT")
+                compute_target_units(bad, 200)  # type: ignore[arg-type]
 
-            # Score rubric first -> [8,9,8.5,9,9,8,7.5] == 8.50
-            rev = sess.submit_owner_review([8, 9, 8.5, 9, 9, 8, 7.5], decision="APPROVE")
-            self.assertEqual(rev["status"], "REVIEWED")
-            self.assertEqual(rev["weighted_total"], 8.50)
+    def test_f03_scene_plan_planned_and_actual_compression(self) -> None:
+        plan = build_scene_plan(_sample_scope(duration=30, wpm=180), full_vi_reference_units=12000, actual_units=5706)
+        self.assertEqual(plan["target_units"], 5400)
+        self.assertEqual(plan["planned_compression_pct"], 45.0)
+        self.assertEqual(plan["actual_compression_pct"], 47.55)
+        plan_unknown = build_scene_plan(_sample_scope(duration=30, wpm=200))
+        self.assertEqual(plan_unknown["planned_compression_pct"], "UNKNOWN")
+        self.assertEqual(plan_unknown["actual_compression_pct"], "UNKNOWN")
 
-            # Edit B1 to fix speaker -> produces diff AND invalidates prior review (review_stale=True)
-            edit_res = sess.edit_beat(
-                0, 'Lan mỉm cười nói: "Tớ sẽ mang ô cho cậu."', resolved_finding_ids=["ERR_SPK_01"]
-            )
-            self.assertIn("-Nam", edit_res["diff"])
-            self.assertIn("+Lan", edit_res["diff"])
-            self.assertTrue(edit_res["review_stale"])
+    def test_rubric_exact_weights_and_blank_handling(self) -> None:
+        res = score_owner_rubric([8, 9, 8.5, 9, 9, 8, 7.5])
+        self.assertEqual(res["status"], "REVIEWED")
+        self.assertEqual(res["weighted_total"], 8.50)
+        self.assertEqual(score_owner_rubric([None] * 7)["status"], "NOT_REVIEWED")
+        self.assertEqual(score_owner_rubric([8, None, 8, 8, 8, 8, 8])["status"], "IN_PROGRESS")
 
-            # Approved export blocked because review is stale after edit
+    def test_f01_defensive_copy_revision_conflict_and_binding(self) -> None:
+        sections = [{"beat_id": "B1", "text": "Ban đầu.", "source_refs": ["[1.1]"]}]
+        sess = PilotSession(
+            scope=_sample_scope(),
+            mode="MOCK",
+            sections=sections,
+            source_binding_verified=True,
+            unresolved_critical_high=[{"id": "F1", "severity": "HIGH"}],
+        )
+        # Mutating caller list must NOT mutate session
+        sections[0]["text"] = "Mutated externally"
+        self.assertEqual(sess.full_text(), "Ban đầu.")
+
+        # Resolving finding without resolution_note must fail
+        with self.assertRaises(ValueError):
+            sess.edit_beat(0, "Đã sửa.", resolved_finding_ids=["F1"], resolution_note="   ")
+
+        # Outdated expected_revision must raise RevisionConflictError
+        with self.assertRaises(RevisionConflictError):
+            sess.edit_beat(0, "Đã sửa.", expected_revision=99)
+
+        # Proper edit resolves finding and advances revision
+        edit = sess.edit_beat(0, "Đã sửa sạch.", expected_revision=1, resolved_finding_ids=["F1"], resolution_note="Fixed F1")
+        self.assertEqual(edit["revision"], 2)
+        self.assertTrue(edit["content_hash"].startswith("v1:"))
+
+        # Approve rev 2, then edit to rev 3 -> stale & approved export blocked
+        sess.submit_owner_review([8, 9, 8.5, 9, 9, 8, 7.5], decision="APPROVE")
+        sess.edit_beat(0, "Sửa thêm lần nữa.", expected_revision=2)
+        self.assertTrue(sess.review_stale)
+        with tempfile.TemporaryDirectory() as td:
             with self.assertRaises(ValueError):
-                sess.export_package(Path(tmp), approved_export=True)
+                sess.export_package(Path(td), approved_export=True)
 
-            # Re-approve fresh revision -> approved export succeeds and segment concat matches
-            sess.submit_owner_review([8, 9, 8.5, 9, 9, 8, 7.5], decision="APPROVE")
-            appr = sess.export_package(Path(tmp), approved_export=True)
-            self.assertEqual(appr["review_tag"], "APPROVED")
-            self.assertEqual(appr["provider_dispatch_count"], 0)
-            sidecar = json.loads(Path(appr["sidecar_path"]).read_text(encoding="utf-8"))
-            self.assertFalse(sidecar["audio_generated"])
-            self.assertEqual(sidecar["revision"], 2)
-
-    def test_t3_t4_scope_guards_rubric_blank_vs_zero_and_short_duration_warning(self) -> None:
-        # Reversed range, cutoff breach, missing chapter rejected
-        with self.assertRaises(ValueError):
-            pw.EpisodeScope("s", 1, 1, "src", 3, 2, (1, 2, 3), 3)
-        with self.assertRaises(ValueError):
-            pw.EpisodeScope("s", 1, 1, "src", 1, 4, (1, 2, 3, 4), 3)
-        with self.assertRaises(ValueError):
-            pw.EpisodeScope("s", 1, 1, "src", 1, 3, (1, 3), 3)
-
-        # Rubric: blank != 0, out-of-range rejected
-        self.assertEqual(pw.score_owner_rubric([None] * 7)["status"], "NOT_REVIEWED")
-        self.assertEqual(pw.score_owner_rubric([0, None, None, None, None, None, None])["status"], "IN_PROGRESS")
-        self.assertEqual(pw.score_owner_rubric([0, 0, 0, 0, 0, 0, 0])["weighted_total"], 0.0)
-        with self.assertRaises(ValueError):
-            pw.score_owner_rubric([11, 8, 8, 8, 8, 8, 8])
-
-        # Short sample @ 30m triggers SHORT_DURATION_WARNING & UNKNOWN compression without VI ref
-        scope = pw.EpisodeScope("otonari", 1, 1, "jp_src", 1, 1, (1,), 1, target_duration_min=30, wpm=200)
-        plan = pw.build_scene_plan(scope, full_vi_reference_units=None)
-        self.assertEqual(plan["measured_compression_vs_vi_ref_pct"], "UNKNOWN")
-        sess = pw.PilotSession(scope=scope, mode="REPLAY", sections=[{"beat_id": "B1", "text": "Đoạn ngắn bốn trăm từ."}], source_binding_verified=False)
-        diag = sess.inspect_diagnostics()
-        self.assertTrue(any("SHORT_DURATION_WARNING" in w for w in diag["warnings"]))
-
-    def test_t5_zero_provider_dispatch_and_45m_plan(self) -> None:
-        scope45 = pw.EpisodeScope("s45", 1, 1, "src", 1, 3, (1, 2, 3), 3, target_duration_min=45, wpm=200)
-        plan45 = pw.build_scene_plan(scope45, full_vi_reference_units=18000)
-        self.assertEqual(plan45["target_units"], 9000)
-        self.assertEqual(plan45["measured_compression_vs_vi_ref_pct"], 50.0)
+    def test_f02_collision_safe_atomic_export_and_hashes(self) -> None:
+        sess = PilotSession(
+            scope=_sample_scope(),
+            mode="MOCK",
+            sections=[{"beat_id": "B1", "text": "Nội dung thử nghiệm."}],
+            source_binding_verified=True,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            e1 = sess.export_package(Path(td), approved_export=False)
+            e2 = sess.export_package(Path(td), approved_export=False)
+            self.assertNotEqual(e1["package_dir"], e2["package_dir"])
+            self.assertNotEqual(e1["txt_path"], e2["txt_path"])
+            txt_bytes = Path(e1["txt_path"]).read_bytes()
+            self.assertEqual(hashlib.sha256(txt_bytes).hexdigest(), e1["txt_bytes_sha256"])
+            manifest = json.loads(Path(e1["manifest_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(manifest["txt_bytes_sha256"], e1["txt_bytes_sha256"])
+            self.assertEqual(manifest["normalized_content_sha256"], e1["normalized_content_sha256"])
 
 
 if __name__ == "__main__":

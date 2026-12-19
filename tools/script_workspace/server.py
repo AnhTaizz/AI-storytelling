@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from tools.story_pipeline.checks import script_text
+from .pilot_store import PilotStore
 from .workspace import LIMIT, ROOT, Workspace, encode
 
 STATIC = Path(__file__).with_name("static")
@@ -27,7 +28,39 @@ ASSETS["/experience.js"] = ("experience.js", "text/javascript")
 ASSETS["/experience.css"] = ("experience.css", "text/css")
 
 
-def server(workspace, port):
+def _dispatch_pilot_api(store, action, data):
+    if action == "pilot_list":
+        return store.list_sessions()
+    if action == "pilot_create":
+        return store.create_session(data)
+    if action == "pilot_get":
+        return store.get_session(str(data["session_id"]))
+    if action == "pilot_diff":
+        return store.preview_diff(str(data["session_id"]), int(data["beat_index"]), str(data["new_text"]))
+    if action == "pilot_edit":
+        return store.edit_beat(
+            str(data["session_id"]),
+            int(data["beat_index"]),
+            str(data["new_text"]),
+            expected_revision=data.get("expected_revision"),
+            resolved_finding_ids=data.get("resolved_finding_ids", ()),
+            resolution_note=str(data.get("resolution_note", "")),
+        )
+    if action == "pilot_review":
+        return store.submit_review(
+            str(data["session_id"]),
+            data["scores"],
+            decision=str(data.get("decision", "UNDECIDED")),
+        )
+    if action == "pilot_export":
+        return store.export_package(
+            str(data["session_id"]),
+            approved_export=bool(data.get("approved_export", False)),
+        )
+    raise ValueError(f"Unknown pilot action: {action}")
+
+
+def server(workspace, port, *, pilot_enabled=False):
     class Handler(BaseHTTPRequestHandler):
         def respond(self, body, mime, status=200, filename=None):
             self.send_response(status)
@@ -50,6 +83,27 @@ def server(workspace, port):
             if not self.allowed():
                 return self.send_error(403)
             url = urlsplit(self.path)
+            if url.path == "/api/studio_info":
+                info = {
+                    "pilot_enabled": bool(self.server.pilot_enabled),
+                    "mode": "PILOT_OFFLINE" if self.server.pilot_enabled else "STUDIO_STANDARD",
+                    "external_api_enabled": False,
+                }
+                return self.respond(encode(info), "application/json")
+            if url.path == "/pilot.js":
+                if not self.server.pilot_enabled:
+                    return self.respond(b"/* pilot offline disabled */\n", "text/javascript")
+                return self.respond((STATIC / "pilot.js").read_bytes(), "text/javascript")
+            if url.path == "/pilot_download":
+                if not self.server.pilot_enabled or self.server.pilot_store is None:
+                    return self.send_error(404)
+                try:
+                    params = parse_qs(url.query)
+                    fpath = self.server.pilot_store.get_export_file(params["export_id"][0], params["kind"][0])
+                except (KeyError, ValueError):
+                    return self.send_error(404)
+                mime = "text/plain" if fpath.suffix == ".txt" else "application/json"
+                return self.respond(fpath.read_bytes(), mime, filename=fpath.name)
             if url.path in ASSETS:
                 name, mime = ASSETS[url.path]
                 return self.respond((STATIC / name).read_bytes(), mime)
@@ -88,7 +142,13 @@ def server(workspace, port):
                 if not 0 < length <= maximum:
                     raise ValueError("Dữ liệu quá lớn hoặc trống.")
                 data = json.loads(self.rfile.read(length).decode())
-                result = self.server.workspace.execute(self.path[5:], data)
+                action = self.path[5:]
+                if action.startswith("pilot_"):
+                    if not self.server.pilot_enabled or self.server.pilot_store is None:
+                        return self.send_error(404)
+                    result = _dispatch_pilot_api(self.server.pilot_store, action, data)
+                else:
+                    result = self.server.workspace.execute(action, data)
             except (UnicodeError, json.JSONDecodeError, RecursionError):
                 return self.respond(encode({"error": "Kiểm tra mã hóa UTF-8 và cú pháp JSON."}), "application/json", 400)
             except (KeyError, TypeError, OverflowError, sqlite3.InterfaceError, sqlite3.ProgrammingError):
@@ -104,6 +164,8 @@ def server(workspace, port):
 
     http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     http.workspace = workspace
+    http.pilot_enabled = bool(pilot_enabled)
+    http.pilot_store = PilotStore(workspace.path) if (pilot_enabled and workspace is not None) else None
     return http
 
 
@@ -119,6 +181,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--migrate", action="store_true", help="Đồng ý sao lưu và nâng thư viện cũ lên schema v8")
     mode.add_argument("--create", action="store_true", help="Tạo thư viện mới ở đường dẫn chưa tồn tại")
+    parser.add_argument("--pilot", action="store_true", help="Bật tab Pilot Offline (cô lập, không gọi API ngoài)")
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("Cổng phải nằm trong khoảng 0–65535 (0 để chọn cổng trống).")
@@ -129,12 +192,14 @@ def main():
         parser.error("Không tìm thấy thư viện. Kiểm tra --database; chỉ dùng --create khi chủ động tạo thư viện mới.")
     # Reserve the port before creating a library or performing an approved migration.
     try:
-        http = server(None, args.port)
+        http = server(None, args.port, pilot_enabled=args.pilot)
     except OSError as exc:
         parser.error(f"Không thể mở cổng {args.port}. Hãy dừng Studio cũ hoặc chọn --port khác: {exc}")
     with http:
         try:
             http.workspace = Workspace(args.database, migrate=args.migrate, create=args.create)
+            if args.pilot:
+                http.pilot_store = PilotStore(http.workspace.path)
         except (OSError, sqlite3.Error, ValueError) as exc:
             parser.error(f"Không thể mở thư viện {args.database}: {exc}")
         print(f"Mở http://127.0.0.1:{http.server_port}/", flush=True)
