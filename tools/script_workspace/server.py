@@ -192,13 +192,14 @@ def main():
         parser.error("Không tìm thấy thư viện. Kiểm tra --database; chỉ dùng --create khi chủ động tạo thư viện mới.")
     # Reserve the port before creating a library or performing an approved migration.
     try:
-        http = server(None, args.port, pilot_enabled=args.pilot)
+        http = server(None, args.port)
     except OSError as exc:
         parser.error(f"Không thể mở cổng {args.port}. Hãy dừng Studio cũ hoặc chọn --port khác: {exc}")
     with http:
         try:
             http.workspace = Workspace(args.database, migrate=args.migrate, create=args.create)
             if args.pilot:
+                http.pilot_enabled = True
                 http.pilot_store = PilotStore(http.workspace.path)
         except (OSError, sqlite3.Error, ValueError) as exc:
             parser.error(f"Không thể mở thư viện {args.database}: {exc}")
