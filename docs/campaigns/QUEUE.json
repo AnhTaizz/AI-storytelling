@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "sequence": [
+    "PILOT",
+    "R0",
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5"
+  ],
+  "groups": {
+    "PILOT": [
+      "P1-01-F1",
+      "P1-02",
+      "P1-03A"
+    ]
+  },
+  "optional": [
+    "API-PREP",
+    "JUDGE",
+    "P1-03A-F1",
+    "QA-01"
+  ],
+  "plans": {
+    "P1-01-F1": "plans/01-P1-01-F1.md",
+    "P1-02": "plans/02-P1-02.md",
+    "P1-03A": "plans/03-P1-03A.md",
+    "R0": "plans/04-R0.md",
+    "R1": "plans/05-R1.md",
+    "R2": "plans/06-R2.md",
+    "R3": "plans/07-R3.md",
+    "R4": "plans/08-R4.md",
+    "R5": "plans/09-R5.md",
+    "API-PREP": "plans/10-API-PREP.md",
+    "JUDGE": "plans/11-JUDGE.md",
+    "P1-03A-F1": "plans/12-P1-03A-F1.md",
+    "QA-01": "plans/13-QA-01.md"
+  }
+}
