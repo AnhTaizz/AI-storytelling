@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1700
+Suites: 14 — test files: 171 — test functions: 1703
 
 ## canonical_story
 
@@ -832,6 +832,13 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `ManagementTests.test_production_selection_is_stable_across_edits_and_restore`
 - `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
+
+### test_pilot_workflow (3)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.pilot_workflow`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestPilotWorkflow.test_t0_synthetic_e2e_planted_error_edit_diff_stale_review_and_export`
+- `TestPilotWorkflow.test_t3_t4_scope_guards_rubric_blank_vs_zero_and_short_duration_warning`
+- `TestPilotWorkflow.test_t5_zero_provider_dispatch_and_45m_plan`
 
 ### test_quality (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.quality`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
