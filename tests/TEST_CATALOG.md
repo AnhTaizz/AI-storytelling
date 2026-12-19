@@ -5,7 +5,7 @@
 Read this before writing a test: find the file that already covers the module or
 behaviour and extend it. New files are for new modules only.
 
-Suites: 14 — test files: 170 — test functions: 1700
+Suites: 14 — test files: 172 — test functions: 1707
 
 ## canonical_story
 
@@ -832,6 +832,21 @@ Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`
 - `ManagementTests.test_production_selection_is_stable_across_edits_and_restore`
 - `ManagementTests.test_replacing_pin_requires_confirmation_and_archives_progress`
 - `ManagementTests.test_saved_episode_scope_is_fixed_and_unspecified_is_explicit`
+
+### test_pilot_store (2)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.pilot_store`, `tools.script_workspace.schema`, `tools.script_workspace.server`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestPilotStoreAndServer.test_sqlite_persistence_across_store_reopen`
+- `TestPilotStoreAndServer.test_server_pilot_off_returns_404_and_pilot_on_serves_api`
+
+### test_pilot_workflow (5)
+Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.pilot_workflow`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
+
+- `TestPilotWorkflowHardened.test_f03_unified_duration_wpm_math`
+- `TestPilotWorkflowHardened.test_f03_scene_plan_planned_and_actual_compression`
+- `TestPilotWorkflowHardened.test_rubric_exact_weights_and_blank_handling`
+- `TestPilotWorkflowHardened.test_f01_defensive_copy_revision_conflict_and_binding`
+- `TestPilotWorkflowHardened.test_f02_collision_safe_atomic_export_and_hashes`
 
 ### test_quality (8)
 Covers: `tools.canonical_story.conformance_v0`, `tools.script_workspace.handoff`, `tools.script_workspace.quality`, `tools.script_workspace.quality_rules_v1`, `tools.script_workspace.schema`, `tools.script_workspace.workbench`, `tools.script_workspace.workspace`, `tools.story_extraction.extraction_contract_v0`, `tools.story_ingestion.light_novel_adapter_v0`
